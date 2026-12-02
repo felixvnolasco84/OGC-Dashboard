@@ -236,7 +236,7 @@ export async function assertAdmin(ctx: QueryCtx | MutationCtx | ActionCtx) {
   return withComputedPermissions(user);
 }
 
-export async function assertCanWrite(ctx: MutationCtx) {
+export async function assertCanWrite(ctx: QueryCtx | MutationCtx) {
   const user = await getCurrentUserOrThrow(ctx);
 
   if (user.role === "viewer" || user.role === "almacenista") {

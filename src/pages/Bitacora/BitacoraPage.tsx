@@ -332,7 +332,7 @@ export default function BitacoraPage() {
           return (
             <section key={category} className="border border-border bg-card text-left">
               <div className="flex min-h-[4.25rem] items-center justify-between gap-3 border-b border-border bg-muted/30 px-3 py-3 sm:px-5">
-                <h2 className="min-w-0 text-lg font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">{category}</h2>
+                <h2 className="min-w-0 text-lg leading-snug text-foreground [overflow-wrap:anywhere]">{category}</h2>
                 {repository.canCreate && (
                   <Button type="button" variant="outline" size="actionIcon" onClick={() => open("create", undefined, undefined, category)}>
                     <Plus className="h-4 w-4" /><span className="sr-only">Agregar reporte a {category}</span>
@@ -357,7 +357,7 @@ export default function BitacoraPage() {
                         >
                           {isExpanded ? <ChevronDown aria-hidden="true" className="mt-1 text-muted-foreground" /> : <ChevronRight aria-hidden="true" className="mt-1 text-muted-foreground" />}
                           <span className="min-w-0 [overflow-wrap:anywhere]">
-                            <span className="block text-base leading-snug">{displayDate(entry.fecha)}</span>
+                            <span className="block text-base leading-snug font-normal">{displayDate(entry.fecha)}</span>
                             <span className="mt-1 block text-sm font-normal leading-snug text-muted-foreground">{entry.departamento || "Partida sin nombre"}</span>
                           </span>
                         </Button>

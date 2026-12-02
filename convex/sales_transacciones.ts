@@ -1,3 +1,4 @@
+import { isBitacoraDocument, isTransactionDocument } from "./transactionDocumentRules";
 import { query } from "./_generated/server";
 import { mutation } from "./functions";
 import { v } from "convex/values";
@@ -90,7 +91,7 @@ export const getAllWithDetails = query({
                     ...transaction,
                     proyectoNombre: proyecto?.nombre,
                     lineItemsCount: lineItems.length,
-                    documentsCount: documents.length,
+                    documentsCount: documents.filter(isTransactionDocument).length,
                 };
             })
         );
@@ -141,8 +142,8 @@ export const getByProyectoWithDetails = query({
 
                 // Get URL for the first document (factura)
                 let firstDocumentUrl: string | null = null;
-                if (documents.length > 0) {
-                    const firstDoc = documents[0];
+                const firstDoc = documents.find(isTransactionDocument);
+                if (firstDoc) {
                     if (firstDoc.storage_id) {
                         firstDocumentUrl = await ctx.storage.getUrl(firstDoc.storage_id);
                     } else if (firstDoc.image) {
@@ -151,7 +152,7 @@ export const getByProyectoWithDetails = query({
                 }
 
                 // Count documents
-                const documentsCount = documents.length;
+                const documentsCount = documents.filter(isTransactionDocument).length;
 
                 return {
                     ...transaction,
@@ -198,7 +199,8 @@ export const deleteTransaction = mutation({
             .collect();
 
         for (const doc of documents) {
-            await ctx.db.delete(doc._id);
+            if (isBitacoraDocument(doc)) await ctx.db.patch(doc._id, { sales_transaccion_id: undefined });
+            else await ctx.db.delete(doc._id);
         }
 
         // Delete the transaction
@@ -246,7 +248,7 @@ export const getTransactionById = query({
         return {
             ...transaction,
             lineItems: enrichedLineItems,
-            documents,
+            documents: documents.filter(isTransactionDocument),
         };
     },
 });

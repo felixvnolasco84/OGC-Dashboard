@@ -4,14 +4,12 @@
 
 .budgetMetrics,
 .earnedMetrics,
-.progressMetrics,
 .familyCharts {
     grid-template-columns: minmax(0, 1fr);
 }
 
 .budgetValue,
-.earnedValue,
-.progressValue {
+.earnedValue {
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
@@ -21,15 +19,31 @@
     font-size: clamp(1.25rem, 3.7cqi, 2.25rem);
 }
 
-.earnedValue,
-.progressValue {
+.earnedValue {
     font-size: 1.125rem;
     font-size: clamp(1.125rem, 3cqi, 1.5rem);
 }
 
-@container (min-width: 16rem) {
-    .progressMetrics {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+.progressMetrics > div {
+    flex: 1 1 0;
+    overflow-wrap: anywhere;
+}
+
+.progressLabel {
+    font-size: 0.6875rem;
+    font-size: clamp(0.625rem, 3.1cqi, 0.75rem);
+}
+
+.progressValue {
+    font-size: 0.875rem;
+    font-size: clamp(0.6875rem, 3.8cqi, 1rem);
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+@media (min-width: 1440px) {
+    .progressValue {
+        font-size: 1.875rem;
     }
 }
 
@@ -66,10 +80,6 @@
 
     .budgetMetrics > :first-child {
         grid-column: auto;
-    }
-
-    .progressMetrics {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 

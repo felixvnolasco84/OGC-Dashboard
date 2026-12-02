@@ -1,3 +1,4 @@
+import { isTransactionDocument } from "./transactionDocumentRules";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
@@ -273,7 +274,7 @@ export const getByTransaccion = query({
             .collect();
         
         // Enrich with URLs for Convex storage files
-        return await Promise.all(documents.map((doc) => enrichDocumentUrl(ctx, doc)));
+        return await Promise.all(documents.filter(isTransactionDocument).map((doc) => enrichDocumentUrl(ctx, doc)));
     },
 });
 

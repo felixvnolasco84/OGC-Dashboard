@@ -406,8 +406,10 @@ export type ParsedInvoice = {
   invoice_type: InvoiceDocumentType;
   uuid?: string;
   folio?: string;
+  series?: string;
   issuer_name?: string;
   issuer_rfc?: string;
+  receiver_name?: string;
   receiver_rfc?: string;
   issued_at?: string;
   currency: string;
@@ -480,8 +482,10 @@ export function parseCfdiXml(xml: string): ParsedInvoice {
     invoice_type: invoiceType,
     uuid: timbre.uuid || undefined,
     folio: comprobante.folio || undefined,
+    series: comprobante.serie || undefined,
     issuer_name: emisor.nombre || undefined,
     issuer_rfc: emisor.rfc || undefined,
+    receiver_name: receptor.nombre || undefined,
     receiver_rfc: receptor.rfc || undefined,
     issued_at: comprobante.fecha || undefined,
     currency: normalizeInvoiceCurrency(comprobante.moneda),
@@ -492,6 +496,18 @@ export function parseCfdiXml(xml: string): ParsedInvoice {
     total,
     items,
     warnings,
+  };
+}
+
+export function parseSingleCfdiPayment(xml: string) {
+  const payments = [...xml.matchAll(/<(?:[\w-]+:)?Pago\b([^>]*?)\/?\s*>/gi)];
+  if (payments.length !== 1) return null;
+  const payment = parseAttributes(payments[0][1]);
+  return {
+    amount: finiteNumber(payment.monto) ?? null,
+    currency: payment.monedap || null,
+    date: payment.fechapago || null,
+    operation: payment.numoperacion || null,
   };
 }
 

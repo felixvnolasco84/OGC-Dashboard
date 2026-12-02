@@ -1027,12 +1027,11 @@ export default function SidebarComponent() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
-                  size="lg"
                   aria-label={activeProject?.nombre || "Seleccionar proyecto"}
                   tooltip={activeProject?.nombre || "Seleccionar proyecto"}
                   className={cn(
                     "data-[state=open]:bg-muted",
-                    activeProject ? "w-full" : "h-9 w-9 justify-center p-0"
+                    activeProject ? "w-full" : "h-9 w-9 justify-center"
                   )}
                 >
                   <Folder className="w-4 h-4 text-muted-foreground flex-shrink-0" />
@@ -1078,7 +1077,7 @@ export default function SidebarComponent() {
         </SheetClose>}
       </div>
         {/* Project Selector */}
-        
+
       </SidebarHeader>
 
       {/* Current Project Menu Items */}

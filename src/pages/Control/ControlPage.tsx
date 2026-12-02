@@ -392,10 +392,10 @@ export default function ControlPage() {
                 </section>
 
                 <section aria-label="Evolución del gasto" className={cn("grid min-w-0 gap-4 rounded-md border border-border bg-card", panelPadding)}>
-                    <dl className={cn(styles.progressMetrics, "grid gap-x-3 gap-y-4 text-left")}>
+                    <dl className={cn(styles.progressMetrics, "flex flex-wrap gap-x-1 gap-y-3 text-left sm:gap-x-4")}>
                         {progressMetrics.map(({ label, amount }) => (
-                            <div key={label} className="flex min-w-0 flex-col justify-between gap-1">
-                                <dt className="text-xs text-muted-foreground">{label}</dt>
+                            <div key={label} className="flex flex-col justify-between gap-1">
+                                <dt className={cn(styles.progressLabel, "text-muted-foreground")}>{label}</dt>
                                 <dd className={cn(styles.progressValue, "tabular-nums")}>${formatNumber(Math.round(amount || 0))}</dd>
                             </div>
                         ))}

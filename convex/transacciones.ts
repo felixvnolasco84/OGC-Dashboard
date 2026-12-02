@@ -1,3 +1,4 @@
+import { isBitacoraDocument, isTransactionDocument } from "./transactionDocumentRules";
 import type { Infer } from "convex/values";
 import { mapReadBatches } from "./queryReads";
 import { assertBudgetReady } from "./budgetImportGuard";
@@ -1344,7 +1345,8 @@ export const deleteTransaction = baseMutation({
       .collect();
 
     for (const doc of documents) {
-      await ctx.db.delete(doc._id);
+      if (isBitacoraDocument(doc)) await ctx.db.patch(doc._id, { transaccion_id: undefined });
+      else await ctx.db.delete(doc._id);
     }
 
     // Delete the transaction
@@ -1579,7 +1581,7 @@ export const getTransactionById = query({
       concepto_adicional: getTransactionConcept(transaction, pagos),
       proveedor,
       lineItems,
-      documents,
+      documents: documents.filter(isTransactionDocument),
     };
   },
 });
@@ -1615,7 +1617,7 @@ export const getTransactionDetailsById = query({
       concepto_adicional: getTransactionConcept(transaction, lineItems),
       proveedor,
       lineItemsCount: lineItems.length,
-      documentsCount: documents.length,
+      documentsCount: documents.filter(isTransactionDocument).length,
     };
   },
 });
@@ -1685,7 +1687,7 @@ export const getTransactionDocumentsById = query({
       .withIndex("by_transaccion", (q) => q.eq("transaccion_id", args.id))
       .collect();
     const documentsWithUrls = await Promise.all(
-      documents.map(async (document) => ({
+      documents.filter(isTransactionDocument).map(async (document) => ({
         ...document,
         url: document.storage_id
           ? await ctx.storage.getUrl(document.storage_id)
@@ -1928,7 +1930,7 @@ async function loadLinkedDocumentCounts(
 
   const counts = new Map<string, number>();
   for (const document of documents) {
-    if (!document.transaccion_id) continue;
+    if (!document.transaccion_id || !isTransactionDocument(document)) continue;
     counts.set(document.transaccion_id, (counts.get(document.transaccion_id) ?? 0) + 1);
   }
   return counts;
@@ -2132,7 +2134,7 @@ export const listTableByProyecto = query({
         proveedor: transaction.proveedor_id
           ? pageProviderSummaries.get(transaction.proveedor_id) ?? null
           : null,
-        documentsCount: documents.length,
+        documentsCount: documents.filter(isTransactionDocument).length,
       };
     }));
 
@@ -2224,8 +2226,8 @@ export const getByProyectoWithDetails = query({
 
         // Get URL for the first document (factura)
         let firstDocumentUrl: string | null = null;
-        if (documents.length > 0) {
-          const firstDoc = documents[0];
+        const firstDoc = documents.find(isTransactionDocument);
+        if (firstDoc) {
           if (firstDoc.storage_id) {
             firstDocumentUrl = await ctx.storage.getUrl(firstDoc.storage_id);
           } else if (firstDoc.image) {
@@ -2252,7 +2254,7 @@ export const getByProyectoWithDetails = query({
           ...transaction,
           proveedor,
           lineItemsCount: lineItems.length,
-          documentsCount: documents.length,
+          documentsCount: documents.filter(isTransactionDocument).length,
           partidaNames: partidaNames.slice(0, 3), // First 3 partida names
           costConcepts: [...new Set(costConcepts)],
           invoiceAnalysisTerms: [...new Set(invoiceAnalysisTerms)],
@@ -2442,7 +2444,7 @@ export const getAllWithDetails = query({
             : null,
           proyectoNombre: projectsById.get(transaction.proyecto)?.nombre,
           lineItemsCount: lineItems.length,
-          documentsCount: documents.length,
+          documentsCount: documents.filter(isTransactionDocument).length,
         };
       })
     );

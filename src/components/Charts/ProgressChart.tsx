@@ -6,6 +6,7 @@ import { Id } from "../../../convex/_generated/dataModel";
 import {
     excelSerialToIsoDate,
     parseProjectDate,
+    toIsoDate,
 } from "../../../convex/reportingUtils";
 // import { Settings } from "lucide-react";
 // import { Button } from "@/components/ui/button";
@@ -115,42 +116,23 @@ export default function ProgressChart({
         return [];
     }, [data, projectedData]);
 
-    // All chart joins use ISO calendar dates. This is the same normalization
-    // used by report snapshots and prevents locale parsing from changing totals.
-    const excelDateToString = (serial: number): string => {
-        return excelSerialToIsoDate(serial) || "";
-    };
-
     // Helper to parse date string to Date object
     const parseDateFromLabel = (dateLabel: string | undefined): Date => {
         const iso = parseProjectDate(dateLabel);
         return iso ? new Date(`${iso}T12:00:00`) : new Date(Number.NaN);
     };
 
-    // Deduplicate and aggregate data points with the same date
-    const chartData = React.useMemo(() => {
-        // Process actual transaction data
-        const actualDataMap = new Map<string, ChartDataPoint>();
+    const { chartData, spendingByDate } = React.useMemo(() => {
+        const actualDataMap = new Map<string, number>();
         rawData.forEach((point) => {
             const normalizedDate = parseProjectDate(point.date);
             if (!normalizedDate) return;
-            const existing = actualDataMap.get(normalizedDate);
-            if (existing) {
-                // Keep the highest values for duplicate dates (cumulative should be increasing)
-                actualDataMap.set(normalizedDate, {
-                    date: normalizedDate,
-                    gastoProgramado: 0,
-                    gastoTotal: Math.max(existing.gastoTotal || 0, point.gastoTotal || 0),
-                    // avanceReal: Math.max(existing.avanceReal || 0, point.avanceReal || 0),
-                });
-            } else {
-                actualDataMap.set(normalizedDate, {
-                    date: normalizedDate,
-                    gastoProgramado: 0,
-                    gastoTotal: point.gastoTotal || 0,
-                    avanceReal: point.avanceReal || 0,
-                });
-            }
+            const amount = point.gastoTotal ?? 0;
+            const previous = actualDataMap.get(normalizedDate);
+            // Transactions arrive in chronological order, with the closing balance last for each day.
+            actualDataMap.set(normalizedDate, isSalesProject && previous !== undefined
+                ? Math.max(previous, amount)
+                : amount);
         });
 
         // Process weekly avance real data
@@ -163,13 +145,30 @@ export default function ProgressChart({
         //     });
         // }
 
-        // Process projected data separately
+        const projections = (projectedData ?? []).flatMap((projection) => {
+            const date = excelSerialToIsoDate(projection.week_date);
+            return date ? [{ date, amount: projection.cumulative_total }] : [];
+        });
+
+        // Carry both balances forward before any display filters or chart-only points are applied.
+        const spendingByDate = new Map<string, { real: number; projected: number | null }>();
+        if (!isSalesProject) {
+            const projectedHistory = new Map<string, number>(projections.map(({ date, amount }) => [date, amount]));
+            const spendingDates = new Set([...actualDataMap.keys(), ...projectedHistory.keys()]);
+            let real = 0;
+            let projected = projectedHistory.size > 0 ? 0 : null;
+            for (const date of [...spendingDates].sort()) {
+                real = actualDataMap.get(date) ?? real;
+                projected = projectedHistory.get(date) ?? projected;
+                spendingByDate.set(date, { real, projected });
+            }
+        }
+
         const projectedDataMap = new Map<string, number>();
-        if (projectedData && projectedData.length > 0) {
+        if (projections.length > 0) {
             // Filter projected data by date range - always limit to endDate (today) to prevent future projections
-            const filteredProjections = projectedData.filter((projection) => {
-                const isoDate = excelSerialToIsoDate(projection.week_date);
-                const projDate = isoDate ? new Date(`${isoDate}T12:00:00`) : new Date(Number.NaN);
+            const filteredProjections = projections.filter(({ date }) => {
+                const projDate = parseDateFromLabel(date);
                 // Always filter by endDate to prevent showing future projections
                 if (getDateRangeFilter.endDate && projDate > getDateRangeFilter.endDate) {
                     return false;
@@ -191,12 +190,11 @@ export default function ProgressChart({
                 // Group by month
                 const monthlyMap = new Map<string, typeof filteredProjections[0]>();
                 filteredProjections.forEach((projection) => {
-                    const isoDate = excelSerialToIsoDate(projection.week_date);
-                    const monthKey = isoDate?.slice(0, 7) || "invalid";
+                    const monthKey = projection.date.slice(0, 7);
 
                     // Keep the last week of each month (highest cumulative)
                     const existing = monthlyMap.get(monthKey);
-                    if (!existing || projection.cumulative_total > (existing.cumulative_total || 0)) {
+                    if (!existing || projection.amount > existing.amount) {
                         monthlyMap.set(monthKey, projection);
                     }
                 });
@@ -205,9 +203,8 @@ export default function ProgressChart({
             // For "Diario", we use weekly data as-is since it's the finest granularity we have
 
             // Store projected data in separate map
-            dataToUse.forEach((projection) => {
-                const dateLabel = excelDateToString(projection.week_date);
-                projectedDataMap.set(dateLabel, projection.cumulative_total || 0);
+            dataToUse.forEach(({ date, amount }) => {
+                projectedDataMap.set(date, amount);
             });
         }
 
@@ -220,14 +217,14 @@ export default function ProgressChart({
 
         const dataMap = new Map<string, ChartDataPoint>();
         allDates.forEach(date => {
-            const actualData = actualDataMap.get(date);
+            const actualAmount = actualDataMap.get(date);
             const projectedAmount = projectedDataMap.get(date);
             // const weeklyAvance = avanceRealMap.get(date);
 
             dataMap.set(date, {
                 date: date,
                 gastoProgramado: projectedAmount || 0,
-                gastoTotal: actualData?.gastoTotal || 0,
+                gastoTotal: actualAmount || 0,
                 // avanceReal: weeklyAvance || actualData?.avanceReal || 0,
             });
         });
@@ -235,7 +232,7 @@ export default function ProgressChart({
         // Filter the final data by date range - always limit to endDate to prevent future data
         const allData = Array.from(dataMap.values());
 
-        return allData.filter((point) => {
+        const chartData = allData.filter((point) => {
             const pointDate = parseDateFromLabel(point.date);
             // Always filter by endDate to prevent showing future data
             if (getDateRangeFilter.endDate && pointDate > getDateRangeFilter.endDate) {
@@ -247,7 +244,8 @@ export default function ProgressChart({
             }
             return true;
         });
-    }, [rawData, projectedData, weeklyAvanceData, selectedPeriodo, getDateRangeFilter]);
+        return { chartData, spendingByDate };
+    }, [rawData, projectedData, weeklyAvanceData, selectedPeriodo, getDateRangeFilter, isSalesProject]);
 
     // Transform data for react-charts format
     const transformedDataWithOrder = React.useMemo(() => {
@@ -616,64 +614,45 @@ export default function ProgressChart({
                                             }).format(val);
                                         };
 
-                                        // Find all series values at this date
-                                        // Collect all series and their values at the focused date
-                                        const seriesData: Array<{ label: string; value: number; color: string }> = [];
-                                        let cumulativeGastoReal = 0; // Store cumulative value for total
+                                        const cutoff = toIsoDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
+                                        const seriesData: Array<{ label: string; value: number | null; color: string }> = [];
+                                        let total = 0;
 
-                                        // Define expected series
-                                        const expectedSeries = ['Gasto Proyectado', 'Gasto Real'];
+                                        if (!isSalesProject) {
+                                            const spending = cutoff && spendingByDate.get(cutoff);
+                                            if (!spending) return null;
 
-                                        expectedSeries.forEach((expectedLabel) => {
-                                            const series = transformedData.find(s => s.label === expectedLabel);
+                                            total = spending.real;
+                                            seriesData.push(
+                                                { label: 'Proyectado acumulado', value: spending.projected, color: projectedColor },
+                                                { label: 'Real acumulado', value: spending.real, color: realColor },
+                                            );
+                                        } else {
+                                            for (const label of ['Gasto Proyectado', 'Gasto Real']) {
+                                                const series = transformedData.find(s => s.label === label);
+                                                let value = 0;
+                                                if (series) {
+                                                    let closestPointIndex = 0;
+                                                    let minDiff = Math.abs(series.data[0].primary.getTime() - date.getTime());
+                                                    series.data.forEach((point, index) => {
+                                                        const diff = Math.abs(point.primary.getTime() - date.getTime());
+                                                        if (diff < minDiff) {
+                                                            minDiff = diff;
+                                                            closestPointIndex = index;
+                                                        }
+                                                    });
 
-                                            if (series) {
-                                                // Find the closest data point to the focused date
-                                                let closestPoint = series.data[0];
-                                                let closestPointIndex = 0;
-                                                let minDiff = Math.abs(series.data[0].primary.getTime() - date.getTime());
-
-                                                series.data.forEach((d, index) => {
-                                                    const diff = Math.abs(d.primary.getTime() - date.getTime());
-                                                    if (diff < minDiff) {
-                                                        minDiff = diff;
-                                                        closestPoint = d;
-                                                        closestPointIndex = index;
+                                                    const closestPoint = series.data[closestPointIndex];
+                                                    const daysDiff = minDiff / (1000 * 60 * 60 * 24);
+                                                    value = daysDiff <= 7 ? closestPoint.secondary : 0;
+                                                    if (label === 'Gasto Real') total = value;
+                                                    if (value > 0 && closestPointIndex > 0) {
+                                                        value -= series.data[closestPointIndex - 1].secondary;
                                                     }
-                                                });
-
-                                                // Only use the value if it's within a reasonable timeframe (e.g., 7 days)
-                                                const daysDiff = minDiff / (1000 * 60 * 60 * 24);
-                                                let value = daysDiff <= 7 ? closestPoint.secondary : 0;
-
-                                                // For Gasto Real, store cumulative value for total display
-                                                if (expectedLabel === 'Gasto Real') {
-                                                    cumulativeGastoReal = value; // Store cumulative for total
                                                 }
-
-                                                // For both series, calculate weekly amount (non-cumulative) for breakdown
-                                                if (value > 0 && closestPointIndex > 0) {
-                                                    const previousPoint = series.data[closestPointIndex - 1];
-                                                    value = closestPoint.secondary - previousPoint.secondary; // Weekly amount for breakdown
-                                                }
-
-                                                seriesData.push({
-                                                    label: expectedLabel,
-                                                    value: value,
-                                                    color: expectedLabel === 'Gasto Proyectado' ? projectedColor : realColor
-                                                });
-                                            } else {
-                                                // Series doesn't exist, show 0
-                                                seriesData.push({
-                                                    label: expectedLabel,
-                                                    value: 0,
-                                                    color: expectedLabel === 'Gasto Proyectado' ? projectedColor : realColor
-                                                });
+                                                seriesData.push({ label, value, color: label === 'Gasto Proyectado' ? projectedColor : realColor });
                                             }
-                                        });
-
-                                        // Use cumulative Gasto Real for total
-                                        const total = cumulativeGastoReal;
+                                        }
 
                                         return (
                                             <div style={{ minWidth: '200px' }}>
@@ -687,7 +666,7 @@ export default function ProgressChart({
                                                     gap: '4px',
                                                     marginBottom: '4px',
                                                 }}>
-                                                    <div style={{
+                                                    <time dateTime={cutoff ?? undefined} style={{
                                                         padding: '8px',
                                                         borderRadius: '2px',
                                                         background: '#AFAEA2',
@@ -695,7 +674,7 @@ export default function ProgressChart({
                                                         width: 'fit-content',
                                                     }}>
                                                         {dateStr}
-                                                    </div>
+                                                    </time>
                                                     <div style={{
                                                         padding: '8px',
                                                         borderRadius: '2px',
@@ -718,8 +697,8 @@ export default function ProgressChart({
                                                     boxShadow: '0px 3px 6px #0000001A',
                                                     color: '#8A8A8A',
                                                 }}>
-                                                    {seriesData.map((item, idx) => (
-                                                        <div key={idx} style={{
+                                                    {seriesData.map((item) => (
+                                                        <div key={item.label} style={{
                                                             display: 'flex',
                                                             alignItems: 'center',
                                                             justifyContent: 'space-between',
@@ -728,16 +707,17 @@ export default function ProgressChart({
                                                             color: '#8A8A8A',
                                                         }}>
                                                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                <div style={{
+                                                                <span aria-hidden="true" style={{
                                                                     width: '8px',
                                                                     height: '8px',
+                                                                    flexShrink: 0,
                                                                     borderRadius: '50%',
-                                                                    backgroundColor: item.color
-                                                                }}></div>
+                                                                    backgroundColor: item.color,
+                                                                }} />
                                                                 <span>{item.label}</span>
                                                             </div>
                                                             <span style={{ fontWeight: '500' }}>
-                                                                {formatCurrency(item.value)}
+                                                                {item.value === null ? 'Sin datos' : formatCurrency(item.value)}
                                                             </span>
                                                         </div>
                                                     ))}

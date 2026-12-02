@@ -1,3 +1,4 @@
+import { isTransactionDocument } from "./transactionDocumentRules";
 import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -27,7 +28,7 @@ export const getAllWithDetails = query({
         return {
           ...transaccion,
           conceptosCount: lineItems.length,
-          documentosCount: documentos.length,
+          documentosCount: documentos.filter(isTransactionDocument).length,
         };
       })
     );
@@ -74,7 +75,7 @@ export const getBySalesProyectoWithDetails = query({
         return {
           ...transaccion,
           conceptosCount: lineItems.length,
-          documentosCount: documentos.length,
+          documentosCount: documentos.filter(isTransactionDocument).length,
         };
       })
     );

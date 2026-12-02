@@ -1,7 +1,8 @@
 import { Table } from "@/components/ui/table";
 import { useState } from "react";
 import { useParams } from "react-router";
-import { useQuery, useMutation } from "convex/react";
+import { useQuery, useAction } from "convex/react";
+import { syncTransactionDocuments } from "@/lib/transaction-document-sync";
 import { api } from "../../../convex/_generated/api";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +46,7 @@ export default function SalesProyectoTransaccionesPage() {
     const transacciones = useQuery(api.sales_transacciones_queries.getBySalesProyectoWithDetails, salesProyectoId ? { sales_proyecto_id: salesProyectoId as Id<"sales_projects"> } : "skip");
 
     // const deleteTransaction = useMutation(api.sales_transacciones.deleteTransaction);
-    const syncSalesTransactionsWithDocuments = useMutation(api.sync.syncSalesTransactionsWithDocuments);
+    const syncSalesTransactionsWithDocuments = useAction(api.sync.verifySalesTransactionDocuments);
 
     const filteredTransacciones = transacciones?.filter((transaccion) =>
         transaccion.factura?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -147,35 +148,10 @@ export default function SalesProyectoTransaccionesPage() {
 
         setIsSyncing(true);
         try {
-            const result = await syncSalesTransactionsWithDocuments({
+            await syncTransactionDocuments(cursor => syncSalesTransactionsWithDocuments({
                 sales_proyecto_id: salesProyectoId as Id<"sales_projects">,
-            });
-
-            if (result.success) {
-                const { summary } = result;
-                toast.success("Sincronización completada", {
-                    description: `${summary.matched} documentos vinculados, ${summary.alreadyLinked} ya estaban vinculados, ${summary.unmatched} sin coincidencias.`,
-                    duration: 5000,
-                });
-
-                // Show detailed info if there are unmatched documents
-                if (summary.unmatched > 0) {
-                    const unmatchedDocs = result.details
-                        .filter(d => d.action === "no_match")
-                        .slice(0, 5)
-                        .map(d => d.documentoNombre)
-                        .join(", ");
-
-                    toast.info("Documentos sin coincidencias", {
-                        description: `${unmatchedDocs}${summary.unmatched > 5 ? ` y ${summary.unmatched - 5} más...` : ""}`,
-                        duration: 5000,
-                    });
-                }
-            } else {
-                toast.error("Error en la sincronización", {
-                    description: "No se pudieron sincronizar los documentos.",
-                });
-            }
+                cursor,
+            }));
         } catch (error) {
             console.error("Error syncing:", error);
             toast.error("Error al sincronizar", {
