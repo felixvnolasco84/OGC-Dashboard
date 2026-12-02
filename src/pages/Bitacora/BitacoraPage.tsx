@@ -357,7 +357,7 @@ export default function BitacoraPage() {
                         >
                           {isExpanded ? <ChevronDown aria-hidden="true" className="mt-1 text-muted-foreground" /> : <ChevronRight aria-hidden="true" className="mt-1 text-muted-foreground" />}
                           <span className="min-w-0 [overflow-wrap:anywhere]">
-                            <span className="block text-base font-semibold leading-snug">{displayDate(entry.fecha)}</span>
+                            <span className="block text-base leading-snug">{displayDate(entry.fecha)}</span>
                             <span className="mt-1 block text-sm font-normal leading-snug text-muted-foreground">{entry.departamento || "Partida sin nombre"}</span>
                           </span>
                         </Button>

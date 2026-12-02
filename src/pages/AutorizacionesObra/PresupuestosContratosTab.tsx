@@ -343,7 +343,7 @@ function SubcontratistaTableRow({
       <Input
         disabled={!canManage}
         aria-label="Subcontratista"
-        className="col-span-2 col-start-2 row-start-1 h-11 min-w-0 border-transparent px-1 font-semibold shadow-none hover:border-border-strong focus:border-border-strong disabled:opacity-100 lg:col-span-1 lg:h-9 lg:px-2"
+        className="col-span-2 col-start-2 row-start-1 h-11 min-w-0 border-transparent px-1 shadow-none hover:border-border-strong focus:border-border-strong disabled:opacity-100 lg:col-span-1 lg:h-9 lg:px-2"
         value={editNombre}
         onChange={(e) => setEditNombre(e.target.value)}
         onBlur={() => {
@@ -744,7 +744,7 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
                 type="button"
                 variant="quiet"
                 size="bare"
-                className="min-h-11 w-full justify-between gap-3 whitespace-normal py-1 pr-2 text-left text-base font-semibold leading-snug text-foreground"
+                className="min-h-11 w-full justify-between gap-3 whitespace-normal py-1 pr-2 text-left text-base leading-snug text-foreground"
                 aria-expanded={expanded}
                 aria-controls={sectionId}
                 onClick={() => setExpanded((open) => !open)}
@@ -783,7 +783,7 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
             <div className="col-span-full space-y-2 border-t border-border px-1 pt-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
                 <span className="text-muted-foreground">
-                  <span className="font-semibold tabular-nums text-foreground">
+                  <span className="tabular-nums text-foreground">
                     {assignedSubs} de {totalSubs}
                   </span>{" "}
                   contratistas asignados
