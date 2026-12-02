@@ -1,0 +1,266 @@
+diff --git a/src/components/ui/calendar.tsx b/src/components/ui/calendar.tsx
+index 94f15b1..d4e15f1 100644
+--- a/src/components/ui/calendar.tsx
++++ b/src/components/ui/calendar.tsx
+@@ -179,9 +179,14 @@ function CalendarDayButton({
+   ...props
+ }: React.ComponentProps<typeof DayButton>) {
+   const defaultClassNames = getDefaultClassNames()
++  const dayRef = React.useRef<HTMLButtonElement>(null)
++  React.useEffect(() => {
++    if (modifiers.focused) dayRef.current?.focus()
++  }, [modifiers.focused])
+ 
+   return (
+     <Button
++      ref={dayRef}
+       variant="ghost"
+       size="icon"
+       data-day={day.date.toLocaleDateString()}
+diff --git a/src/pages/Reportes/ReportesPage.tsx b/src/pages/Reportes/ReportesPage.tsx
+index 24da27f..363379a 100644
+--- a/src/pages/Reportes/ReportesPage.tsx
++++ b/src/pages/Reportes/ReportesPage.tsx
+@@ -16,6 +16,7 @@ import {
+   Trash2,
+ } from "lucide-react";
+ import { toast } from "sonner";
++import { es } from "date-fns/locale";
+ import { api } from "../../../convex/_generated/api";
+ import type { Id } from "../../../convex/_generated/dataModel";
+ import {
+@@ -29,15 +30,11 @@ import {
+ import { Badge } from "@/components/ui/badge";
+ import { Button } from "@/components/ui/button";
+ import { Calendar } from "@/components/ui/calendar";
++import { DatePickerPopup } from "@/components/ui/date-picker-popup";
+ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+ import { Checkbox } from "@/components/ui/checkbox";
+ import { Input } from "@/components/ui/input";
+ import { Label } from "@/components/ui/label";
+-import {
+-  DropdownMenu,
+-  DropdownMenuContent,
+-  DropdownMenuTrigger,
+-} from "@/components/ui/dropdown-menu";
+ import {
+   Select,
+   SelectContent,
+@@ -267,9 +264,11 @@ function ReportDatePicker({
+   min?: string;
+   max?: string;
+ }) {
++  const selected = parseIsoDate(value);
+   return (
+-    <DropdownMenu modal={false}>
+-      <DropdownMenuTrigger asChild>
++    <DatePickerPopup
++      label={id === "report-period-start" ? "Seleccionar fecha inicial" : "Seleccionar fecha final"}
++      trigger={(
+         <Button
+           id={id}
+           type="button"
+@@ -282,19 +281,21 @@ function ReportDatePicker({
+           </span>
+           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+         </Button>
+-      </DropdownMenuTrigger>
+-      <DropdownMenuContent
+-        align="start"
+-        className="w-auto border-border bg-card p-0 text-foreground shadow-xl"
+-      >
++      )}
++    >
++      {(close) => (
+         <Calendar
+           mode="single"
+-          selected={parseIsoDate(value)}
++          required
++          selected={selected}
++          defaultMonth={selected}
++          locale={es}
+           onSelect={(date) => {
+             if (!date) return;
+             const next = localIsoDate(date);
+             if ((min && next < min) || (max && next > max)) return;
+             onChange(next);
++            close();
+           }}
+           disabled={(date) => {
+             const candidate = localIsoDate(date);
+@@ -305,10 +306,10 @@ function ReportDatePicker({
+               "data-[selected-single=true]:bg-inverse data-[selected-single=true]:text-on-color",
+             today: "bg-card text-foreground",
+           }}
+-          initialFocus
++          autoFocus
+         />
+-      </DropdownMenuContent>
+-    </DropdownMenu>
++      )}
++    </DatePickerPopup>
+   );
+ }
+ 
+diff --git a/src/pages/RFIs/RfiDatePicker.tsx b/src/pages/RFIs/RfiDatePicker.tsx
+index 469dadb..adef2d9 100644
+--- a/src/pages/RFIs/RfiDatePicker.tsx
++++ b/src/pages/RFIs/RfiDatePicker.tsx
+@@ -1,12 +1,7 @@
+-import { useState } from "react";
+ import { es } from "date-fns/locale";
+ import { Button } from "@/components/ui/button";
+ import { Calendar } from "@/components/ui/calendar";
+-import {
+-  DropdownMenu,
+-  DropdownMenuContent,
+-  DropdownMenuTrigger,
+-} from "@/components/ui/dropdown-menu";
++import { DatePickerPopup } from "@/components/ui/date-picker-popup";
+ import { cn } from "@/lib/utils";
+ import { formatRfiDate } from "./rfiUi";
+ 
+@@ -38,12 +33,12 @@ export function RfiDatePicker({
+   className?: string;
+   onChange: (value: string) => void;
+ }) {
+-  const [open, setOpen] = useState(false);
+   const selectedDate = parseDateString(value);
+ 
+   return (
+-    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+-      <DropdownMenuTrigger asChild>
++    <DatePickerPopup
++      label="Seleccionar fecha límite"
++      trigger={(
+         <Button
+           id={id}
+           type="button"
+@@ -57,22 +52,22 @@ export function RfiDatePicker({
+         >
+           {value ? formatRfiDate(value) : placeholder}
+         </Button>
+-      </DropdownMenuTrigger>
+-      <DropdownMenuContent
+-        align="start"
+-        className="w-auto border-border bg-card p-0 text-foreground shadow-xl"
+-      >
++      )}
++    >
++      {(close) => <>
+         <Calendar
+           mode="single"
++          required
+           selected={selectedDate}
+           defaultMonth={selectedDate}
+           locale={es}
+           onSelect={(date) => {
+             if (!date) return;
+             onChange(toDateInputValue(date));
+-            setOpen(false);
++            close();
+           }}
+           buttonVariant="ghost"
++          autoFocus
+         />
+         <div className="flex items-center justify-between border-t border-border px-3 py-2">
+           <Button
+@@ -81,7 +76,7 @@ export function RfiDatePicker({
+             size="sm"
+             onClick={() => {
+               onChange("");
+-              setOpen(false);
++              close();
+             }}
+           >
+             Limpiar
+@@ -92,13 +87,13 @@ export function RfiDatePicker({
+             size="sm"
+             onClick={() => {
+               onChange(toDateInputValue(new Date()));
+-              setOpen(false);
++              close();
+             }}
+           >
+             Hoy
+           </Button>
+         </div>
+-      </DropdownMenuContent>
+-    </DropdownMenu>
++      </>}
++    </DatePickerPopup>
+   );
+ }
+diff --git a/src/components/ui/date-picker-popup.tsx b/src/components/ui/date-picker-popup.tsx
+new file mode 100644
+index 0000000..6377558
+--- /dev/null
++++ b/src/components/ui/date-picker-popup.tsx
+@@ -0,0 +1,67 @@
++import { useEffect, useState, type ReactElement, type ReactNode } from "react";
++import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./dialog";
++import { Popover, PopoverContent, PopoverTrigger } from "./popover";
++
++const shortViewport = "(max-height: 420px)";
++
++export function DatePickerPopup({
++  label,
++  trigger,
++  children,
++}: {
++  label: string;
++  trigger: ReactElement;
++  children: (close: () => void) => ReactNode;
++}) {
++  const [compact, setCompact] = useState(() => window.matchMedia(shortViewport).matches);
++  const [open, setOpen] = useState(false);
++
++  useEffect(() => {
++    const media = window.matchMedia(shortViewport);
++    const change = (event: MediaQueryListEvent) => {
++      setCompact(event.matches);
++      setOpen(false);
++    };
++    media.addEventListener("change", change);
++    return () => media.removeEventListener("change", change);
++  }, []);
++
++  // Calendar manages its own initial focus and arrow-key navigation.
++  const focusCalendar = (event: Event) => event.preventDefault();
++  const content = children(() => setOpen(false));
++
++  if (compact) {
++    return (
++      <Dialog open={open} onOpenChange={setOpen}>
++        <DialogTrigger asChild>{trigger}</DialogTrigger>
++        <DialogContent
++          className="flex max-w-[18rem] flex-col gap-0 overflow-hidden border-border bg-card p-0"
++          onOpenAutoFocus={focusCalendar}
++        >
++          <DialogHeader className="min-h-14 shrink-0 justify-center space-y-0 border-b border-border px-3 pr-14">
++            <DialogTitle className="text-sm font-medium">{label}</DialogTitle>
++            <DialogDescription className="sr-only">Usa las flechas para cambiar de día y Enter para seleccionar.</DialogDescription>
++          </DialogHeader>
++          <div className="min-h-0 overflow-y-auto overscroll-contain">
++            <div className="mx-auto w-fit">{content}</div>
++          </div>
++        </DialogContent>
++      </Dialog>
++    );
++  }
++
++  return (
++    <Popover open={open} onOpenChange={setOpen}>
++      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
++      <PopoverContent
++        variant="calendar"
++        align="start"
++        aria-label={label}
++        className="max-h-[var(--radix-popover-content-available-height)] overflow-y-auto overscroll-contain border-border bg-card text-foreground shadow-xl"
++        onOpenAutoFocus={focusCalendar}
++      >
++        {content}
++      </PopoverContent>
++    </Popover>
++  );
++}

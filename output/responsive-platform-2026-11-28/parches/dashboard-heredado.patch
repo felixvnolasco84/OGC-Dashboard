@@ -1,0 +1,295 @@
+diff --git a/src/pages/Dashboard/BarHorizontalChart.tsx b/src/pages/Dashboard/BarHorizontalChart.tsx
+index 599ee11..a005dde 100644
+--- a/src/pages/Dashboard/BarHorizontalChart.tsx
++++ b/src/pages/Dashboard/BarHorizontalChart.tsx
+@@ -1,6 +1,7 @@
+ import { Doc } from 'convex/_generated/dataModel'
+ import { useMemo } from 'react'
+ import { Chart } from 'react-charts'
++import styles from './material-analysis.module.css'
+ 
+ interface DataPoint {
+   primary: string
+@@ -26,29 +27,18 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
+     }, {})
+   }, [constructionData])
+ 
+-  // Transform data for the chart
+-  const data: Series[] = useMemo(() => {
+-    // Convert to array, sort by total (descending), and take top 20
+-    const sortedData = Object.entries(groupedData)
+-      .map(([sub_partida, total]) => ({
+-        sub_partida,
+-        total
+-      }))
+-      .sort((a, b) => b.total - a.total)
+-      .slice(0, 20) // Show top 20 items for better visibility
+-    
+-    return [
+-      {
+-        label: 'Total ($)',
+-        data: sortedData.map(item => ({
+-          primary: item.sub_partida.length > 40 
+-            ? item.sub_partida.substring(0, 40) + '...' 
+-            : item.sub_partida,
+-          secondary: item.total
+-        }))
+-      }
+-    ]
+-  }, [groupedData])
++  const topItems = useMemo(
++    () => Object.entries(groupedData).sort(([, first], [, second]) => second - first).slice(0, 20),
++    [groupedData],
++  )
++
++  const data: Series[] = useMemo(() => [{
++    label: 'Total ($)',
++    data: topItems.map(([name, amount]) => ({
++      primary: name.length > 40 ? name.slice(0, 40) + '...' : name,
++      secondary: amount,
++    })),
++  }], [topItems])
+ 
+   // Calculate totals for the summary cards
+   const summaryTotals = useMemo(() => {
+@@ -95,7 +85,7 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
+   )
+ 
+   return (
+-    <div className="w-full h-full p-4">
++    <div className={`w-full min-w-0 ${styles.analysis}`}>
+       <div className="mb-6">
+         <h2 className="text-2xl font-bold text-foreground mb-2">
+           Análisis de Materiales de Construcción
+@@ -105,8 +95,10 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
+         </p>
+       </div>
+       
+-      <div className="bg-card p-6 rounded-lg shadow-lg">
+-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
++      {topItems.length === 0 ? (
++        <p className="border border-border bg-card p-4 text-sm text-muted-foreground">No hay materiales registrados en esta familia.</p>
++      ) : <div className="rounded-lg bg-card p-4 shadow-lg sm:p-6">
++        <div className="responsive-metrics mb-6">
+           <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
+             <h4 className="text-sm font-medium text-blue-700 mb-1">Valor Total</h4>
+             <p className="text-2xl font-bold text-blue-900">
+@@ -137,7 +129,16 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
+           </div>
+         </div>
+ 
+-        <div style={{ width: '100%', height: '600px' }}>
++        <ul className={`divide-y divide-border border-y border-border ${styles.materials}`} aria-label="Materiales con mayor valor total">
++          {topItems.map(([name, amount]) => (
++            <li key={name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 text-sm">
++              <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
++              <span className="font-medium tabular-nums">{amount.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</span>
++            </li>
++          ))}
++        </ul>
++
++        <div className={`h-[600px] w-full ${styles.chart}`}>
+           <Chart
+             options={{
+               data,
+@@ -156,9 +157,9 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
+         </div>
+ 
+         <div className="mt-4 text-xs text-muted-foreground text-center">
+-          Mostrando los {data[0]?.data.length || 0} materiales con mayor valor total
++          Mostrando los {topItems.length} materiales con mayor valor total
+         </div>
+-      </div>
++      </div>}
+     </div>
+   )
+ }
+diff --git a/src/pages/Dashboard/Dashboard.tsx b/src/pages/Dashboard/Dashboard.tsx
+index 99dd29e..5267481 100644
+--- a/src/pages/Dashboard/Dashboard.tsx
++++ b/src/pages/Dashboard/Dashboard.tsx
+@@ -1,95 +1,84 @@
+-import React from "react";
++import { useState } from "react";
++import { useConvexAuth, useQuery } from "convex/react";
++import { Label } from "@/components/ui/label";
+ import {
+   Select,
+   SelectContent,
+   SelectItem,
+   SelectTrigger,
+   SelectValue,
+-} from "@/components/ui/select"
+-import { cn } from "@/lib/utils";
+-import {
+-  useQuery
+-} from "convex/react";
++} from "@/components/ui/select";
+ import { api } from "../../../convex/_generated/api";
++import type { Id } from "../../../convex/_generated/dataModel";
+ import { DashboardTable } from "./DashboardTable";
+ import BarHorizontalChart from "./BarHorizontalChart";
+-import { Id } from "convex/_generated/dataModel";
+ 
++const families = [
++  "ACERO",
++  "AGREGADOS",
++  "AIRE_ACONDICIONADO",
++  "CANCELERÍA",
++  "CARPINTERÍA",
++  "CEMENTANTES",
++  "CIMBRA",
++  "COCINA",
++  "CONCRETOS",
++  "CONSUMIBLES",
++];
+ 
+ export default function Dashboard() {
+-
+-  const desarrollos = [
+-    {
+-      id: "torre-i",
+-      nombre: 'Torre I',
+-    },
+-    {
+-      id: "torre-h",
+-      nombre: 'Torre H',
+-    },
+-    {
+-      id: "torre-j",
+-      nombre: 'Torre J',
+-    },
+-  ]
+-
+-  const [selectedFamily, setSelectedFamily] = React.useState('ACERO')
+-  const [selectedDevelopment, setSelectedDevelopment] = React.useState('torre-i')
+-
+-
+-  const data = useQuery(api.partida.getByFamily, { family: selectedFamily })
+-
+-  if (!data) return <p>No data available</p>
+-
+-  const families: string[] = [
+-    'ACERO',
+-    'AGREGADOS',
+-    'AIRE_ACONDICIONADO',
+-    'CANCELERÍA',
+-    'CARPINTERÍA',
+-    'CEMENTANTES',
+-    'CIMBRA',
+-    'COCINA',
+-    'CONCRETOS',
+-    'CONSUMIBLES'
+-  ]
++  const [selectedFamily, setSelectedFamily] = useState("ACERO");
++  const [selectedDevelopmentId, setSelectedDevelopmentId] = useState<Id<"desarrollos">>();
++  const { isAuthenticated, isLoading } = useConvexAuth();
++  const developments = useQuery(api.desarrollos.getAll, isAuthenticated ? {} : "skip");
++  const materials = useQuery(api.partida.getByFamily, { family: selectedFamily });
++  const development = developments?.find(item => item._id === selectedDevelopmentId) ?? developments?.[0];
+ 
+   return (
+-    <div className="flex flex-col gap-4 py-12">
+-      <nav className="flex justify-between">
+-        <h1>Dashboard</h1>
+-        <div className="flex gap-4">
+-          {desarrollos.map((desarrollo) => (
+-            <button
+-              key={desarrollo.id}
+-              onClick={() => setSelectedDevelopment(desarrollo.id)}
+-              className={cn("px-4 py-2 rounded-md hover:bg-muted", selectedDevelopment === desarrollo.id ? "bg-muted" : "")}
++    <div className="min-w-0 space-y-8 px-4 py-6 text-left sm:px-6 xl:px-12">
++      <h1 className="text-3xl font-normal text-foreground">Dashboard</h1>
+ 
+-            >
+-              {desarrollo.nombre}
+-            </button>
+-          ))}
+-        </div>
+-      </nav>
+-      <div className="flex justify-end">
+-        <Select value={selectedFamily} onValueChange={(value: string) => setSelectedFamily(value)}>
+-          <SelectTrigger className="w-[180px]">
+-            <SelectValue placeholder="Select a family" />
+-          </SelectTrigger>
+-          <SelectContent>
+-            {families.map((family) => (
+-              <SelectItem key={family} value={family}>
+-                {family}
+-              </SelectItem>
+-            ))}
+-          </SelectContent>
+-        </Select>
+-      </div>
++      <section aria-label="Últimos movimientos" className="min-w-0 space-y-4">
++        {isLoading || (isAuthenticated && developments === undefined) ? (
++          <p className="text-sm text-muted-foreground">Cargando proyectos...</p>
++        ) : development ? (
++          <>
++            <div className="w-full max-w-sm space-y-2">
++              <Label htmlFor="dashboard-project">Proyecto</Label>
++              <Select value={development._id} onValueChange={(value) => setSelectedDevelopmentId(value as Id<"desarrollos">)}>
++                <SelectTrigger id="dashboard-project" className="h-11">
++                  <SelectValue />
++                </SelectTrigger>
++                <SelectContent>
++                  {developments?.map(item => <SelectItem key={item._id} value={item._id}>{item.nombre}</SelectItem>)}
++                </SelectContent>
++              </Select>
++            </div>
++            <DashboardTable proyectoId={development._id} />
++          </>
++        ) : (
++          <p className="text-sm text-muted-foreground">
++            {isAuthenticated ? "No hay proyectos disponibles." : "Inicia sesión para consultar los últimos movimientos."}
++          </p>
++        )}
++      </section>
+ 
+-      <div className="flex flex-col gap-4">
+-        <DashboardTable proyectoId={selectedDevelopment as Id<"desarrollos">} />
+-        <BarHorizontalChart constructionData={data} />
+-      </div>
++      <section aria-label="Análisis de materiales" className="min-w-0 space-y-4">
++        <div className="w-full max-w-sm space-y-2">
++          <Label htmlFor="dashboard-family">Familia de materiales</Label>
++          <Select value={selectedFamily} onValueChange={setSelectedFamily}>
++            <SelectTrigger id="dashboard-family" className="h-11">
++              <SelectValue />
++            </SelectTrigger>
++            <SelectContent>
++              {families.map(family => <SelectItem key={family} value={family}>{family}</SelectItem>)}
++            </SelectContent>
++          </Select>
++        </div>
++        {materials === undefined
++          ? <p className="text-sm text-muted-foreground">Cargando materiales...</p>
++          : <BarHorizontalChart constructionData={materials} />}
++      </section>
+     </div>
+-  )
++  );
+ }
+diff --git a/src/pages/Dashboard/material-analysis.module.css b/src/pages/Dashboard/material-analysis.module.css
+new file mode 100644
+index 0000000..54a0bb8
+--- /dev/null
++++ b/src/pages/Dashboard/material-analysis.module.css
+@@ -0,0 +1,17 @@
++.analysis {
++  container-type: inline-size;
++}
++
++.chart {
++  display: none;
++}
++
++@container (width >= 50rem) {
++  .analysis .chart {
++    display: block;
++  }
++
++  .analysis .materials {
++    display: none;
++  }
++}

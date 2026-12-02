@@ -1739,6 +1739,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationsTriggerRef = useRef<HTMLButtonElement>(null);
   const [notificationTab, setNotificationTab] = useState<"all" | "comments" | "mentions" | "assignments">("all");
   const [notificationSearch, setNotificationSearch] = useState("");
   const [onlyUnreadNotifications, setOnlyUnreadNotifications] = useState(false);
@@ -3247,6 +3248,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
           <div className="flex w-full flex-wrap gap-2 self-start sm:w-auto min-[1200px]:self-auto">
             <Button
               variant="outline"
+              ref={notificationsTriggerRef}
               onClick={() => setNotificationsOpen(true)}
               size="action"
               className="relative flex-1 rounded-sm border-border bg-card font-normal text-muted-foreground shadow-none hover:bg-card hover:text-muted-foreground sm:flex-none"
@@ -3750,15 +3752,22 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
       )}
 
       <Sheet open={notificationsOpen} onOpenChange={setNotificationsOpen}>
-        <SheetContent side="right" className="w-full overflow-y-auto border-l border-border bg-card p-0 text-foreground sm:max-w-xl">
-          <SheetHeader className="border-b border-border p-6 text-left">
-            <div className="flex items-center justify-between gap-3">
+        <SheetContent
+          side="right"
+          className="w-full overflow-y-auto border-l border-border bg-card p-0 text-foreground sm:max-w-xl"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            notificationsTriggerRef.current?.focus();
+          }}
+        >
+          <SheetHeader className="border-b border-border py-4 pl-4 pr-14 sm:py-6 sm:pl-6">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <SheetTitle className="text-left text-2xl font-normal text-foreground">Notificaciones</SheetTitle>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => markNotificationsAsRead(proyectoId ? { proyecto: proyectoId as Id<"desarrollos"> } : {})}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="min-h-11 text-muted-foreground hover:bg-muted hover:text-foreground min-[480px]:min-h-0"
               >
                 Marcar leídas
               </Button>
@@ -3770,13 +3779,13 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
             </SheetDescription>
           </SheetHeader>
 
-          <div className="space-y-5 p-6">
+          <div className="space-y-5 p-4 sm:p-6">
             <Tabs value={notificationTab} onValueChange={(value) => setNotificationTab(value as typeof notificationTab)}>
-              <TabsList className="grid w-full grid-cols-4 bg-muted rounded-none">
-                <TabsTrigger className="rounded-none" value="all">Todas</TabsTrigger>
-                <TabsTrigger className="rounded-none" value="comments">Comentarios</TabsTrigger>
-                <TabsTrigger className="rounded-none" value="mentions">Menciones</TabsTrigger>
-                <TabsTrigger className="rounded-none" value="assignments">Asignaciones</TabsTrigger>
+              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 overflow-visible rounded-none bg-muted min-[480px]:grid-cols-4">
+                <TabsTrigger className="min-h-11 rounded-none px-1 min-[480px]:min-h-0" value="all">Todas</TabsTrigger>
+                <TabsTrigger className="min-h-11 rounded-none px-1 min-[480px]:min-h-0" value="comments">Comentarios</TabsTrigger>
+                <TabsTrigger className="min-h-11 rounded-none px-1 min-[480px]:min-h-0" value="mentions">Menciones</TabsTrigger>
+                <TabsTrigger className="min-h-11 rounded-none px-1 min-[480px]:min-h-0" value="assignments">Asignaciones</TabsTrigger>
               </TabsList>
             </Tabs>
 
@@ -3786,14 +3795,16 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 <Input
                   value={notificationSearch}
                   onChange={(event) => setNotificationSearch(event.target.value)}
-                  placeholder="Busca notificaciones por personas o tareas"
-                  className="border-border bg-card pl-9 text-foreground placeholder:text-disabled-foreground"
+                  aria-label="Buscar notificaciones por persona o tarea"
+                  placeholder="Buscar notificaciones"
+                  className="min-h-11 border-border bg-card pl-9 text-foreground placeholder:text-disabled-foreground min-[480px]:min-h-0"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setOnlyUnreadNotifications((current) => !current)}
-                className="flex items-center gap-2 text-sm text-foreground"
+                aria-pressed={onlyUnreadNotifications}
+                className="flex min-h-11 items-center gap-2 text-sm text-foreground min-[480px]:min-h-0"
               >
                 <span
                   className={cn(

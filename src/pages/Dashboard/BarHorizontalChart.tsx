@@ -1,6 +1,7 @@
 import { Doc } from 'convex/_generated/dataModel'
 import { useMemo } from 'react'
 import { Chart } from 'react-charts'
+import styles from './material-analysis.module.css'
 
 interface DataPoint {
   primary: string
@@ -26,29 +27,18 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
     }, {})
   }, [constructionData])
 
-  // Transform data for the chart
-  const data: Series[] = useMemo(() => {
-    // Convert to array, sort by total (descending), and take top 20
-    const sortedData = Object.entries(groupedData)
-      .map(([sub_partida, total]) => ({
-        sub_partida,
-        total
-      }))
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 20) // Show top 20 items for better visibility
-    
-    return [
-      {
-        label: 'Total ($)',
-        data: sortedData.map(item => ({
-          primary: item.sub_partida.length > 40 
-            ? item.sub_partida.substring(0, 40) + '...' 
-            : item.sub_partida,
-          secondary: item.total
-        }))
-      }
-    ]
-  }, [groupedData])
+  const topItems = useMemo(
+    () => Object.entries(groupedData).sort(([, first], [, second]) => second - first).slice(0, 20),
+    [groupedData],
+  )
+
+  const data: Series[] = useMemo(() => [{
+    label: 'Total ($)',
+    data: topItems.map(([name, amount]) => ({
+      primary: name.length > 40 ? name.slice(0, 40) + '...' : name,
+      secondary: amount,
+    })),
+  }], [topItems])
 
   // Calculate totals for the summary cards
   const summaryTotals = useMemo(() => {
@@ -95,7 +85,7 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
   )
 
   return (
-    <div className="w-full h-full p-4">
+    <div className={`w-full min-w-0 ${styles.analysis}`}>
       <div className="mb-6">
         <h2 className="text-2xl font-bold text-foreground mb-2">
           Análisis de Materiales de Construcción
@@ -105,8 +95,10 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
         </p>
       </div>
       
-      <div className="bg-card p-6 rounded-lg shadow-lg">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      {topItems.length === 0 ? (
+        <p className="border border-border bg-card p-4 text-sm text-muted-foreground">No hay materiales registrados en esta familia.</p>
+      ) : <div className="rounded-lg bg-card p-4 shadow-lg sm:p-6">
+        <div className="responsive-metrics mb-6">
           <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
             <h4 className="text-sm font-medium text-blue-700 mb-1">Valor Total</h4>
             <p className="text-2xl font-bold text-blue-900">
@@ -137,7 +129,16 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
           </div>
         </div>
 
-        <div style={{ width: '100%', height: '600px' }}>
+        <ul className={`divide-y divide-border border-y border-border ${styles.materials}`} aria-label="Materiales con mayor valor total">
+          {topItems.map(([name, amount]) => (
+            <li key={name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 text-sm">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+              <span className="font-medium tabular-nums">{amount.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className={`h-[600px] w-full ${styles.chart}`}>
           <Chart
             options={{
               data,
@@ -156,9 +157,9 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
         </div>
 
         <div className="mt-4 text-xs text-muted-foreground text-center">
-          Mostrando los {data[0]?.data.length || 0} materiales con mayor valor total
+          Mostrando los {topItems.length} materiales con mayor valor total
         </div>
-      </div>
+      </div>}
     </div>
   )
 }

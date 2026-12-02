@@ -1,0 +1,30 @@
+diff --git a/src/pages/Documentos/SalesDocumentosPage.tsx b/src/pages/Documentos/SalesDocumentosPage.tsx
+index 9579a83..9cc7eb7 100644
+--- a/src/pages/Documentos/SalesDocumentosPage.tsx
++++ b/src/pages/Documentos/SalesDocumentosPage.tsx
+@@ -185,8 +185,8 @@ export default function SalesDocumentosPage() {
+ 
+         {/* Table */}
+         <div className="mx-4 overflow-hidden border border-border rounded-none sm:mx-6 lg:mx-12">
+-          <table className="w-full table-fixed border-collapse">
+-            <colgroup>
++          <table className="block w-full table-fixed border-collapse md:table">
++            <colgroup className="hidden md:table-column-group">
+               <col className="w-[42%]" />
+               <col className="w-[24%]" />
+               <col className="w-[16%]" />
+diff --git a/src/pages/ProyectoDocumentos/ProyectoDocumentosPage.tsx b/src/pages/ProyectoDocumentos/ProyectoDocumentosPage.tsx
+index fddf9c3..d7dcc57 100644
+--- a/src/pages/ProyectoDocumentos/ProyectoDocumentosPage.tsx
++++ b/src/pages/ProyectoDocumentos/ProyectoDocumentosPage.tsx
+@@ -782,8 +782,8 @@ function DocumentListView({
+ }) {
+   return (
+     <div className="overflow-hidden border border-border">
+-      <table className="w-full table-fixed border-collapse">
+-        <colgroup>
++      <table className="block w-full table-fixed border-collapse xl:table">
++        <colgroup className="hidden xl:table-column-group">
+           <col className="w-[43%]" />
+           <col className="w-[12%]" />
+           <col className="w-[14%]" />

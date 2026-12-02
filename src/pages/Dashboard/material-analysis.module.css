@@ -1,0 +1,17 @@
+.analysis {
+  container-type: inline-size;
+}
+
+.chart {
+  display: none;
+}
+
+@container (width >= 50rem) {
+  .analysis .chart {
+    display: block;
+  }
+
+  .analysis .materials {
+    display: none;
+  }
+}

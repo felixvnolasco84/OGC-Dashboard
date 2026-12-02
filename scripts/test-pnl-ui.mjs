@@ -26,6 +26,44 @@ const openLedger = async page => {
 let browser;
 try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
+  const compactPage = await browser.newPage({ viewport: { width: 320, height: 568 } });
+  await compactPage.goto(`${fixtureUrl}?reportScenario=rowTotals`);
+  const monthlyHeading = compactPage.getByRole("heading", { name: "ESTADO DE RESULTADOS", exact: true });
+  const comparisonToggle = compactPage.getByRole("button", { name: /matriz comparativa/ });
+  const matrix = compactPage.getByRole("region", { name: "Matriz comparativa del estado de resultados", exact: true });
+  const period = compactPage.getByRole("combobox", { name: "Periodo", exact: true });
+  await expect(comparisonToggle).toBeVisible();
+  assert((await comparisonToggle.boundingBox()).y - (await monthlyHeading.boundingBox()).y < 160);
+  await period.click();
+  await compactPage.getByRole("option", { name: "Total del periodo", exact: true }).click();
+  await comparisonToggle.click();
+  await expect(comparisonToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(matrix).toBeVisible();
+  await expect(period).toBeHidden();
+  assert((await matrix.boundingBox()).y - (await monthlyHeading.boundingBox()).y < 200);
+  const concept = matrix.getByRole("columnheader", { name: "Concepto", exact: true });
+  const matrixLeft = (await matrix.boundingBox()).x;
+  assert((await concept.boundingBox()).width < (await matrix.boundingBox()).width / 2);
+  await compactPage.keyboard.press("Tab");
+  await expect(matrix).toBeFocused();
+  await compactPage.keyboard.press("ArrowRight");
+  await expect.poll(() => matrix.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+  assert(Math.abs((await concept.boundingBox()).x - matrixLeft) < 3);
+  assert.equal(await compactPage.evaluate(() => document.documentElement.scrollWidth), 320);
+  await comparisonToggle.click();
+  await expect(matrix).toBeHidden();
+  await expect(period).toHaveText("Total del periodo");
+
+  await compactPage.setViewportSize({ width: 1024, height: 900 });
+  await compactPage.addStyleTag({ content: "#root > main { padding: 0; }" });
+  const expandedSidebar = await compactPage.addStyleTag({ content: "#root { margin-left: 256px; }" });
+  await expect(period).toBeVisible();
+  await expect(matrix).toBeHidden();
+  await expandedSidebar.evaluate(element => element.remove());
+  await expect(period).toBeHidden();
+  await expect(matrix).toBeVisible();
+  await compactPage.close();
+
   for (const width of [390, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 1000 } });
     const errors = [];
@@ -118,6 +156,7 @@ try {
     const novemberCell = monthlyRow("EBITDA").getByRole("cell").nth(11);
     assert.notEqual(await novemberCell.evaluate(cell => getComputedStyle(cell).backgroundColor), "rgb(255, 255, 255)");
     if (width === 390) {
+      await page.getByRole("button", { name: "Ocultar matriz comparativa", exact: true }).click();
       await page.getByRole("combobox", { name: "Periodo", exact: true }).click();
       await page.getByRole("option", { name: "Total del periodo", exact: true }).click();
       const mobileEbitda = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "EBITDA", exact: true }) });

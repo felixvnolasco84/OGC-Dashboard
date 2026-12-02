@@ -1118,15 +1118,15 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
   // ============================================================
 
   return (
-    <div className="px-16">
+    <div className="min-w-0">
       {/* ====== SECTION 1: Avance global IMSS ====== */}
       <div className="pt-6 pb-4">
         <p className="text-base text-left text-foreground">Avance global IMSS</p>
       </div>
 
-      <div className="border border-border rounded-sm  px-4 sm:px-6 xl:px-12 py-6 space-y-6">
+      <div className="space-y-5 rounded-sm border border-border p-4 md:p-5">
         {/* Three metric cards */}
-        <div className="responsive-metrics gap-6 text-left">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4 text-left [overflow-wrap:anywhere]">
           <div>
             <p className="text-xs text-muted-foreground mb-1">Costo Total Obra IMSS</p>
             {
@@ -1168,7 +1168,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
               style={{ width: `${liquidadoPercent}%` }}
             />
           </div>
-          <div className="flex justify-between mt-2 text-xs text-muted-foreground">
+          <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span>{Math.round(liquidadoPercent)}% liquidado</span>
             <span>Pendiente: {formatCurrencyMXN(pendiente)}</span>
           </div>
@@ -1186,7 +1186,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
       {/* ====== SECTION 2: Contratista General ====== */}
       <div className="mt-8 border border-border rounded-sm ">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 xl:px-12 py-6 border-b">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 md:p-5">
           <h3 className="text-base text-foreground">Contratista General</h3>
           <div className="flex items-center gap-3">
             {mainCG && (
@@ -1207,7 +1207,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
           </div>
         </div>
 
-        <div className="px-4 sm:px-6 xl:px-12 pb-6 pt-4">
+        <div className="p-4 md:p-5">
           {/* CG Table */}
           <div className="hidden lg:grid grid-cols-1 lg:grid-cols-[auto_1.5fr_1.5fr_1fr_auto] gap-4 text-xs  font-normal pb-2  text-muted-foreground text-left">
             <span className="w-6" />
@@ -1379,7 +1379,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
       {/* ====== SECTION 3: Subcontratistas ====== */}
       <div className="mt-8 border border-border rounded-sm ">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 xl:px-12 py-6 border-b">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 md:p-5">
           <h3 className="text-base text-foreground">Subcontratistas</h3>
           <div className="flex items-center gap-3">
             {mainCG && (
@@ -1400,7 +1400,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
           </div>
         </div>
 
-        <div className="px-4 sm:px-6 xl:px-12 pb-6 pt-4">
+        <div className="p-4 md:p-5">
           {/* SIROC sub-section for Subs */}
           <div className="border border-border rounded-sm p-6 mb-12">
             <div className="flex flex-col gap-4 xl:flex-row xl:gap-8">

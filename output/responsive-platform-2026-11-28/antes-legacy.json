@@ -1,0 +1,261 @@
+{
+  "routes": [
+    {
+      "route": "/proyecto/:proyectoId/programa",
+      "url": "/proyecto/project/programa",
+      "label": "proyecto-project-programa",
+      "actualPath": "/proyecto/project/programa",
+      "headings": [
+        "Edificio Alameda · obra de prueba"
+      ],
+      "text": "Programa de Obra Edificio Alameda · obra de prueba Avance físico 35.0% Retrasadas 0 Alertas 0 Actividades por frente Archivo Todos los estados Hoy Vista Leyenda PARTIDA · FAMILIA PRESUPUESTO Instalaciones hidráulicas y sanitarias $101,517,4",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/bitacora",
+      "url": "/proyecto/project/bitacora",
+      "label": "proyecto-project-bitacora",
+      "actualPath": "/proyecto/project/bitacora",
+      "headings": [
+        "Edificio Alameda · obra de prueba",
+        "Instalaciones hidráulicas y sanitarias"
+      ],
+      "text": "Bitácora Edificio Alameda · obra de prueba En línea Agrupado Calendario Agregar reporte Instalaciones hidráulicas y sanitarias Agregar reporte a Instalaciones hidráulicas y sanitarias 28 Noviembre, 2026 Partida sin nombre Sin problemas V Ve",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/dashboard",
+      "url": "/dashboard",
+      "label": "dashboard",
+      "actualPath": "/dashboard",
+      "headings": [],
+      "text": "",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [
+        "Invalid scale type: Unable to infer type from data"
+      ],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/rfis/:rfiId/editar",
+      "url": "/proyecto/project/rfis/rfi/editar?state=draft",
+      "label": "rfi-editar-borrador",
+      "actualPath": "/proyecto/project/rfis/rfi/editar",
+      "headings": [
+        "Editar RFI-027",
+        "Pregunta",
+        "Flujo",
+        "Referencias",
+        "Impacto y evidencia"
+      ],
+      "text": "Volver al registro RFI-027 Editar RFI-027 Proyecto Alameda · Actualiza la pregunta, el flujo o sus referencias. 1 Pregunta Define con precisión qué información falta y por qué es necesaria. Asunto* Antecedentes Pregunta* Flujo Asigna respon",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/dashboard",
+      "url": "/dashboard?auditDashboardData",
+      "label": "dashboard-con-datos",
+      "actualPath": "/dashboard",
+      "headings": [
+        "Dashboard",
+        "Análisis de Materiales de Construcción"
+      ],
+      "text": "Dashboard Torre I Torre H Torre J ACERO Últimos movimientos Partida Monto Total Fecha Tipo de Pago Proveedor Factura Acciones No hay transacciones registradas Mostrando 0 de 0 transacciones Análisis de Materiales de Construcción Resumen de ",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    }
+  ],
+  "panels": []
+}

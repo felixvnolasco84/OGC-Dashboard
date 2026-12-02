@@ -26,10 +26,10 @@ export function BitacoraStatusHeader() {
     if (r.canRetry && document.activeElement === document.body) refreshButton.current?.focus();
   }, [r.isBusy, r.canRetry, r.syncStatus]);
   const hasProblem = Boolean(r.failure || (!r.isBusy && (r.syncError || r.profileExpired)) || r.errorCount || r.conflictCount || r.pausedCount);
-  if (r.mode === "online" && !hasProblem && !r.pendingCount) return <div className="flex flex-wrap items-start justify-between gap-4">
+  if (r.mode === "online" && !hasProblem && !r.pendingCount) return <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
     <div className="min-w-0 text-left">
-      <p className="mb-1 text-base text-muted-foreground">Bitácora</p>
-      <h1 className="break-words text-2xl text-foreground">{r.project?.name || "Bitácora del proyecto"}</h1>
+      <p className="mb-1 text-sm text-muted-foreground">Bitácora</p>
+      <h1 className="text-2xl font-semibold leading-tight text-foreground [overflow-wrap:anywhere]">{r.project?.name || "Bitácora del proyecto"}</h1>
     </div>
     <Badge variant="success"><CheckCircle2 aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />En línea</Badge>
   </div>;
@@ -40,10 +40,10 @@ export function BitacoraStatusHeader() {
   const Icon = hasProblem ? AlertCircle : r.isBusy || r.isReading ? Loader2 : !r.isOnline ? CloudOff : CheckCircle2;
   const retryLabel = r.isBusy ? r.isReady ? "Actualización en curso" : "Preparación en curso"
     : r.syncError && !r.pausedCount ? r.isReady ? "Reintentar actualización" : "Reintentar preparación" : "Actualizar ahora";
-  return <div className="flex flex-wrap items-start justify-between gap-4">
+  return <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
     <div className="min-w-0 text-left">
-      <p className="mb-1 text-base text-muted-foreground">Bitácora</p>
-      <h1 className="break-words text-2xl text-foreground">{r.project?.name || "Bitácora del proyecto"}</h1>
+      <p className="mb-1 text-sm text-muted-foreground">Bitácora</p>
+      <h1 className="text-2xl font-semibold leading-tight text-foreground [overflow-wrap:anywhere]">{r.project?.name || "Bitácora del proyecto"}</h1>
     </div>
     <div className="flex min-w-0 max-w-full flex-col gap-2 sm:items-end">
       <div className="flex max-w-full flex-wrap items-center gap-2">

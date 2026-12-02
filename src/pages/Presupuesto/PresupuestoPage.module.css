@@ -1,0 +1,51 @@
+.page {
+  container-type: inline-size;
+}
+
+.headerActions > [data-button-size="bare"] {
+  min-width: 0;
+  white-space: normal;
+}
+
+.metricAmount {
+  font-size: clamp(1.125rem, 5.5cqi, 1.75rem);
+  line-height: 1.2;
+}
+
+.filters > :last-child {
+  grid-column: 1 / -1;
+}
+
+.filters [data-button-size="filter"],
+.filters [role="combobox"],
+.tableToolbar button {
+  min-height: 2.75rem;
+}
+
+.filters [role="combobox"]:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+}
+
+@container (width >= 35rem) {
+  .header {
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  }
+
+  .filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .filters > :last-child {
+    grid-column: auto;
+  }
+}
+
+@container (width >= 46rem) {
+  .metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .metricAmount {
+    font-size: clamp(1.25rem, 3cqi, 2rem);
+  }
+}

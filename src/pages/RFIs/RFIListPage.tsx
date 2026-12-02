@@ -37,6 +37,7 @@ import { RfiAssigneePicker } from "./RfiAssigneePicker";
 import { RfiDatePicker } from "./RfiDatePicker";
 import RFIDetailPage from "./RFIDetailPage";
 import RFINewPage from "./RFINewPage";
+import styles from "./rfi-list.module.css";
 
 type RfiTab = "all" | "open" | "mine" | "overdue" | "drafts" | "closed";
 
@@ -49,14 +50,10 @@ const TAB_LABELS: Array<{ id: RfiTab; label: string }> = [
   { id: "closed", label: "Cerradas" },
 ];
 
-const RFI_TABLE_GRID =
-  "grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(220px,1.45fr)_minmax(175px,1.15fr)_minmax(170px,1.15fr)_minmax(180px,1fr)_minmax(125px,0.76fr)_minmax(140px,0.78fr)_32px]";
-const RFI_MAIN_CELL = "min-w-0 md:col-span-2 xl:col-span-1";
+const RFI_MAIN_CELL = cn("min-w-0", styles.mainCell);
 const RFI_FIELD_CELL = "min-w-0";
-const RFI_ACTION_CELL =
-  "flex min-w-0 justify-end md:col-span-2 xl:col-span-1";
-const RFI_MOBILE_LABEL =
-  "mb-1 block text-xs font-medium text-disabled-foreground xl:hidden";
+const RFI_ACTION_CELL = cn("flex min-w-0 justify-end", styles.actions);
+const RFI_MOBILE_LABEL = cn("mb-1 block text-xs font-medium text-disabled-foreground", styles.fieldLabel);
 
 export default function RFIListPage() {
   const { proyectoId } = useParams<{ proyectoId: string }>();
@@ -242,7 +239,7 @@ export default function RFIListPage() {
 
   return (
     <main className="min-h-screen bg-card text-left">
-      <header className="border-b border-border px-6 py-8 lg:px-16">
+      <header className="border-b border-border px-4 py-8 sm:px-6 lg:px-16">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Proyecto</p>
@@ -266,9 +263,9 @@ export default function RFIListPage() {
         </div>
       </header>
 
-      <div className="space-y-8 px-6 py-8 lg:px-16">
+      <div className={cn("space-y-8 px-4 py-8 sm:px-6 lg:px-16", styles.surface)}>
         <nav
-          className="flex overflow-x-auto border-b border-border"
+          className={cn("grid gap-x-2 border-b border-border", styles.filters)}
           aria-label="Vistas del registro RFI"
         >
           {TAB_LABELS.map((tab) => (
@@ -276,14 +273,15 @@ export default function RFIListPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
+              aria-pressed={activeTab === tab.id}
               className={cn(
-                "flex min-w-36 items-center gap-4 whitespace-nowrap px-1 py-4 text-sm text-muted-foreground",
+                "flex min-h-11 min-w-0 items-center justify-between gap-1 border-b-2 border-transparent px-1 py-2 text-left text-sm text-muted-foreground",
                 activeTab === tab.id &&
-                  "border-b-2 border-foreground text-foreground",
+                  "border-foreground text-foreground",
               )}
             >
               <span>{tab.label}</span>
-              <span className="flex h-7 min-w-7 items-center justify-center rounded-sm bg-card px-2 text-xs text-muted-foreground">
+              <span className="shrink-0 px-1 text-xs text-muted-foreground">
                 {counts[tab.id]}
               </span>
             </button>
@@ -300,36 +298,29 @@ export default function RFIListPage() {
             <Input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar por número, asunto, pregunta o responsable"
+              placeholder="Buscar RFI"
               className="h-9 rounded-sm border-border bg-card pl-14 text-base font-normal text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-ring"
             />
           </label>
         </div>
 
         <section aria-label="Tabla de RFIs" className="bg-card">
-          <div className="px-4 pb-2 sm:px-8">
-            <div
-              className={cn(
-                "grid items-center gap-5 text-base text-muted-foreground",
-                RFI_TABLE_GRID,
-              )}
-            >
-              <span className="hidden xl:block">RFI</span>
-              <span className="hidden xl:block">Solicita</span>
-              <span className="hidden xl:block">Responsable</span>
-              <span className="hidden xl:block">Adjunto</span>
-              <span className="hidden xl:block">Vencimiento</span>
-              <span className="hidden xl:block">Status</span>
-              <span className="hidden xl:block" />
-            </div>
+          <div className={cn("items-center gap-5 px-8 pb-2 text-base text-muted-foreground", styles.grid, styles.columnHeaders)}>
+            <span>RFI</span>
+            <span>Solicita</span>
+            <span>Responsable</span>
+            <span>Adjunto</span>
+            <span>Vencimiento</span>
+            <span>Status</span>
+            <span />
           </div>
 
           {isQuickCreateOpen && (
-            <div className="px-4 py-1 sm:px-8">
+            <div className="py-1">
               <div
                 className={cn(
-                  "grid min-h-[112px] items-center gap-5 rounded-[4px] border border-ring bg-card px-4 py-4 xl:px-8",
-                  RFI_TABLE_GRID,
+                  "grid min-h-[112px] items-center gap-5 rounded-[4px] border border-ring bg-card px-4 py-4",
+                  styles.grid, styles.row,
                 )}
               >
                 <div className={RFI_MAIN_CELL}>
@@ -406,7 +397,7 @@ export default function RFIListPage() {
                     size="icon"
                     onClick={resetQuickCreate}
                     disabled={isCreating}
-                    className="h-7 w-7 text-disabled-foreground hover:bg-muted hover:text-muted-foreground"
+                    className="h-11 w-11 text-disabled-foreground hover:bg-muted hover:text-muted-foreground"
                     aria-label="Cancelar nueva RFI"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -417,7 +408,7 @@ export default function RFIListPage() {
                     size="icon"
                     onClick={() => void handleQuickCreate()}
                     disabled={isCreating}
-                    className="h-7 w-7 text-disabled-foreground hover:bg-muted hover:text-muted-foreground"
+                    className="h-11 w-11 text-disabled-foreground hover:bg-muted hover:text-muted-foreground"
                     aria-label="Crear borrador y continuar"
                   >
                     {isCreating ? (
@@ -471,8 +462,8 @@ export default function RFIListPage() {
                       setSheetMode("detail");
                     }}
                     className={cn(
-                      "grid min-h-[112px] w-full items-center gap-5 overflow-hidden rounded-[4px] border border-border bg-card px-4 py-4 text-left transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20 xl:px-8",
-                      RFI_TABLE_GRID,
+                      "grid min-h-[112px] w-full items-center gap-5 rounded-[4px] border border-border bg-card px-4 py-4 text-left transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20",
+                      styles.grid, styles.row,
                     )}
                   >
                     <div className={RFI_MAIN_CELL}>
@@ -480,7 +471,7 @@ export default function RFIListPage() {
                       <p className="truncate text-sm text-muted-foreground">
                         {rfi.code}
                       </p>
-                      <p className="mt-1 truncate text-base font-medium text-foreground">
+                      <p className={cn("mt-1 text-base font-medium text-foreground", styles.subject)}>
                         {rfi.subject}
                       </p>
                       <p className="mt-1 truncate text-xs uppercase text-muted-foreground">

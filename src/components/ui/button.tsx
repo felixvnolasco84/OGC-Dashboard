@@ -18,6 +18,7 @@ const buttonVariants = cva(
         secondary:
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
+        viewToggle: "bg-card text-muted-foreground hover:bg-muted/60 focus-visible:ring-inset aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
         filter: "h-fit justify-start px-0 py-0 font-normal text-foreground hover:text-primary text-left",
         quiet: "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -31,7 +32,7 @@ const buttonVariants = cva(
         outlineDanger: "border border-destructive bg-background text-destructive hover:bg-destructive/10",
         entry: "justify-start whitespace-normal text-left text-foreground hover:text-primary",
         calendarDay: "justify-between text-xs font-medium text-foreground hover:text-primary md:text-sm",
-        calendarEntry: "justify-start gap-1 bg-muted text-left text-xs text-foreground hover:bg-accent",
+        calendarEntry: "justify-start gap-1.5 whitespace-normal bg-muted text-left text-xs text-foreground hover:bg-accent",
         mediaThumbnail: "relative overflow-hidden border border-border bg-muted hover:opacity-85",
         mediaSelected: "overflow-hidden border-2 border-on-color bg-overlay text-on-color focus-visible:ring-on-color",
         mediaUnselected: "overflow-hidden border-2 border-transparent bg-overlay text-on-color opacity-70 hover:opacity-100 focus-visible:ring-on-color",
@@ -45,6 +46,7 @@ const buttonVariants = cva(
       size: {
         action: "h-control min-w-action shrink-0 px-control-x py-2 text-sm leading-5",
         actionIcon: "h-control w-control shrink-0 p-0",
+        segment: "h-control min-w-0 px-control-x",
         default: "h-12 px-6 py-2.5",
         sm: "h-8 px-3 text-xs",
         lg: "h-10 px-8",
@@ -71,6 +73,7 @@ const buttonVariants = cva(
         dropzonePhoto: "h-auto w-full px-6 py-8",
         dropzoneDocument: "h-auto w-full p-6",
         entry: "h-auto w-full justify-start px-0 py-0",
+        reportDisclosure: "h-auto min-h-control w-full min-w-0 items-start px-0 py-1",
         badgeIcon: "h-4 w-4 p-0",
       },
     },

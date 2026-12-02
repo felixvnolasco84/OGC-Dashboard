@@ -1,0 +1,67 @@
+.surface {
+  container-type: inline-size;
+}
+
+.filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+}
+
+.grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.columnHeaders {
+  display: none;
+}
+
+.subject {
+  overflow-wrap: anywhere;
+}
+
+@container (width >= 36rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mainCell,
+  .actions {
+    grid-column: span 2;
+  }
+}
+
+@container (width >= 64rem) {
+  .surface .grid {
+    grid-template-columns:
+      minmax(0, 1.45fr) minmax(0, 1.05fr) minmax(7.5rem, 1fr)
+      minmax(0, 1fr) minmax(6.5rem, 0.76fr) minmax(8.25rem, 0.9fr) 5rem;
+    gap: 1rem;
+  }
+
+  .surface .row {
+    padding-inline: 2rem;
+  }
+
+  .columnHeaders {
+    display: grid;
+  }
+
+  .mainCell,
+  .actions {
+    grid-column: auto;
+  }
+
+  .surface .fieldLabel {
+    display: none;
+  }
+
+  .actions button {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .subject {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

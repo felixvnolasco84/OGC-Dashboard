@@ -78,6 +78,7 @@ export default function BitacoraGalleryModal({
   const [selectedPhoto, setSelectedPhoto] = useState(photos[initialIndex]);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const requestedDownloads = useRef(new Set<string>());
+  const descriptionRef = useRef<HTMLDivElement>(null);
   const initialSelection = useRef({ photos, initialIndex });
   initialSelection.current = { photos, initialIndex };
   const current = photos.find((photo) => photo.client_id === selectedPhoto?.client_id) ?? selectedPhoto;
@@ -92,6 +93,10 @@ export default function BitacoraGalleryModal({
     const selection = initialSelection.current;
     setSelectedPhoto(selection.photos[Math.min(selection.initialIndex, Math.max(selection.photos.length - 1, 0))]);
   }, [isOpen]);
+
+  useEffect(() => {
+    if (descriptionRef.current) descriptionRef.current.scrollTop = 0;
+  }, [current?.client_id]);
 
   useEffect(() => {
     if (!isOpen || !online || !current || current.available_offline || !onPhotoViewed) return;
@@ -121,49 +126,57 @@ export default function BitacoraGalleryModal({
         data-bitacora-surface="true"
         variant="gallery"
       >
-        <header className="flex min-w-0 items-center gap-3 border-b border-on-color/10 px-4 md:px-7">
+        <header className="flex min-h-16 min-w-0 items-center gap-3 border-b border-on-color/10 px-4 md:px-7 [@media(max-height:420px)]:min-h-12 [@media(max-height:420px)]:gap-2 [@media(max-height:420px)]:px-2">
           <DialogTitle variant="gallery">
             {logTitle ? `${logTitle} - Foto` : current?.nombre || "Foto de Bitácora"}
           </DialogTitle>
           <DialogDescription className="sr-only">Visor de fotografías de Bitácora</DialogDescription>
           {canComment ? (
-            <Button type="button" size="sm" variant="secondary" onClick={() => requestExit(() => setCommentsOpen((value) => !value))} aria-expanded={commentsOpen} aria-label="Comentarios">
+            <Button type="button" size="sm" variant="secondary" className="[@media(max-height:420px)]:h-11 [@media(max-height:420px)]:min-w-11" onClick={() => requestExit(() => setCommentsOpen((value) => !value))} aria-expanded={commentsOpen} aria-label="Comentarios">
               <MessageSquareText /><span className="hidden sm:inline">Comentarios</span>
             </Button>
           ) : !online ? (
             <span className="hidden items-center gap-1.5 text-xs text-on-color/60 sm:inline-flex"><WifiOff className="h-3.5 w-3.5" />Comentarios al reconectar</span>
           ) : null}
-          <span className="bg-on-color/10 px-3 py-1 text-xs font-medium text-on-color">{current ? index + 1 : 0} / {photos.length}</span>
-          <Button type="button" size="sm" variant="secondary" onClick={() => requestExit(onClose)} aria-label="Cerrar galería"><X /></Button>
+          <span className="shrink-0 whitespace-nowrap bg-on-color/10 px-3 py-1 text-xs font-medium text-on-color">{current ? index + 1 : 0} / {photos.length}</span>
+          <Button type="button" size="sm" variant="secondary" className="[@media(max-height:420px)]:h-11 [@media(max-height:420px)]:min-w-11" onClick={() => requestExit(onClose)} aria-label="Cerrar galería"><X /></Button>
         </header>
 
         <div className="relative min-h-0 min-w-0 overflow-hidden bg-overlay">
           {!current ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-on-color/60"><ImageOff className="h-10 w-10" /><p>No hay imágenes disponibles.</p></div>
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center p-4 md:p-7">
+            <div className="absolute inset-0 flex items-center justify-center p-4 md:p-7 [@media(max-height:420px)]:p-1">
               <img src={photoSource(current)} alt={current.descripcion || current.nombre} className="h-full w-full object-contain" />
             </div>
           )}
           {photos.length > 1 && (
             <>
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 md:left-5"><Button type="button" onClick={previous} variant="overlay" size="iconLg" aria-label="Fotografía anterior"><ChevronLeft /></Button></span>
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 md:right-5"><Button type="button" onClick={next} variant="overlay" size="iconLg" aria-label="Fotografía siguiente"><ChevronRight /></Button></span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 md:left-5"><Button type="button" onClick={previous} variant="overlay" size="iconLg" className="h-11 w-11" aria-label="Fotografía anterior"><ChevronLeft /></Button></span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 md:right-5"><Button type="button" onClick={next} variant="overlay" size="iconLg" className="h-11 w-11" aria-label="Fotografía siguiente"><ChevronRight /></Button></span>
             </>
           )}
         </div>
 
-        <div className="min-w-0 bg-overlay px-5 py-3 text-center text-on-color md:px-10">
-          {logResponsable && <p className="truncate text-xs font-medium text-on-color/70">{logResponsable}{logDate ? ` · ${logDate}` : ""}</p>}
-          <p className="mx-auto mt-1 line-clamp-3 max-w-4xl whitespace-pre-wrap text-sm leading-relaxed md:text-base">{current?.descripcion || "Sin descripción"}</p>
+        <div className="min-w-0 bg-overlay px-5 py-3 text-center text-on-color md:px-10 [@media(max-height:420px)]:py-1">
+          <div
+            ref={descriptionRef}
+            role="region"
+            aria-label="Descripción de la fotografía"
+            tabIndex={0}
+            className="mx-auto flex max-h-24 max-w-4xl flex-col overflow-y-auto overscroll-contain px-1 focus-visible:outline focus-visible:outline-1 focus-visible:outline-on-color [@media(max-height:420px)]:max-h-8"
+          >
+            {logResponsable && <p className="shrink-0 text-xs font-medium text-on-color/70 [overflow-wrap:anywhere] [@media(max-height:420px)]:order-last">{logResponsable}{logDate ? ` · ${logDate}` : ""}</p>}
+            <p className="mt-1 shrink-0 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere] md:text-base [@media(max-height:420px)]:mt-0 [@media(max-height:420px)]:leading-4">{current?.descripcion || "Sin descripción"}</p>
+          </div>
         </div>
 
-        <div className="min-w-0 overflow-x-auto overflow-y-hidden border-t border-on-color/10 bg-overlay p-3">
-          <div className="flex h-full min-w-max gap-2">
+        <div className="min-w-0 overflow-x-auto overflow-y-hidden border-t border-on-color/10 bg-overlay p-3 [@media(max-height:420px)]:p-1">
+          <div className="flex min-w-max gap-2">
             {photos.map((photo, photoIndex) => {
               const source = thumbnailSource(photo, online);
               return (
-                <Button key={photo.client_id} type="button" onClick={() => photo.client_id !== current?.client_id && requestExit(() => setSelectedPhoto(photo))} variant={photo.client_id === current?.client_id ? "mediaSelected" : "mediaUnselected"} size="filmstrip" aria-label={`Ver fotografía ${photoIndex + 1}`} aria-current={photo.client_id === current?.client_id ? "true" : undefined}>
+                <Button key={photo.client_id} type="button" onClick={() => photo.client_id !== current?.client_id && requestExit(() => setSelectedPhoto(photo))} variant={photo.client_id === current?.client_id ? "mediaSelected" : "mediaUnselected"} size="filmstrip" className="[@media(max-height:420px)]:h-11 [@media(max-height:420px)]:w-16" aria-label={`Ver fotografía ${photoIndex + 1}`} aria-current={photo.client_id === current?.client_id ? "true" : undefined}>
                   {source ? <img src={source} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center bg-on-color/10"><ImageOff className="h-5 w-5" /></span>}
                 </Button>
               );

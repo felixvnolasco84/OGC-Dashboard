@@ -1,0 +1,120 @@
+{
+  "report": [
+    {
+      "name": "reportes-fecha",
+      "width": 320,
+      "height": 280,
+      "inside": true,
+      "rows": 6,
+      "popupHeight": 236,
+      "contentHeight": 246,
+      "keyboardStartsOnDay": true,
+      "closesAfterSelection": true,
+      "labelAfterSelection": "16 de noviembre de 2026",
+      "focusRestored": true
+    },
+    {
+      "name": "rfi-fecha",
+      "width": 320,
+      "height": 280,
+      "inside": true,
+      "rows": 6,
+      "popupHeight": 240,
+      "contentHeight": 246,
+      "keyboardStartsOnDay": true,
+      "closesAfterSelection": true,
+      "labelAfterSelection": "16 nov 2026",
+      "focusRestored": true
+    },
+    {
+      "name": "bitacora-galeria",
+      "width": 320,
+      "height": 280,
+      "imageHeight": 128,
+      "imageWidth": 305
+    },
+    {
+      "name": "reportes-fecha",
+      "width": 667,
+      "height": 256,
+      "inside": true,
+      "rows": 6,
+      "popupHeight": 213,
+      "contentHeight": 222,
+      "keyboardStartsOnDay": true,
+      "closesAfterSelection": true,
+      "labelAfterSelection": "16 de noviembre de 2026",
+      "focusRestored": true
+    },
+    {
+      "name": "rfi-fecha",
+      "width": 667,
+      "height": 256,
+      "inside": true,
+      "rows": 6,
+      "popupHeight": 218,
+      "contentHeight": 222,
+      "keyboardStartsOnDay": true,
+      "closesAfterSelection": true,
+      "labelAfterSelection": "16 nov 2026",
+      "focusRestored": true
+    },
+    {
+      "name": "bitacora-galeria",
+      "width": 667,
+      "height": 256,
+      "imageHeight": 105,
+      "imageWidth": 645
+    },
+    {
+      "name": "reportes-fecha",
+      "width": 1440,
+      "height": 900,
+      "inside": true,
+      "rows": 6,
+      "popupHeight": 325,
+      "contentHeight": 333,
+      "keyboardStartsOnDay": true,
+      "closesAfterSelection": true,
+      "labelAfterSelection": "16 de noviembre de 2026",
+      "focusRestored": true
+    },
+    {
+      "name": "rfi-fecha",
+      "width": 1440,
+      "height": 900,
+      "inside": true,
+      "rows": 6,
+      "popupHeight": 373,
+      "contentHeight": 382,
+      "keyboardStartsOnDay": true,
+      "closesAfterSelection": true,
+      "labelAfterSelection": "16 nov 2026",
+      "focusRestored": true
+    },
+    {
+      "name": "bitacora-galeria",
+      "width": 1440,
+      "height": 900,
+      "imageHeight": 581,
+      "imageWidth": 1352
+    },
+    {
+      "name": "planos-comentarios",
+      "width": 320,
+      "height": 420,
+      "focusRestored": true,
+      "reopenedAfterRotation": false
+    },
+    {
+      "name": "requisicion-pago",
+      "width": 286,
+      "height": 280,
+      "scrollWidth": 286,
+      "top": 16,
+      "bottom": 264,
+      "mutations": []
+    }
+  ],
+  "errors": []
+}

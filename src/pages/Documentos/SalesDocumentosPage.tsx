@@ -185,8 +185,8 @@ export default function SalesDocumentosPage() {
 
         {/* Table */}
         <div className="mx-4 overflow-hidden border border-border rounded-none sm:mx-6 lg:mx-12">
-          <table className="w-full table-fixed border-collapse">
-            <colgroup>
+          <table className="block w-full table-fixed border-collapse md:table">
+            <colgroup className="hidden md:table-column-group">
               <col className="w-[42%]" />
               <col className="w-[24%]" />
               <col className="w-[16%]" />

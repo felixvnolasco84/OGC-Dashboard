@@ -1,7 +1,7 @@
 import { useBackgroundReady } from "@/hooks/use-background-ready";
 import { Table } from "@/components/ui/table";
 import { ResponsiveCurrency } from "@/components/ui/responsive-currency";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
@@ -48,6 +48,7 @@ import {
   NO_PROJECT_LOCATION_LABEL,
   matchesProjectLocation,
 } from "@/lib/project-locations";
+import styles from "./monthly-pnl-table.module.css";
 
 type PnlTab = "pnl" | "wip" | "profitability";
 type PnlRowType = "section" | "line" | "subtotal" | "metric";
@@ -568,6 +569,7 @@ function MonthlyPnlTable({
 }) {
   const [mobileMonthKey, setMobileMonthKey] = useState("");
   const [showComparison, setShowComparison] = useState(false);
+  const comparisonId = useId();
   const foundMonth = months.findIndex((month) => month.key === mobileMonthKey);
   const mobileMonthIndex = foundMonth >= 0 ? foundMonth : Math.max(0, months.length - 1);
   const showMobileTotal = mobileMonthKey === "total";
@@ -576,7 +578,7 @@ function MonthlyPnlTable({
     total: row.values?.reduce((sum, value) => sum + safeNumber(value), 0),
   }));
   return (
-    <div className="space-y-6">
+    <div className={cn("min-w-0 space-y-6", styles.report)}>
       <div className="flex flex-col items-start gap-2 md:flex-row md:items-center md:justify-between">
         <div className="flex shrink-0 items-center gap-2">
           <h2 className="text-left text-lg text-foreground md:whitespace-nowrap">ESTADO DE RESULTADOS</h2>
@@ -596,36 +598,45 @@ function MonthlyPnlTable({
         <p className="text-left text-sm text-disabled-foreground md:text-right">Movimientos reales acumulados {periodLabel}</p>
       </div>
 
-      <div className="space-y-4 lg:hidden">
-        <Label htmlFor="mobile-pnl-month">Periodo</Label>
-        <Select value={showMobileTotal ? "total" : months[mobileMonthIndex]?.key} onValueChange={setMobileMonthKey}>
-          <SelectTrigger id="mobile-pnl-month"><SelectValue placeholder="Seleccionar periodo" /></SelectTrigger>
-          <SelectContent>
-            {months.map((month) => <SelectItem key={month.key} value={month.key}>{month.label}</SelectItem>)}
-            <SelectItem value="total">Total del periodo</SelectItem>
-          </SelectContent>
-        </Select>
-        {rowsWithTotals.map((row, index) => row.type === "section" ? <h3 key={`${row.label}-${index}`} className="pt-4 font-medium">{row.label}</h3> : (
-          <article key={`${row.label}-${index}`} className={cn("min-w-0 border border-border p-4", showMobileTotal ? "bg-card" : (row.type === "subtotal" || row.type === "metric") && SOFT_HIGHLIGHT_CLASS)}>
-            <h3 className="break-words text-sm text-muted-foreground">{row.label}</h3>
-            <p className="mt-2 break-words text-xl tabular-nums">{formatPnlValue(showMobileTotal ? row.total : row.values?.[mobileMonthIndex])}</p>
-            {row.type === "metric" && <p className="mt-1 text-sm">{formatPercent(showMobileTotal ? row.totalPercentage : row.percentages?.[mobileMonthIndex])}</p>}
-            <details className="mt-3 border-t border-border pt-2">
-              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Ver detalle completo</summary>
-              <dl className="space-y-3">
-                {months.map((month, monthIndex) => <div key={month.key} className="flex flex-wrap justify-between gap-2 text-sm"><dt>{month.label}</dt><dd className="tabular-nums">{formatPnlValue(row.values?.[monthIndex])}{row.type === "metric" && ` · ${formatPercent(row.percentages?.[monthIndex])}`}</dd></div>)}
-                <div className="flex flex-wrap justify-between gap-2 border-t border-border bg-card pt-3 text-sm font-medium"><dt>Total del periodo</dt><dd className="tabular-nums">{formatPnlValue(row.total)}{row.type === "metric" && ` · ${formatPercent(row.totalPercentage)}`}</dd></div>
-              </dl>
-            </details>
-          </article>
-        ))}
-        <Button variant="outline" onClick={() => setShowComparison((value) => !value)} aria-expanded={showComparison}>{showComparison ? "Ocultar matriz comparativa" : "Mostrar matriz comparativa"}</Button>
+      <div className={cn("flex flex-wrap items-end gap-3", styles.compactControls)}>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 max-w-full px-4"
+          onClick={() => setShowComparison((value) => !value)}
+          aria-expanded={showComparison}
+          aria-controls={comparisonId}
+        >
+          {showComparison ? "Ocultar matriz comparativa" : "Mostrar matriz comparativa"}
+        </Button>
+        {!showComparison && (
+          <div className="min-w-[min(100%,12rem)] flex-1 space-y-1">
+            <Label htmlFor="mobile-pnl-month">Periodo</Label>
+            <Select value={showMobileTotal ? "total" : months[mobileMonthIndex]?.key} onValueChange={setMobileMonthKey}>
+              <SelectTrigger id="mobile-pnl-month" className="h-11 max-w-xs"><SelectValue placeholder="Seleccionar periodo" /></SelectTrigger>
+              <SelectContent>
+                {months.map((month) => <SelectItem key={month.key} value={month.key}>{month.label}</SelectItem>)}
+                <SelectItem value="total">Total del periodo</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
-      <div className={cn("max-w-full overflow-x-auto border border-border bg-card", !showComparison && "hidden lg:block")}>
+      <div
+        id={comparisonId}
+        role="region"
+        aria-label="Matriz comparativa del estado de resultados"
+        tabIndex={0}
+        className={cn(
+          "max-w-full overflow-x-auto border border-border bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          styles.comparison,
+          showComparison && styles.comparisonOpen,
+        )}
+      >
         <table className="w-full min-w-[980px] border-collapse text-left">
           <thead>
             <tr className="border-b border-border text-sm text-muted-foreground">
-              <th className="sticky left-0 z-20 w-[180px] min-w-[180px] border-r border-border bg-card px-8 py-4 font-normal lg:w-[340px] lg:min-w-0">Concepto</th>
+              <th scope="col" className={cn("sticky left-0 z-20 w-[340px] border-r border-border bg-card px-8 py-4 font-normal", styles.concept)}>Concepto</th>
               {months.map((month) => (
                 <th key={month.key} className="px-8 py-4 text-center font-normal">
                   {month.label}
@@ -651,7 +662,8 @@ function MonthlyPnlTable({
                 >
                   <td
                     className={cn(
-                      "sticky left-0 z-10 max-w-[180px] whitespace-normal border-r border-border px-8 py-6 align-middle text-base lg:max-w-none lg:whitespace-nowrap",
+                      "sticky left-0 z-10 whitespace-nowrap border-r border-border px-8 py-6 align-middle text-base",
+                      styles.concept,
                       isSubtotal || isMetric ? "bg-[#FBFAF2]" : "bg-card",
                       isSection ? "text-foreground" : "text-disabled-foreground",
                       isSubtotal || isMetric ? "text-foreground" : ""
@@ -709,6 +721,22 @@ function MonthlyPnlTable({
             })}
           </tbody>
         </table>
+      </div>
+      <div className={cn("space-y-4", styles.compactControls, showComparison && "hidden")}>
+        {rowsWithTotals.map((row, index) => row.type === "section" ? <h3 key={`${row.label}-${index}`} className="pt-4 font-medium">{row.label}</h3> : (
+          <article key={`${row.label}-${index}`} className={cn("min-w-0 border border-border p-4", showMobileTotal ? "bg-card" : (row.type === "subtotal" || row.type === "metric") && SOFT_HIGHLIGHT_CLASS)}>
+            <h3 className="break-words text-sm text-muted-foreground">{row.label}</h3>
+            <p className="mt-2 break-words text-xl tabular-nums">{formatPnlValue(showMobileTotal ? row.total : row.values?.[mobileMonthIndex])}</p>
+            {row.type === "metric" && <p className="mt-1 text-sm">{formatPercent(showMobileTotal ? row.totalPercentage : row.percentages?.[mobileMonthIndex])}</p>}
+            <details className="mt-3 border-t border-border pt-2">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Ver detalle completo</summary>
+              <dl className="space-y-3">
+                {months.map((month, monthIndex) => <div key={month.key} className="flex flex-wrap justify-between gap-2 text-sm"><dt>{month.label}</dt><dd className="tabular-nums">{formatPnlValue(row.values?.[monthIndex])}{row.type === "metric" && ` · ${formatPercent(row.percentages?.[monthIndex])}`}</dd></div>)}
+                <div className="flex flex-wrap justify-between gap-2 border-t border-border bg-card pt-3 text-sm font-medium"><dt>Total del periodo</dt><dd className="tabular-nums">{formatPnlValue(row.total)}{row.type === "metric" && ` · ${formatPercent(row.totalPercentage)}`}</dd></div>
+              </dl>
+            </details>
+          </article>
+        ))}
       </div>
     </div>
   );

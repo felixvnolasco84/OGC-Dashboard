@@ -35,7 +35,7 @@ try {
       await page.setViewportSize({ width: 1440, height: 900 });
       assert.equal(await page.getByTestId("selection").textContent(), "2");
       await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
-      await page.getByRole("button", { name: "Toggle Sidebar", exact: true }).click();
+      await page.getByRole("button", { name: "Menú de navegación", exact: true }).click();
       await page.getByRole("link", { name: "Operación", exact: true }).click();
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     }

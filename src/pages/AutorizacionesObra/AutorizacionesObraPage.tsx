@@ -9,6 +9,8 @@ import PresupuestosContratosTab from "./PresupuestosContratosTab";
 import ImssYSirocTab from "./ImssYSirocTab";
 import { useWorkAccess } from "./useWorkAccess";
 
+const sectionTab = "min-h-11 whitespace-normal rounded-none border-b-2 border-transparent px-2 py-2 text-sm font-medium text-muted-foreground data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none sm:px-4";
+
 export default function AutorizacionesObraPage({ embedded = false }: { embedded?: boolean }) {
   const { proyectoId } = useParams<{ proyectoId: string }>();
   const canManage = useWorkAccess();
@@ -31,27 +33,27 @@ export default function AutorizacionesObraPage({ embedded = false }: { embedded?
 
   return (
     <div className={cn("bg-card", !embedded && "min-h-screen")}>
-      <div className={cn(!embedded && "px-4 sm:px-6 xl:px-12", "pt-6")}>
+      <div className={cn(!embedded && "px-4 pt-6 sm:px-6 xl:px-12")}>
         {!canManage && (
           <p className="mb-4 text-sm text-muted-foreground">Solo consulta. La gestión de estas secciones está disponible para administradores.</p>
         )}
         <Tabs defaultValue="permisos">
-          <TabsList className="bg-transparent border-b border-border rounded-none max-w-full w-full overflow-x-auto justify-start p-0 h-auto">
+          <TabsList aria-label="Secciones de autorizaciones" className="grid h-auto w-full grid-cols-2 flex-wrap justify-start overflow-visible rounded-none border-b border-border bg-transparent p-0 sm:flex">
             <TabsTrigger
               value="permisos"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none shrink-0 px-4 pb-3 pt-1 text-sm font-medium text-muted-foreground data-[state=active]:text-foreground"
+              className={sectionTab}
             >
               Permisos y legal
             </TabsTrigger>
             <TabsTrigger
               value="presupuestos"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none shrink-0 px-4 pb-3 pt-1 text-sm font-medium text-muted-foreground data-[state=active]:text-foreground"
+              className={sectionTab}
             >
               Presupuestos y contratos
             </TabsTrigger>
             <TabsTrigger
               value="imss"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none shrink-0 px-4 pb-3 pt-1 text-sm font-medium text-muted-foreground data-[state=active]:text-foreground"
+              className={sectionTab}
             >
               IMSS y SIROC
             </TabsTrigger>

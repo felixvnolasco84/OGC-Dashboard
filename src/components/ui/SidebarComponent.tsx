@@ -62,12 +62,14 @@ import {
   Edit3,
   FolderInput,
   Trash2,
+  X,
   // Settings,
 } from "lucide-react";
 import { useUser, useClerk, SignInButton } from "@clerk/clerk-react";
 import { ForwardRefExoticComponent, RefAttributes, useMemo, useRef, useState } from "react";
 import { useProjectDocumentNavigation, type ProjectDocumentFolderAction } from "@/hooks/project-document-navigation";
 import { Button } from "@/components/ui/button";
+import { SheetClose } from "@/components/ui/sheet";
 import { useProjectPlanNavigation } from "@/hooks/project-plan-navigation";
 import { bitacoraDb, clearOfflineUser } from "@/lib/bitacora-offline/db";
 import { planDirectorySegments, planPathsMatch } from "@/lib/plan-folder-navigation";
@@ -896,6 +898,7 @@ function SidebarUserCard({ role }: { role?: string }) {
 
 export default function SidebarComponent() {
   const location = useLocation();
+  const { isMobile } = useSidebar();
   const { proyectoId } = useParams<{ proyectoId?: string }>();
   const [isDocumentsNavigationExpanded, setIsDocumentsNavigationExpanded] = useState(true);
   const [isPlansNavigationExpanded, setIsPlansNavigationExpanded] = useState(true);
@@ -1013,18 +1016,19 @@ export default function SidebarComponent() {
       {/* Header */}
       <SidebarHeader className="p-4 gap-3 group-data-[collapsible=icon]:p-2">
 
-      <div className="flex space-x-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:space-x-0 group-data-[collapsible=icon]:space-y-2 group-data-[collapsible=icon]:items-center">
+      <div className="flex items-center space-x-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:space-x-0 group-data-[collapsible=icon]:space-y-2">
 
         {/* LOGO */}
-        <img src={LOGO} className="w-4" alt="Logo" />
+        <img src={LOGO} className="w-4 shrink-0" alt="Logo" />
 
         {/* MENU */}
-        <SidebarMenu>
+        <SidebarMenu className="min-w-0">
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
                   size="lg"
+                  aria-label={activeProject?.nombre || "Seleccionar proyecto"}
                   tooltip={activeProject?.nombre || "Seleccionar proyecto"}
                   className={cn(
                     "data-[state=open]:bg-muted",
@@ -1034,7 +1038,7 @@ export default function SidebarComponent() {
                   <Folder className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                   {activeProject && (
                     <>
-                      <div className="flex flex-col gap-0.5 leading-none text-left group-data-[collapsible=icon]:hidden">
+                      <div className="flex min-w-0 flex-col gap-0.5 leading-none text-left group-data-[collapsible=icon]:hidden">
                         <span className="font-semibold truncate text-sm ">
                           {activeProject.nombre}
                         </span>
@@ -1067,6 +1071,11 @@ export default function SidebarComponent() {
             </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
+        {isMobile && <SheetClose asChild>
+          <Button type="button" variant="ghost" size="icon" aria-label="Cerrar menú" className="h-11 w-11 shrink-0 lg:hidden">
+            <X className="h-4 w-4" />
+          </Button>
+        </SheetClose>}
       </div>
         {/* Project Selector */}
         

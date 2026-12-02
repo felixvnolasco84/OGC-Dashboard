@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { es } from "date-fns/locale";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -29,15 +30,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { DatePickerPopup } from "@/components/ui/date-picker-popup";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -267,9 +264,11 @@ function ReportDatePicker({
   min?: string;
   max?: string;
 }) {
+  const selected = parseIsoDate(value);
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
+    <DatePickerPopup
+      label={id === "report-period-start" ? "Seleccionar fecha inicial" : "Seleccionar fecha final"}
+      trigger={(
         <Button
           id={id}
           type="button"
@@ -282,19 +281,21 @@ function ReportDatePicker({
           </span>
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="w-auto border-border bg-card p-0 text-foreground shadow-xl"
-      >
+      )}
+    >
+      {(close) => (
         <Calendar
           mode="single"
-          selected={parseIsoDate(value)}
+          required
+          selected={selected}
+          defaultMonth={selected}
+          locale={es}
           onSelect={(date) => {
             if (!date) return;
             const next = localIsoDate(date);
             if ((min && next < min) || (max && next > max)) return;
             onChange(next);
+            close();
           }}
           disabled={(date) => {
             const candidate = localIsoDate(date);
@@ -305,10 +306,10 @@ function ReportDatePicker({
               "data-[selected-single=true]:bg-inverse data-[selected-single=true]:text-on-color",
             today: "bg-card text-foreground",
           }}
-          initialFocus
+          autoFocus
         />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      )}
+    </DatePickerPopup>
   );
 }
 
@@ -542,7 +543,7 @@ export default function ReportesPage() {
 
   return (
     <div className="min-h-screen bg-card text-left">
-      <div className="border-b border-border px-6 py-8 lg:px-16">
+      <div className="border-b border-border px-4 py-8 sm:px-6 lg:px-16">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Proyecto</p>
@@ -590,9 +591,9 @@ export default function ReportesPage() {
         </div>
       </div>
 
-      <div className="space-y-8 px-6 py-8 lg:px-16">
+      <div className="space-y-8 px-4 py-8 sm:px-6 lg:px-16">
         <Tabs value={tab} onValueChange={changeTab}>
-          <TabsList className="flex h-auto w-full justify-start overflow-x-auto rounded-none border-b border-border bg-card p-0">
+          <TabsList aria-label="Vistas de reportes" className="flex h-auto w-full flex-wrap justify-start overflow-visible rounded-none border-b border-border bg-card p-0">
             {[
               { value: "generar", label: "Generar ahora" },
               { value: "programaciones", label: "Programaciones" },
@@ -601,7 +602,7 @@ export default function ReportesPage() {
               <TabsTrigger
                 key={item.value}
                 value={item.value}
-                className="min-w-36 rounded-none border-b-2 border-transparent px-1 py-4 text-sm font-normal text-muted-foreground shadow-none data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                className="min-h-11 flex-auto rounded-none border-b-2 border-transparent px-1 py-4 text-sm font-normal text-muted-foreground shadow-none data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none sm:min-w-36 sm:flex-none"
               >
                 {item.label}
               </TabsTrigger>

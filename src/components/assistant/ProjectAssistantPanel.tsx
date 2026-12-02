@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -220,10 +220,12 @@ export default function ProjectAssistantPanel({
   open,
   onOpenChange,
   routeProjectId,
+  triggerRef,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   routeProjectId?: Id<"desarrollos">;
+  triggerRef?: RefObject<HTMLButtonElement>;
 }) {
   const [activeConversationId, setActiveConversationId] = useState<Id<"assistant_conversations">>();
   const [showHistory, setShowHistory] = useState(false);
@@ -252,7 +254,7 @@ export default function ProjectAssistantPanel({
     if (!open || showHistory) return;
     const frame = requestAnimationFrame(() => {
       const transcript = transcriptRef.current;
-      if (transcript) transcript.scrollTop = transcript.scrollHeight;
+      if (transcript) transcript.scrollTop = activeConversationId || localTurn?.text ? transcript.scrollHeight : 0;
     });
     return () => cancelAnimationFrame(frame);
   }, [
@@ -326,12 +328,20 @@ export default function ProjectAssistantPanel({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-[640px]">
-        <SheetHeader className="shrink-0 border-b border-border px-5 py-4 pr-12 text-left">
-          <div className="flex items-center justify-between gap-3">
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 p-0 sm:max-w-[640px]"
+        onCloseAutoFocus={(event) => {
+          if (!triggerRef?.current) return;
+          event.preventDefault();
+          triggerRef.current.focus();
+        }}
+      >
+        <SheetHeader className="shrink-0 border-b border-border py-4 pl-4 pr-14 sm:pl-5">
+          <div className="flex flex-col items-start gap-2 min-[480px]:flex-row min-[480px]:items-center min-[480px]:justify-between">
             <div className="flex min-w-0 items-center gap-3">
               {showHistory && (
-                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setShowHistory(false)} aria-label="Volver al chat">
+                <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 min-[480px]:h-8 min-[480px]:w-8" onClick={() => setShowHistory(false)} aria-label="Volver al chat">
                   <ArrowLeft className="h-4 w-4" />
                 </Button>
               )}
@@ -339,23 +349,23 @@ export default function ProjectAssistantPanel({
                 <Sparkles className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <SheetTitle className="truncate text-base">{showHistory ? "Historial" : currentConversation?.title || "Asistente de proyectos"}</SheetTitle>
-                <SheetDescription className="truncate text-xs">
+                <SheetTitle className="line-clamp-2 text-base [overflow-wrap:anywhere] min-[480px]:truncate">{showHistory ? "Historial" : currentConversation?.title || "Asistente de proyectos"}</SheetTitle>
+                <SheetDescription className="line-clamp-2 text-xs [overflow-wrap:anywhere] min-[480px]:truncate">
                   {showHistory ? "Tus conversaciones guardadas" : routeProject ? `Contexto actual: ${routeProject.nombre}` : "Consulta de sólo lectura"}
                 </SheetDescription>
               </div>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1 [&>button]:h-11 [&>button]:w-11 min-[480px]:[&>button]:h-8 min-[480px]:[&>button]:w-8">
               {!showHistory && (
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowHistory(true)} aria-label="Abrir historial">
+                <Button variant="ghost" size="icon" onClick={() => setShowHistory(true)} aria-label="Abrir historial">
                   <History className="h-4 w-4" />
                 </Button>
               )}
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={newChat} aria-label="Nuevo chat">
+              <Button variant="ghost" size="icon" onClick={newChat} aria-label="Nuevo chat">
                 <Plus className="h-4 w-4" />
               </Button>
               {activeConversationId && !showHistory && (
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={archiveCurrent} aria-label="Archivar conversación">
+                <Button variant="ghost" size="icon" className="text-muted-foreground" onClick={archiveCurrent} aria-label="Archivar conversación">
                   <Archive className="h-4 w-4" />
                 </Button>
               )}

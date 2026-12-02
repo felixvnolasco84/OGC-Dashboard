@@ -1,0 +1,41 @@
+diff --git a/src/components/UploadWeeklyTotals.tsx b/src/components/UploadWeeklyTotals.tsx
+index 3e21236..fd096bf 100644
+--- a/src/components/UploadWeeklyTotals.tsx
++++ b/src/components/UploadWeeklyTotals.tsx
+@@ -89,7 +89,7 @@ export function UploadWeeklyTotals({ proyectoId, proyectoNombre }: UploadWeeklyT
+     <Card className="w-full max-w-2xl mx-auto">
+       <CardHeader>
+         <CardTitle className="flex items-center gap-2">
+-          <BarChart3 className="h-5 w-5" />
++          <BarChart3 className="h-5 w-5 shrink-0" />
+           Cargar Totales Semanales Proyectados
+         </CardTitle>
+         <CardDescription>
+@@ -160,7 +160,7 @@ export function UploadWeeklyTotals({ proyectoId, proyectoNombre }: UploadWeeklyT
+ 
+         {/* Action Buttons */}
+         {managed && <p className="border border-border p-3 text-sm">Este proyecto conserva historial de Excel. Actualiza sus cifras desde <a className="underline" href="/admin/flujo">Proyecciones de gasto</a>.</p>}
+-        <div className="flex gap-3">
++        <div className="flex flex-col gap-3 min-[420px]:flex-row">
+           <Button
+             onClick={handleUpload}
+             disabled={isUploading || !proyectoId || managed !== false}
+diff --git a/src/pages/Admin/AdminPage.tsx b/src/pages/Admin/AdminPage.tsx
+index f22de6f..7c97ca6 100644
+--- a/src/pages/Admin/AdminPage.tsx
++++ b/src/pages/Admin/AdminPage.tsx
+@@ -33,12 +33,12 @@ export default function AdminPage() {
+ 
+         {/* Project Selector */}
+         <div className="space-y-2">
+-          <label className="text-sm font-medium text-foreground">Seleccionar Proyecto</label>
++          <label htmlFor="admin-weekly-totals-project" className="text-sm font-medium text-foreground">Seleccionar Proyecto</label>
+           <Select
+             value={selectedProyectoId || undefined}
+             onValueChange={(value) => setSelectedProyectoId(value as Id<"desarrollos">)}
+           >
+-            <SelectTrigger className="w-full">
++            <SelectTrigger id="admin-weekly-totals-project" className="w-full">
+               <SelectValue placeholder="Selecciona un proyecto" />
+             </SelectTrigger>
+             <SelectContent>

@@ -15,6 +15,7 @@ import { formatCurrency, formatPercentage } from "@/lib/utils";
 import DropdownMenuComponentPartida from "../DropdownMenu/DropdownMenuComponenPartida";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import styles from "./PresupuestoTable.module.css";
 
 // Hierarchical structure helper types
 // Extend Doc<"partidas"> with hierarchical properties
@@ -316,8 +317,8 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
 
   return (
     <div className="space-y-4 text-left">
-      <div className="bg-card border border-border overflow-hidden">
-        <Table mobileSummary={showPrecioUnitario ? [0, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5]}>
+      <div className="bg-card lg:border lg:border-border">
+        <Table className={styles.table} mobileSummary={showPrecioUnitario ? [0, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5]}>
           <TableHeader variant="budget">
             <TableRow variant="budget">
 
@@ -375,10 +376,10 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
               return (
                 <React.Fragment key={item.uniqueId}>
                   <TableRow variant="budget">
-                    <TableCell variant="budget">
+                    <TableCell variant="budget" className={styles.fullWidth}>
                       <div
-                        className="flex items-center space-x-2"
-                        style={{ paddingLeft: `${item.level * 20}px` }}
+                        className={`${styles.rowHeading} flex items-center gap-2`}
+                        style={{ "--budget-row-level": item.level } as React.CSSProperties}
                       >
                         {item.children && item.children.length > 0 ? (
                           <Button
@@ -396,9 +397,9 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                             )}
                           </Button>
                         ) : (
-                          <div className="w-4" />
+                          <div className="w-4 shrink-0 max-lg:hidden" aria-hidden="true" />
                         )}
-                        <span className={`${item.level > 0 ? 'text-muted-foreground text-wrap max-w-48' : 'text-foreground font-normal'}`}>
+                        <span className={`min-w-0 [overflow-wrap:anywhere] ${item.level > 0 ? 'text-muted-foreground lg:max-w-48' : 'font-normal text-foreground'}`}>
                           {item.displayName}
                         </span>
                       </div>
@@ -422,7 +423,7 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                       {formatCurrency(item.presupuestoOriginal, defaultCurrency)}
                     </TableCell>
                     <TableCell variant="budget">
-                      <div className="flex flex-col gap-2 text-left">
+                      <div className="flex flex-col gap-1.5 text-left lg:gap-2">
                         <span>{formatCurrency(item.presupuestoAprobado, defaultCurrency)}</span>
                         {!approvedDiff.isEqual && (
                           <Badge
@@ -434,7 +435,7 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                       </div>
                     </TableCell>
                     <TableCell variant="budget">
-                      <div className="flex flex-col gap-2 text-left">
+                      <div className="flex flex-col gap-1.5 text-left lg:gap-2">
                         {/* For Honorarios level 0 items, show honorarios_monto from proyecto in pagado column */}
                         {item.level === 0 && (isHonorariosItem(item.nombre) || Boolean(proyecto?.fee_concepts?.find(c => c.concepto === "honorarios")?.partida_id && item.originalDoc?._id === proyecto.fee_concepts.find(c => c.concepto === "honorarios")!.partida_id)) && proyecto?.honorarios_monto !== undefined ? (
                           <>
@@ -458,7 +459,7 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                     <TableCell variant="budget">
                       <span>{formatPercentage(displayAvance)}</span>
                     </TableCell>
-                    <TableCell variant="budgetMuted">
+                    <TableCell variant="budgetMuted" className={`${styles.fullWidth} ${styles.actions}`}>
                       <DropdownMenuComponentPartida
                         onRequestDelete={onRequestDelete}
                         partida={item.originalDoc!}
@@ -480,13 +481,13 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
             })}
             {proyecto?.indirectos_porcentaje !== undefined && !proyecto.fee_concepts?.some(c => c.concepto !== "honorarios") && (
               <TableRow variant="budget">
-                <TableCell variant="budget">Indirectos automáticos</TableCell>
+                <TableCell variant="budget" className={styles.fullWidth}>Indirectos automáticos</TableCell>
                 {showPrecioUnitario && <><TableCell variant="budget">—</TableCell><TableCell variant="budget">—</TableCell><TableCell variant="budget">—</TableCell></>}
                 <TableCell variant="budget">—</TableCell>
                 <TableCell variant="budget">—</TableCell>
                 <TableCell variant="budget">{formatCurrency(automaticIndirectos, defaultCurrency)}</TableCell>
                 <TableCell variant="budget">—</TableCell>
-                <TableCell variant="budgetMuted">Automático</TableCell>
+                <TableCell variant="budgetMuted" className={`${styles.fullWidth} ${styles.actions}`}>Automático</TableCell>
               </TableRow>
             )}
           </TableBody>

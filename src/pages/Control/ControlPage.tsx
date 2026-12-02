@@ -19,9 +19,12 @@ import { FileText } from "lucide-react";
 
 import { Id } from "convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+import styles from "./ControlPage.module.css";
 
 const CHART_PERIODO = "Diario";
 const CHART_RANGO_FECHA = "Todo el tiempo";
+const pageSpacing = "min-w-0 bg-card px-4 py-5 sm:px-6 sm:py-6 lg:px-8";
+const panelPadding = "p-4 md:p-5";
 
 const formatNumber = (amount: number) => {
     return new Intl.NumberFormat('es-MX').format(amount);
@@ -56,8 +59,6 @@ const formatCurrencyCompact = (amount: number) => {
 type CurrencyMetricProps = {
     amount: number;
     currency?: string;
-    className?: string;
-    fractionClassName?: string;
 };
 
 function getCurrencyDisplayParts(amount: number, currency: string) {
@@ -84,14 +85,14 @@ function getCurrencyDisplayParts(amount: number, currency: string) {
     };
 }
 
-function CurrencyMetric({ amount, currency = "MXN", className, fractionClassName }: CurrencyMetricProps) {
+function CurrencyMetric({ amount, currency = "MXN" }: CurrencyMetricProps) {
     const { whole, fraction } = getCurrencyDisplayParts(amount, currency);
 
     return (
-        <span className={cn("inline-flex items-baseline whitespace-nowrap tabular-nums", className)}>
-            <span>{whole}</span>
+        <span className="tabular-nums">
+            {whole}
             {fraction ? (
-                <span className={cn("ml-1 text-[0.5em] leading-none", fractionClassName)}>
+                <span className="ml-1 whitespace-nowrap text-[0.5em] leading-none">
                     {fraction}
                 </span>
             ) : null}
@@ -119,9 +120,9 @@ function ControlMetricCard({ label, value, tone = "default" }: ControlMetricCard
 
     return (
         <Card className="bg-card shadow-none border border-border rounded-md min-w-0">
-            <CardContent className="px-8 py-7 text-left min-h-[116px] flex flex-col justify-center bg-card rounded-md">
-                <p className="text-sm text-muted-foreground mb-2">{label}</p>
-                <p className={`text-2xl xl:text-3xl 2xl:text-2xl sm:text-3xl xl:text-4xl leading-tight break-words tabular-nums ${toneClass}`}>
+            <CardContent className={cn("flex h-full flex-col gap-1.5 text-left", panelPadding)}>
+                <p className="text-sm text-muted-foreground">{label}</p>
+                <p className={cn(styles.earnedValue, "mt-auto tabular-nums", toneClass)}>
                     {value}
                 </p>
             </CardContent>
@@ -135,9 +136,6 @@ export default function ControlPage() {
     const navigate = useNavigate();
     const currentUser = useQuery(api.users.getCurrentUser);
     const isAdmin = currentUser?.role === "admin";
-
-    // Tab state
-    const [activeTab] = useState<"permisos" | "presupuestos" | "imss">("permisos");
 
     // Modal state
     const [activeChartId, setActiveChartId] = useState<string | null>(null);
@@ -294,280 +292,184 @@ export default function ControlPage() {
     }, [budgetMetrics, programaObraSchedules, programaObraDetalles]);
 
     if (!proyecto || !budgetMetrics || !programaObraSchedules || !programaObraDetalles) {
-        return <div className="bg-card px-4 sm:px-6 xl:px-12 py-6 min-h-screen flex items-center justify-center">
+        return <div className={cn(pageSpacing, "min-h-screen flex items-center justify-center")}>
             <p className="text-muted-foreground">Cargando datos...</p>
         </div>;
     }
 
+    const approvedBudget = toFiniteNumber(budgetMetrics.presupuesto_aprobado);
+    const totalSpent = toFiniteNumber(budgetMetrics.gasto_total);
+    const remainingBudget = toFiniteNumber(budgetMetrics.por_gastar);
+    const progressMetrics = [
+        { label: "Gasto", amount: totalSpent },
+        { label: "Por ejercer", amount: remainingBudget },
+        { label: "Indirectos automáticos", amount: budgetMetrics.indirectos_monto },
+        { label: "Honorarios", amount: budgetMetrics.honorarios_monto },
+    ];
+
     return (
-        <div className="bg-card px-4 sm:px-6 xl:px-12 py-6">
-            <div className="max-w-full mx-auto space-y-6">
-                {/* Header */}
-                <div className="rounded-lg py-6">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="flex flex-col text-left">
-                            <p className="text-sm text-muted-foreground mb-1">Proyecto</p>
-                            <h1 className="text-2xl text-foreground">{proyecto.nombre}</h1>
+        <div className={cn(pageSpacing, styles.page)}>
+            <div className="grid min-w-0 gap-6 lg:gap-8">
+                <header className="flex flex-col gap-3 text-left sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                        <p className="mb-1 text-sm text-muted-foreground">Proyecto</p>
+                        <h1 className="break-words text-2xl text-foreground">{proyecto.nombre}</h1>
+                    </div>
+                    {isAdmin && (
+                        <Button
+                            variant="outline"
+                            className="shrink-0"
+                            onClick={() => navigate(`/proyecto/${proyectoId}/reportes?sections=executive,financial,earned_value,cashflow,variances,program`)}
+                        >
+                            <FileText className="mr-2 h-4 w-4" />
+                            Reporte
+                        </Button>
+                    )}
+                </header>
+
+                <dl aria-label="Resumen del presupuesto" className={cn(styles.budgetMetrics, "grid gap-x-4 gap-y-4 text-left")}>
+                    <div className="min-w-0">
+                        <dt className="mb-1 text-xs text-muted-foreground">Presupuesto aprobado</dt>
+                        <dd className={cn(styles.budgetValue, "text-foreground")}>
+                            <CurrencyMetric amount={approvedBudget} currency={moneda} />
+                        </dd>
+                    </div>
+                    <div className="min-w-0">
+                        <dt className="mb-1 text-xs text-muted-foreground">Gasto total</dt>
+                        <dd className="space-y-2">
+                            <div className={cn(styles.budgetValue, "text-[#802424]")}>
+                                <CurrencyMetric amount={totalSpent} currency={moneda} />
+                            </div>
+                            <Badge variant="secondary" className="rounded-xl border-border-strong py-1.5 text-[10px] font-normal leading-none text-muted-foreground">
+                                Avance {approvedBudget > 0 ? Math.round((totalSpent / approvedBudget) * 100) : 0}%
+                            </Badge>
+                        </dd>
+                    </div>
+                    <div className="min-w-0">
+                        <dt className="mb-1 text-xs text-muted-foreground">Por gastar</dt>
+                        <dd className="space-y-2">
+                            <div className={cn(styles.budgetValue, "text-[#1A5D21]")}>
+                                <CurrencyMetric amount={remainingBudget} currency={moneda} />
+                            </div>
+                            <Badge variant="secondary" className="rounded-xl border-border-strong py-1.5 text-[10px] font-normal leading-none text-muted-foreground">
+                                Pendiente {approvedBudget > 0 ? Math.round((remainingBudget / approvedBudget) * 100) : 0}%
+                            </Badge>
+                        </dd>
+                    </div>
+                </dl>
+
+                <section aria-label="Valor ganado" className={cn(styles.earnedMetrics, "grid gap-3 border-t border-border pt-6 lg:pt-8")}>
+                    <ControlMetricCard
+                        label="Avance físico real"
+                        value={`${Math.round(earnedValueMetrics.physicalProgressPercent)}%`}
+                    />
+                    <ControlMetricCard
+                        label="Valor ganado (EV)"
+                        value={formatCurrencyCompact(earnedValueMetrics.earnedValue)}
+                    />
+                    <ControlMetricCard
+                        label="Costo real acum. (AC)"
+                        value={formatCurrencyCompact(earnedValueMetrics.actualCost)}
+                    />
+                    <ControlMetricCard
+                        label="CPI"
+                        value={formatDecimalMetric(earnedValueMetrics.cpi)}
+                        tone={earnedValueMetrics.cpi === null ? "default" : earnedValueMetrics.cpi > 1 ? "success" : earnedValueMetrics.cpi < 1 ? "danger" : "default"}
+                    />
+                    <ControlMetricCard
+                        label="EAC (Costo al cierre)"
+                        value={earnedValueMetrics.eac === null ? "N/D" : formatCurrencyCompact(earnedValueMetrics.eac)}
+                        tone={
+                            earnedValueMetrics.eac === null || earnedValueMetrics.approvedBudget <= 0
+                                ? "default"
+                                : earnedValueMetrics.eac < earnedValueMetrics.approvedBudget
+                                    ? "success"
+                                    : earnedValueMetrics.eac > earnedValueMetrics.approvedBudget
+                                        ? "danger"
+                                        : "default"
+                        }
+                    />
+                </section>
+
+                <section aria-label="Evolución del gasto" className={cn("grid min-w-0 gap-4 rounded-md border border-border bg-card", panelPadding)}>
+                    <dl className={cn(styles.progressMetrics, "grid gap-x-3 gap-y-4 text-left")}>
+                        {progressMetrics.map(({ label, amount }) => (
+                            <div key={label} className="flex min-w-0 flex-col justify-between gap-1">
+                                <dt className="text-xs text-muted-foreground">{label}</dt>
+                                <dd className={cn(styles.progressValue, "tabular-nums")}>${formatNumber(Math.round(amount || 0))}</dd>
+                            </div>
+                        ))}
+                    </dl>
+
+                    <ul aria-label="Series del gráfico de gastos" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                        <li className="flex items-center gap-2">
+                            <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-[#B6C3D0]" />
+                            Gasto Proyectado
+                        </li>
+                        <li className="flex items-center gap-2">
+                            <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-[#93B0C3]" />
+                            Gasto Real
+                        </li>
+                    </ul>
+
+                    <ProgressChart
+                        data={progressChartData || []}
+                        proyectoId={proyectoId as Id<"desarrollos">}
+                        selectedPeriodo={CHART_PERIODO}
+                        selectedRangoFecha={CHART_RANGO_FECHA}
+                    />
+                </section>
+
+                <div className={cn(styles.familyCharts, "grid min-w-0 gap-4")}>
+                    {chart1Config.isLoading ? (
+                        <div className="flex h-64 items-center justify-center rounded-lg bg-background">
+                            <p className="text-muted-foreground">Cargando configuración...</p>
                         </div>
-                        {isAdmin ? (
-                            <Button
-                                variant="outline"
-                                onClick={() => navigate(`/proyecto/${proyectoId}/reportes?sections=executive,financial,earned_value,cashflow,variances,program`)}
-                            >
-                                <FileText className="mr-2 h-4 w-4" />
-                                Reporte
-                            </Button>
-                        ) : null}
-                        {/* {selectedDesarrollo && (
-                            <Button
-                                onClick={() => addPartidaModal.onOpen({
-                                    proyecto: selectedDesarrollo._id,
-                                    projectName: selectedDesarrollo.nombre
-                                })}
-                                variant="outline"
-                            >
-                                <Plus className="mr-2 h-4 w-4" />
-                                Agregar Partida
-                            </Button>
-                        )} */}
-                    </div>
-                </div>
-
-                {/* Main Metrics */}
-                <div className="responsive-metrics">
-                    {/* Presupuesto Aprobado */}
-                    <Card className="bg-transparent shadow-none border-none">
-                        <CardContent className="pl-0 text-left">
-                            <div className="space-y-2">
-                                <p className="text-xs text-muted-foreground">Presupuesto aprobado</p>
-                                <div className="flex items-baseline space-x-2">
-                                    <CurrencyMetric
-                                        amount={budgetMetrics.presupuesto_aprobado || 0}
-                                        currency={moneda}
-                                        className="text-2xl sm:text-3xl xl:text-4xl text-foreground"
-                                    />
-                                </div>
-
-                                {/* <div className="text-lg text-muted-foreground">
-                                    <span className="text-sm text-disabled-foreground">Total partidas: {metrics.totalPartidas}</span>
-                                </div> */}
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    {/* Gasto Total */}
-                    <Card className="bg-card shadow-none border-none">
-                        <CardContent className="pl-0 text-left">
-                            <div className="space-y-2">
-                                <p className="text-xs text-muted-foreground">Gasto total</p>
-                                <div className="flex items-baseline space-x-2">
-                                    <CurrencyMetric
-                                        amount={budgetMetrics.gasto_total || 0}
-                                        currency={moneda}
-                                        className="text-2xl sm:text-3xl xl:text-4xl text-[#802424]"
-                                    />
-                                </div>
-                                <Badge variant="secondary" className="text-[10px] font-normal py-1.5 leading-none text-muted-foreground rounded-xl border-border-strong">
-                                    Avance {budgetMetrics.presupuesto_aprobado > 0 ? Math.round((budgetMetrics.gasto_total / budgetMetrics.presupuesto_aprobado) * 100) : 0}%
-                                </Badge>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    {/* Por Gastar */}
-                    <Card className="bg-card shadow-none border-none">
-                        <CardContent className="pl-0 text-left">
-                            <div className="space-y-2">
-                                <p className="text-xs text-muted-foreground">Por gastar</p>
-                                <div className="flex items-baseline space-x-2">
-                                    <CurrencyMetric
-                                        amount={budgetMetrics.por_gastar || 0}
-                                        currency={moneda}
-                                        className="text-2xl sm:text-3xl xl:text-4xl text-[#1A5D21]"
-                                    />
-                                </div>
-                                <Badge variant="secondary" className="text-[10px] font-normal py-1.5 leading-none text-muted-foreground rounded-xl border-border-strong">
-                                    Pendiente {budgetMetrics.presupuesto_aprobado > 0 ? Math.round((budgetMetrics.por_gastar / budgetMetrics.presupuesto_aprobado) * 100) : 0}%
-                                </Badge>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Earned Value Metrics */}
-                <div className="bg-card pt-10 border-t border-border">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2">
-                        <ControlMetricCard
-                            label="Avance físico real"
-                            value={`${Math.round(earnedValueMetrics.physicalProgressPercent)}%`}
+                    ) : (
+                        <FamiliaChart
+                            chartId="control-chart-1"
+                            data={chart1Data?.dataPoints || []}
+                            title={chart1Config.config.title}
+                            total={chart1Data?.total || 0}
+                            color={chart1Config.config.color}
+                            height={chart1Config.config.height}
+                            partidas={chart1Config.config.partidas}
+                            familias={chart1Config.config.familias}
+                            sub_partidas={chart1Config.config.sub_partidas}
+                            className={panelPadding}
+                            onConfigClick={() => setActiveChartId("control-chart-1")}
                         />
-                        <ControlMetricCard
-                            label="Valor ganado (EV)"
-                            value={formatCurrencyCompact(earnedValueMetrics.earnedValue)}
-                        />
-                        <ControlMetricCard
-                            label="Costo real acum. (AC)"
-                            value={formatCurrencyCompact(earnedValueMetrics.actualCost)}
-                        />
-                        <ControlMetricCard
-                            label="CPI"
-                            value={formatDecimalMetric(earnedValueMetrics.cpi)}
-                            tone={earnedValueMetrics.cpi === null ? "default" : earnedValueMetrics.cpi > 1 ? "success" : earnedValueMetrics.cpi < 1 ? "danger" : "default"}
-                        />
-                        <ControlMetricCard
-                            label="EAC (Costo al cierre)"
-                            value={earnedValueMetrics.eac === null ? "N/D" : formatCurrencyCompact(earnedValueMetrics.eac)}
-                            tone={
-                                earnedValueMetrics.eac === null || earnedValueMetrics.approvedBudget <= 0
-                                    ? "default"
-                                    : earnedValueMetrics.eac < earnedValueMetrics.approvedBudget
-                                        ? "success"
-                                        : earnedValueMetrics.eac > earnedValueMetrics.approvedBudget
-                                            ? "danger"
-                                            : "default"
-                            }
-                        />
-                    </div>
-                </div>
+                    )}
 
-                {/* Secondary Metrics and Chart */}
-                <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-                    {/* Chart Area with integrated metrics */}
-                    <div className="lg:col-span-4 min-w-0 py-6 px-4 sm:px-6 border rounded-md bg-card">
-
-                        {/* New Progress Chart Section */}
-
-                        <Card className="bg-transparent border-none shadow-none">
-                            <CardContent className="p-0">
-                                {/* Metrics Row */}
-                                <div className="responsive-chart-heading mb-8">
-                                    <div className="responsive-metrics flex-1">
-                                        <div className="space-y-1 text-left">
-                                            <p className="text-xs text-muted-foreground">Gasto</p>
-                                            <p className="text-2xl xl:text-3xl">${formatNumber(Math.round(budgetMetrics.gasto_total || 0))}</p>
-                                        </div>
-                                        <div className="space-y-1 text-left">
-                                            <p className="text-xs text-muted-foreground">Por ejercer</p>
-                                            <p className="text-2xl xl:text-3xl">${formatNumber(Math.round(budgetMetrics.por_gastar || 0))}</p>
-                                        </div>
-                                        <div className="space-y-1 text-left">
-                                            <p className="text-xs text-muted-foreground">Indirectos automáticos</p>
-                                            <p className="text-2xl xl:text-3xl">${formatNumber(Math.round(budgetMetrics.indirectos_monto || 0))}</p>
-                                        </div>
-                                        <div className="space-y-1 text-left">
-                                            <p className="text-xs text-muted-foreground">Honorarios</p>
-                                            <p className="text-2xl xl:text-3xl">${formatNumber(Math.round(budgetMetrics.honorarios_monto || 0))}</p>
-                                        </div>
-                                    </div>
-
-                                    {/* Legend for Progress Chart */}
-                                    <div className="flex items-center space-x-6 flex-wrap text-xs">
-                                        <div className="flex items-center space-x-2">
-                                            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#B6C3D0' }}></div>
-                                            <span className=" text-muted-foreground leading-none">Gasto Proyectado</span>
-                                        </div>
-                                        <div className="flex items-center space-x-2">
-                                            <div className="w-3 h-3 rounded-full" style={{ backgroundColor: '#93B0C3' }}></div>
-                                            <span className=" text-muted-foreground leading-none">Gasto Real</span>
-                                        </div>
-                                        {/* <div className="flex items-center space-x-2">
-                                            <div className="w-8 h-0.5 border-t-2 border-dashed border-border-strong"></div>
-                                            <span className=" text-muted-foreground">Avance %</span>
-                                        </div> */}
-                                    </div>
-                                </div>
-
-                                {/* Progress Chart */}
-                                <div className="w-full h-64">
-                                    {(
-                                        <ProgressChart
-                                            data={progressChartData || []}
-                                            proyectoId={proyectoId as Id<"desarrollos">}
-                                            selectedPeriodo={CHART_PERIODO}
-                                            selectedRangoFecha={CHART_RANGO_FECHA}
-                                        />
-                                    )}
-                                </div>
-                            </CardContent>
-                        </Card>
-
-
-                    </div>
-
-                    {/* Familia Charts - Configurable charts with persistent user settings */}
-                    <div className="lg:col-span-4 grid grid-cols-1 xl:grid-cols-2 gap-6 mt-8">
-                        {/* Chart 1 - Mano de Obra */}
-                        {chart1Config.isLoading ? (
-                            <div className="flex items-center justify-center h-64 bg-background rounded-lg">
-                                <p className="text-muted-foreground">Cargando configuración...</p>
-                            </div>
-                        ) : (
-                            <FamiliaChart
-                                chartId="control-chart-1"
-                                data={chart1Data?.dataPoints || []}
-                                title={chart1Config.config.title}
-                                total={chart1Data?.total || 0}
-                                color={chart1Config.config.color}
-                                height={chart1Config.config.height}
-                                partidas={chart1Config.config.partidas}
-                                familias={chart1Config.config.familias}
-                                sub_partidas={chart1Config.config.sub_partidas}
-                                onConfigClick={() => setActiveChartId("control-chart-1")}
-                            />
-                        )}
-
-                        {/* Chart 2 - Indirectos */}
-                        {chart2Config.isLoading ? (
-                            <div className="flex items-center justify-center h-64 bg-background rounded-lg">
-                                <p className="text-muted-foreground">Cargando configuración...</p>
-                            </div>
-                        ) : (
-                            <FamiliaChart
-                                chartId="control-chart-2"
-                                data={chart2Data?.dataPoints || []}
-                                title={chart2Config.config.title}
-                                total={chart2Data?.total || 0}
-                                color={chart2Config.config.color}
-                                height={chart2Config.config.height}
-                                partidas={chart2Config.config.partidas}
-                                familias={chart2Config.config.familias}
-                                sub_partidas={chart2Config.config.sub_partidas}
-                                onConfigClick={() => setActiveChartId("control-chart-2")}
-                            />
-                        )}
-                    </div>
-
-                    <div className="lg:col-span-4">
-                        <TopVariancePartidasTable
-                            rows={topVariancePartidas || []}
-                            isLoading={Boolean(proyectoId) && topVariancePartidas === undefined}
-                            currency={moneda}
-                        />
-                    </div>
-
-                    {/* Tabs Section */}
-                    <div className="min-w-0 lg:col-span-4">
-
-                        {/* Tab Content */}
-                        <div className="">
-                            {activeTab === "permisos" && (
-                                <AutorizacionesObraPage embedded />
-                            )}
-                            {activeTab === "presupuestos" && (
-                                <div className="py-12 text-center text-disabled-foreground">
-                                    <p className="text-lg">Presupuestos y contratos</p>
-                                    <p className="text-sm mt-1">Próximamente</p>
-                                </div>
-                            )}
-                            {activeTab === "imss" && (
-                                <div className="py-12 text-center text-disabled-foreground">
-                                    <p className="text-lg">IMSS y SIROC</p>
-                                    <p className="text-sm mt-1">Próximamente</p>
-                                </div>
-                            )}
+                    {chart2Config.isLoading ? (
+                        <div className="flex h-64 items-center justify-center rounded-lg bg-background">
+                            <p className="text-muted-foreground">Cargando configuración...</p>
                         </div>
-                    </div>
+                    ) : (
+                        <FamiliaChart
+                            chartId="control-chart-2"
+                            data={chart2Data?.dataPoints || []}
+                            title={chart2Config.config.title}
+                            total={chart2Data?.total || 0}
+                            color={chart2Config.config.color}
+                            height={chart2Config.config.height}
+                            partidas={chart2Config.config.partidas}
+                            familias={chart2Config.config.familias}
+                            sub_partidas={chart2Config.config.sub_partidas}
+                            className={panelPadding}
+                            onConfigClick={() => setActiveChartId("control-chart-2")}
+                        />
+                    )}
                 </div>
+
+                <TopVariancePartidasTable
+                    rows={topVariancePartidas || []}
+                    isLoading={Boolean(proyectoId) && topVariancePartidas === undefined}
+                    currency={moneda}
+                    className="mt-0 min-w-0"
+                />
+
+                <AutorizacionesObraPage embedded />
             </div>
 
             {/* Persistent Configuration Modal */}

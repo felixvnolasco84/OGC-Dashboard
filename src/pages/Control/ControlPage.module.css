@@ -1,0 +1,91 @@
+.page {
+    container-type: inline-size;
+}
+
+.budgetMetrics,
+.earnedMetrics,
+.progressMetrics,
+.familyCharts {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.budgetValue,
+.earnedValue,
+.progressValue {
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.budgetValue {
+    font-size: 1.25rem;
+    font-size: clamp(1.25rem, 3.7cqi, 2.25rem);
+}
+
+.earnedValue,
+.progressValue {
+    font-size: 1.125rem;
+    font-size: clamp(1.125rem, 3cqi, 1.5rem);
+}
+
+@container (min-width: 16rem) {
+    .progressMetrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (min-width: 21rem) {
+    .budgetMetrics,
+    .earnedMetrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .budgetMetrics > :first-child,
+    .earnedMetrics > :last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+@container (min-width: 36rem) {
+    .earnedMetrics {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .earnedMetrics > * {
+        grid-column: span 2;
+    }
+
+    .earnedMetrics > :nth-last-child(-n + 2) {
+        grid-column: span 3;
+    }
+}
+
+@container (min-width: 40rem) {
+    .budgetMetrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .budgetMetrics > :first-child {
+        grid-column: auto;
+    }
+
+    .progressMetrics {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@container (min-width: 48rem) {
+    .familyCharts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@container (min-width: 56rem) {
+    .earnedMetrics {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
+    .earnedMetrics > *,
+    .earnedMetrics > :nth-last-child(-n + 2) {
+        grid-column: auto;
+    }
+}

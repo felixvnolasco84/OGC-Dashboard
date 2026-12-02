@@ -89,7 +89,7 @@ export function UploadWeeklyTotals({ proyectoId, proyectoNombre }: UploadWeeklyT
     <Card className="w-full max-w-2xl mx-auto">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <BarChart3 className="h-5 w-5" />
+          <BarChart3 className="h-5 w-5 shrink-0" />
           Cargar Totales Semanales Proyectados
         </CardTitle>
         <CardDescription>
@@ -160,7 +160,7 @@ export function UploadWeeklyTotals({ proyectoId, proyectoNombre }: UploadWeeklyT
 
         {/* Action Buttons */}
         {managed && <p className="border border-border p-3 text-sm">Este proyecto conserva historial de Excel. Actualiza sus cifras desde <a className="underline" href="/admin/flujo">Proyecciones de gasto</a>.</p>}
-        <div className="flex gap-3">
+        <div className="flex flex-col gap-3 min-[420px]:flex-row">
           <Button
             onClick={handleUpload}
             disabled={isUploading || !proyectoId || managed !== false}

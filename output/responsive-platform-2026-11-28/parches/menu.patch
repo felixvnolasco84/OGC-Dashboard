@@ -1,0 +1,174 @@
+diff --git a/scripts/test-responsive-ui.mjs b/scripts/test-responsive-ui.mjs
+index e63e1c7..0c708d1 100644
+--- a/scripts/test-responsive-ui.mjs
++++ b/scripts/test-responsive-ui.mjs
+@@ -35,7 +35,7 @@ try {
+       await page.setViewportSize({ width: 1440, height: 900 });
+       assert.equal(await page.getByTestId("selection").textContent(), "2");
+       await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+-      await page.getByRole("button", { name: "Toggle Sidebar", exact: true }).click();
++      await page.getByRole("button", { name: "Menú de navegación", exact: true }).click();
+       await page.getByRole("link", { name: "Operación", exact: true }).click();
+       await page.getByRole("dialog").waitFor({ state: "hidden" });
+     }
+diff --git a/src/components/ui/Sidebar.tsx b/src/components/ui/Sidebar.tsx
+index 0105bee..392c561 100644
+--- a/src/components/ui/Sidebar.tsx
++++ b/src/components/ui/Sidebar.tsx
+@@ -38,6 +38,7 @@ type SidebarContextProps = {
+   openMobile: boolean
+   setOpenMobile: (open: boolean) => void
+   isMobile: boolean
++  triggerRef: React.MutableRefObject<HTMLButtonElement | null>
+   toggleSidebar: () => void
+ }
+ 
+@@ -73,6 +74,7 @@ const SidebarProvider = React.forwardRef<
+     ref
+   ) => {
+     const isMobile = useIsMobile()
++    const triggerRef = React.useRef<HTMLButtonElement | null>(null)
+     const [openMobile, setOpenMobile] = React.useState(false)
+     const location = useLocation()
+     React.useEffect(() => setOpenMobile(false), [location.pathname])
+@@ -134,6 +136,7 @@ const SidebarProvider = React.forwardRef<
+         isMobile,
+         openMobile,
+         setOpenMobile,
++        triggerRef,
+         toggleSidebar,
+       }),
+       [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
+@@ -185,7 +188,7 @@ const Sidebar = React.forwardRef<
+     },
+     ref
+   ) => {
+-    const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
++    const { isMobile, state, openMobile, setOpenMobile, triggerRef } = useSidebar()
+ 
+     if (collapsible === "none") {
+       return (
+@@ -209,6 +212,11 @@ const Sidebar = React.forwardRef<
+             data-sidebar="sidebar"
+             data-mobile="true"
+             className="w-[--sidebar-width] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
++            onCloseAutoFocus={(event) => {
++              if (!triggerRef.current) return
++              event.preventDefault()
++              triggerRef.current.focus()
++            }}
+             style={
+               {
+                 "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+@@ -217,8 +225,8 @@ const Sidebar = React.forwardRef<
+             side={side}
+           >
+             <SheetHeader className="sr-only">
+-              <SheetTitle>Sidebar</SheetTitle>
+-              <SheetDescription>Displays the mobile sidebar.</SheetDescription>
++              <SheetTitle>Menú de navegación</SheetTitle>
++              <SheetDescription>Accede a los módulos y proyectos disponibles.</SheetDescription>
+             </SheetHeader>
+             <div className="flex h-full w-full flex-col">{children}</div>
+           </SheetContent>
+@@ -277,12 +285,18 @@ const SidebarTrigger = React.forwardRef<
+   React.ElementRef<typeof Button>,
+   React.ComponentProps<typeof Button>
+ >(({ className, onClick, ...props }, ref) => {
+-  const { toggleSidebar } = useSidebar()
++  const { isMobile, open, openMobile, triggerRef, toggleSidebar } = useSidebar()
++  const setTriggerRef = React.useCallback((element: HTMLButtonElement | null) => {
++    triggerRef.current = element
++    if (typeof ref === "function") ref(element)
++    else if (ref) ref.current = element
++  }, [ref, triggerRef])
+ 
+   return (
+     <Button
+-      ref={ref}
++      ref={setTriggerRef}
+       data-sidebar="trigger"
++      aria-expanded={isMobile ? openMobile : open}
+       variant="ghost"
+       size="icon"
+       className={cn("h-11 w-11 lg:h-7 lg:w-7", className)}
+@@ -293,7 +307,7 @@ const SidebarTrigger = React.forwardRef<
+       {...props}
+     >
+       <PanelLeft />
+-      <span className="sr-only">Toggle Sidebar</span>
++      <span className="sr-only">Menú de navegación</span>
+     </Button>
+   )
+ })
+diff --git a/src/components/ui/SidebarComponent.tsx b/src/components/ui/SidebarComponent.tsx
+index f1d0812..ae43d29 100644
+--- a/src/components/ui/SidebarComponent.tsx
++++ b/src/components/ui/SidebarComponent.tsx
+@@ -62,12 +62,14 @@ import {
+   Edit3,
+   FolderInput,
+   Trash2,
++  X,
+   // Settings,
+ } from "lucide-react";
+ import { useUser, useClerk, SignInButton } from "@clerk/clerk-react";
+ import { ForwardRefExoticComponent, RefAttributes, useMemo, useRef, useState } from "react";
+ import { useProjectDocumentNavigation, type ProjectDocumentFolderAction } from "@/hooks/project-document-navigation";
+ import { Button } from "@/components/ui/button";
++import { SheetClose } from "@/components/ui/sheet";
+ import { useProjectPlanNavigation } from "@/hooks/project-plan-navigation";
+ import { bitacoraDb, clearOfflineUser } from "@/lib/bitacora-offline/db";
+ import { planDirectorySegments, planPathsMatch } from "@/lib/plan-folder-navigation";
+@@ -896,6 +898,7 @@ function SidebarUserCard({ role }: { role?: string }) {
+ 
+ export default function SidebarComponent() {
+   const location = useLocation();
++  const { isMobile } = useSidebar();
+   const { proyectoId } = useParams<{ proyectoId?: string }>();
+   const [isDocumentsNavigationExpanded, setIsDocumentsNavigationExpanded] = useState(true);
+   const [isPlansNavigationExpanded, setIsPlansNavigationExpanded] = useState(true);
+@@ -1013,18 +1016,19 @@ export default function SidebarComponent() {
+       {/* Header */}
+       <SidebarHeader className="p-4 gap-3 group-data-[collapsible=icon]:p-2">
+ 
+-      <div className="flex space-x-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:space-x-0 group-data-[collapsible=icon]:space-y-2 group-data-[collapsible=icon]:items-center">
++      <div className="flex items-center space-x-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:space-x-0 group-data-[collapsible=icon]:space-y-2">
+ 
+         {/* LOGO */}
+-        <img src={LOGO} className="w-4" alt="Logo" />
++        <img src={LOGO} className="w-4 shrink-0" alt="Logo" />
+ 
+         {/* MENU */}
+-        <SidebarMenu>
++        <SidebarMenu className="min-w-0">
+           <SidebarMenuItem>
+             <DropdownMenu>
+               <DropdownMenuTrigger asChild>
+                 <SidebarMenuButton
+                   size="lg"
++                  aria-label={activeProject?.nombre || "Seleccionar proyecto"}
+                   tooltip={activeProject?.nombre || "Seleccionar proyecto"}
+                   className={cn(
+                     "data-[state=open]:bg-muted",
+@@ -1034,7 +1038,7 @@ export default function SidebarComponent() {
+                   <Folder className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                   {activeProject && (
+                     <>
+-                      <div className="flex flex-col gap-0.5 leading-none text-left group-data-[collapsible=icon]:hidden">
++                      <div className="flex min-w-0 flex-col gap-0.5 leading-none text-left group-data-[collapsible=icon]:hidden">
+                         <span className="font-semibold truncate text-sm ">
+                           {activeProject.nombre}
+                         </span>
+@@ -1067,6 +1071,11 @@ export default function SidebarComponent() {
+             </DropdownMenu>
+           </SidebarMenuItem>
+         </SidebarMenu>
++        {isMobile && <SheetClose asChild>
++          <Button type="button" variant="ghost" size="icon" aria-label="Cerrar menú" className="h-11 w-11 shrink-0 lg:hidden">
++            <X className="h-4 w-4" />
++          </Button>
++        </SheetClose>}
+       </div>
+         {/* Project Selector */}
+         

@@ -42,6 +42,7 @@ import type {
   BitacoraAttachmentView,
   BitacoraEntryView,
 } from "@/lib/bitacora-offline/types";
+import styles from "./BitacoraPage.module.css";
 
 const months = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -293,24 +294,22 @@ export default function BitacoraPage() {
   };
 
   return (
-    <div className="min-h-[calc(100svh-2.75rem)] bg-card text-foreground">
-      <header className="border-b border-border bg-card px-5 pb-8 pt-12 md:px-12">
-        <div className="space-y-8">
+    <div className={`${styles.layout} min-h-[calc(100svh-2.75rem)] min-w-0 bg-card text-foreground`}>
+      <header className="border-b border-border bg-card px-4 py-5 sm:px-6 sm:py-8 xl:px-12">
+        <div className="space-y-4 sm:space-y-5">
           <BitacoraStatusHeader />
 
-          {repository.isReady && <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex border border-border" role="group" aria-label="Vista de bitácora">
-              <Button  variant={view === "grouped" ? "default" : "ghost"} aria-pressed={view === "grouped"} onClick={() => setView("grouped")}>
+          {repository.isReady && <div className={styles.toolbar}>
+            <div className={`${styles.viewSwitcher} gap-px border border-border bg-border`} role="group" aria-label="Vista de bitácora">
+              <Button type="button" variant="viewToggle" size="segment" aria-pressed={view === "grouped"} onClick={() => setView("grouped")}>
                 <ChevronDown className="h-4 w-4" />Agrupado
               </Button>
-              <span className="border-l border-border">
-                <Button  variant={view === "calendar" ? "default" : "ghost"} aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
-                  <CalendarIcon className="h-4 w-4" />Calendario
-                </Button>
-              </span>
+              <Button type="button" variant="viewToggle" size="segment" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
+                <CalendarIcon className="h-4 w-4" />Calendario
+              </Button>
             </div>
             {repository.canCreate && (
-              <Button size="action" variant="default" onClick={() => open("create")}><Plus className="h-4 w-4" />Agregar reporte</Button>
+              <Button type="button" size="action" variant="default" onClick={() => open("create")}><Plus className="h-4 w-4" />Agregar reporte</Button>
             )}
           </div>}
           {repository.isReady && <BitacoraAvailabilityNotice />}
@@ -318,7 +317,7 @@ export default function BitacoraPage() {
       </header>
 
       {!repository.isReady ? <BitacoraPreparationPanel /> : <>
-      <main className="space-y-6 bg-card px-5 py-8 md:px-12">
+      <main className="space-y-5 bg-card px-4 py-5 sm:px-6 sm:py-6 xl:px-12">
         {view === "calendar" && (
           <BitacoraCalendarView
             proyectoId={proyectoId}
@@ -331,11 +330,11 @@ export default function BitacoraPage() {
         {view === "grouped" && Object.entries(grouped).map(([category, entries]) => {
           const visibleEntries = expandedCategories.has(category) ? entries : entries.slice(0, 6);
           return (
-            <section key={category} className="overflow-hidden border border-border bg-card">
-              <div className="flex items-center justify-between border-b border-border px-5 py-5 md:px-6">
-                <h2 className="text-xl text-foreground">{category}</h2>
+            <section key={category} className="border border-border bg-card text-left">
+              <div className="flex min-h-[4.25rem] items-center justify-between gap-3 border-b border-border bg-muted/30 px-3 py-3 sm:px-5">
+                <h2 className="min-w-0 text-lg font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">{category}</h2>
                 {repository.canCreate && (
-                  <Button variant="outline" size="sm" onClick={() => open("create", undefined, undefined, category)}>
+                  <Button type="button" variant="outline" size="actionIcon" onClick={() => open("create", undefined, undefined, category)}>
                     <Plus className="h-4 w-4" /><span className="sr-only">Agregar reporte a {category}</span>
                   </Button>
                 )}
@@ -347,51 +346,26 @@ export default function BitacoraPage() {
                   const badge = syncLabel(entry);
                   return (
                     <article key={entry.client_id}>
-                      <div className="flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-muted/30 md:flex-row md:items-start md:justify-between md:px-6">
-                        <div className="min-w-0 flex-1 ">
-                          <Button
-                            type="button"
-                            aria-expanded={isExpanded}
-                            aria-label={`${isExpanded ? "Contraer" : "Expandir"} reporte del ${displayDate(entry.fecha)}`}
-                            variant="entry"
-                            size="entry"
-                            onClick={() => toggleEntry(entry.client_id)}
-                          >
-                            {isExpanded ? <ChevronDown className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /> : <ChevronRight className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />}
-                            <span className="min-w-0 font-normal">
-                              <span className="block text-base text-foreground">{displayDate(entry.fecha)}</span>
-                              <div className="flex items-center">
+                      <div className={`${styles.reportRow} px-3 py-3 transition-colors hover:bg-muted/30 sm:px-5 sm:py-4`}>
+                        <Button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-label={`${isExpanded ? "Contraer" : "Expandir"} reporte del ${displayDate(entry.fecha)}`}
+                          variant="entry"
+                          size="reportDisclosure"
+                          onClick={() => toggleEntry(entry.client_id)}
+                        >
+                          {isExpanded ? <ChevronDown aria-hidden="true" className="mt-1 text-muted-foreground" /> : <ChevronRight aria-hidden="true" className="mt-1 text-muted-foreground" />}
+                          <span className="min-w-0 [overflow-wrap:anywhere]">
+                            <span className="block text-base font-semibold leading-snug">{displayDate(entry.fecha)}</span>
+                            <span className="mt-1 block text-sm font-normal leading-snug text-muted-foreground">{entry.departamento || "Partida sin nombre"}</span>
+                          </span>
+                        </Button>
 
-                                <span className="mt-1 block text-sm text-muted-foreground">{entry.departamento || "Partida sin nombre"}</span>
-                                <div className="mt-2 flex flex-wrap items-center gap-2 pl-8">
-                                  <Badge variant={entry.status && entry.status !== "Sin problemas" ? "warning" : "success"}>
-                                    {entry.status || "Sin problemas"}
-                                  </Badge>
-                                  {entry.familias_tags.map((tag) => <Badge key={tag} variant="neutral">{tag}</Badge>)}
-                                  {entry.sync_state !== "synced" && <Badge variant={badge.variant}>{badge.text}</Badge>}
-                                </div>
-                              </div>
-                            </span>
-                          </Button>
-
-                          {entry.documentos.length > 0 && (
-                            <div className="mt-3 flex flex-wrap items-center gap-2 pl-8">
-                              {entry.documentos.slice(0, 2).map((file) => (
-                                <DocumentPill key={file.client_id} file={file} online={repository.isOnline} fallback={repository.mode === "offline"} downloading={downloading.has(file.client_id)} onDownload={() => downloadAttachment(file)} />
-                              ))}
-                              {entry.documentos.length > 2 && <span className="text-xs text-muted-foreground">+{entry.documentos.length - 2} documentos</span>}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-3 pl-8 md:pl-0">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center bg-muted text-xs text-foreground rounded-full">{entry.responsable.slice(0, 1).toUpperCase()}</div>
-                            <span className="max-w-44 truncate text-sm text-muted-foreground">{entry.responsable}</span>
-                          </div>
+                        <div className={styles.reportMenu}>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm" aria-label={`Acciones del reporte del ${displayDate(entry.fecha)}`}><MoreHorizontal className="h-5 w-5 text-muted-foreground" /></Button>
+                              <Button type="button" variant="quiet" size="actionIcon" aria-label={`Acciones del reporte del ${displayDate(entry.fecha)}`}><MoreHorizontal /></Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => open("view", entry)}><Eye className="mr-2 h-4 w-4" />Ver detalles</DropdownMenuItem>
@@ -400,24 +374,47 @@ export default function BitacoraPage() {
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>
+
+                        <div className={`${styles.reportMetadata} min-w-0 space-y-2`}>
+                          <div className="flex flex-wrap items-center gap-1.5 [&>*]:max-w-full [&>*]:leading-tight [&>*]:[overflow-wrap:anywhere]">
+                            <Badge variant={entry.status && entry.status !== "Sin problemas" ? "warning" : "success"}>
+                              {entry.status || "Sin problemas"}
+                            </Badge>
+                            {entry.sync_state !== "synced" && <Badge variant={badge.variant}>{badge.text}</Badge>}
+                            {entry.familias_tags.map((tag) => <Badge key={tag} variant="neutral">{tag}</Badge>)}
+                          </div>
+                          {entry.documentos.length > 0 && (
+                            <div className="flex flex-wrap items-start gap-2">
+                              {entry.documentos.slice(0, 2).map((file) => (
+                                <DocumentPill key={file.client_id} file={file} online={repository.isOnline} fallback={repository.mode === "offline"} downloading={downloading.has(file.client_id)} onDownload={() => downloadAttachment(file)} />
+                              ))}
+                              {entry.documentos.length > 2 && <span className="text-xs text-muted-foreground">+{entry.documentos.length - 2} documentos</span>}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className={`${styles.reportOwner} flex min-w-0 items-center gap-2`}>
+                          <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs text-foreground">{entry.responsable.slice(0, 1).toUpperCase()}</span>
+                          <span className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">{entry.responsable}</span>
+                        </div>
                       </div>
 
                       {isExpanded && (
-                        <div className="border-t border-border bg-background px-5 py-6 md:pl-16 md:pr-6">
-                          <div className="flex flex-col items-start gap-6 lg:flex-row lg:justify-between lg:gap-8">
-                            <div className="space-y-6 pt-2 text-left">
+                        <div className="border-t border-border bg-background px-3 py-4 text-left [overflow-wrap:anywhere] sm:py-5 sm:pl-11 sm:pr-5">
+                          <div className="flex flex-wrap items-start gap-5">
+                            <div className="min-w-0 flex-[1_1_18rem] space-y-5">
                               <div>
-                                <h3 className="mb-2 text-sm  text-foreground">Retos / Incidencias</h3>
+                                <h3 className="mb-2 text-sm font-medium text-foreground">Retos / Incidencias</h3>
                                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{entry.comentarios || "Sin incidencias reportadas."}</p>
                               </div>
                               <div>
-                                <h3 className="mb-2 text-sm  text-foreground">Avance general</h3>
+                                <h3 className="mb-2 text-sm font-medium text-foreground">Avance general</h3>
                                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{entry.avance_dia}</p>
                               </div>
                             </div>
 
                             {entry.fotos.length > 0 && (
-                              <div className="flex max-w-full shrink-0 gap-3 overflow-x-auto pb-2 lg:pt-2">
+                              <div className="flex max-w-full flex-wrap gap-3">
                                 {entry.fotos.slice(0, 3).map((file) => (
                                   <PhotoPreview
                                     key={file.client_id}
@@ -445,7 +442,7 @@ export default function BitacoraPage() {
                               <p className=" text-destructive dark:text-foreground">Conflicto de sincronización</p>
                               <p className="mt-1 text-sm text-destructive dark:text-foreground">{entry.sync_error} Tu versión local nunca se sobrescribirá automáticamente.</p>
                               {entry.server_version && (
-                                <div className="mt-3 grid gap-3 text-sm md:grid-cols-2">
+                                <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3 text-sm">
                                   <div className="border border-destructive/30 bg-card p-3">
                                     <p className="mb-1  text-foreground">Tu versión local</p><p>{entry.fecha} · {entry.responsable}</p>
                                     <p className="mt-1 whitespace-pre-wrap">{entry.locally_deleted ? "Eliminación pendiente" : entry.avance_dia}</p>
@@ -459,7 +456,7 @@ export default function BitacoraPage() {
                               <div className="mt-3 flex flex-wrap gap-2">
                                 <Button size="sm" variant="outline" onClick={() => void repository.acceptServer(entry.client_id)}>Aceptar servidor</Button>
                                 {(entry.locally_deleted ? repository.canManageEntries : repository.canEditEntry(entry)) && !entry.server_deleted && <Button size="sm" variant="default" onClick={() => void repository.reapplyLocal(entry.client_id).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "No se pudo reaplicar la versión local."))}>{entry.locally_deleted ? "Confirmar eliminación" : "Reaplicar versión local"}</Button>}
-                                {repository.canCreate && entry.server_deleted && !entry.locally_deleted && <Button size="sm" variant="outline" onClick={() => void repository.restoreAsNew(entry.client_id)}>Restaurar como nuevo reporte</Button>}
+                                {repository.canCreate && entry.server_deleted && !entry.locally_deleted && <Button size="sm" variant="outline" onClick={() => void repository.restoreAsNew(entry.client_id)}><span className="whitespace-normal">Restaurar como nuevo reporte</span></Button>}
                               </div>
                             </div>
                           )}
@@ -488,7 +485,7 @@ export default function BitacoraPage() {
         </div>}
 
         {view === "grouped" && repository.entries.length === 0 && (
-          <div className="border border-dashed border-border bg-background p-12 text-center">
+          <div className="border border-dashed border-border bg-background px-4 py-8 text-center sm:p-12">
             <FileText className="mx-auto h-10 w-10 text-muted-foreground" />
             <h2 className="mt-4">Aún no hay reportes en esta Bitácora</h2>
             <p className="mt-1 text-sm text-muted-foreground">{repository.canCreate ? repository.mode === "online" ? "Puedes agregar el primer reporte del proyecto." : "Puedes agregar el primero; también puedes guardarlo sin conexión mientras esta preparación siga vigente." : "Los reportes aparecerán aquí cuando se incorporen al proyecto."}</p>

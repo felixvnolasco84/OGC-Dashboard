@@ -1,0 +1,44 @@
+[
+  {
+    "path": "/sign-in",
+    "clerkRendered": false,
+    "widths": [
+      {
+        "width": 320,
+        "documentWidth": 320
+      },
+      {
+        "width": 390,
+        "documentWidth": 390
+      },
+      {
+        "width": 1440,
+        "documentWidth": 1440
+      }
+    ],
+    "failed": [
+      "net::ERR_NAME_NOT_RESOLVED"
+    ]
+  },
+  {
+    "path": "/sign-up",
+    "clerkRendered": false,
+    "widths": [
+      {
+        "width": 320,
+        "documentWidth": 320
+      },
+      {
+        "width": 390,
+        "documentWidth": 390
+      },
+      {
+        "width": 1440,
+        "documentWidth": 1440
+      }
+    ],
+    "failed": [
+      "net::ERR_NAME_NOT_RESOLVED"
+    ]
+  }
+]

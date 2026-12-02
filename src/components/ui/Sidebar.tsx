@@ -38,6 +38,7 @@ type SidebarContextProps = {
   openMobile: boolean
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
+  triggerRef: React.MutableRefObject<HTMLButtonElement | null>
   toggleSidebar: () => void
 }
 
@@ -73,6 +74,7 @@ const SidebarProvider = React.forwardRef<
     ref
   ) => {
     const isMobile = useIsMobile()
+    const triggerRef = React.useRef<HTMLButtonElement | null>(null)
     const [openMobile, setOpenMobile] = React.useState(false)
     const location = useLocation()
     React.useEffect(() => setOpenMobile(false), [location.pathname])
@@ -134,6 +136,7 @@ const SidebarProvider = React.forwardRef<
         isMobile,
         openMobile,
         setOpenMobile,
+        triggerRef,
         toggleSidebar,
       }),
       [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
@@ -185,7 +188,7 @@ const Sidebar = React.forwardRef<
     },
     ref
   ) => {
-    const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+    const { isMobile, state, openMobile, setOpenMobile, triggerRef } = useSidebar()
 
     if (collapsible === "none") {
       return (
@@ -209,6 +212,11 @@ const Sidebar = React.forwardRef<
             data-sidebar="sidebar"
             data-mobile="true"
             className="w-[--sidebar-width] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
+            onCloseAutoFocus={(event) => {
+              if (!triggerRef.current) return
+              event.preventDefault()
+              triggerRef.current.focus()
+            }}
             style={
               {
                 "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
@@ -217,8 +225,8 @@ const Sidebar = React.forwardRef<
             side={side}
           >
             <SheetHeader className="sr-only">
-              <SheetTitle>Sidebar</SheetTitle>
-              <SheetDescription>Displays the mobile sidebar.</SheetDescription>
+              <SheetTitle>Menú de navegación</SheetTitle>
+              <SheetDescription>Accede a los módulos y proyectos disponibles.</SheetDescription>
             </SheetHeader>
             <div className="flex h-full w-full flex-col">{children}</div>
           </SheetContent>
@@ -277,12 +285,18 @@ const SidebarTrigger = React.forwardRef<
   React.ElementRef<typeof Button>,
   React.ComponentProps<typeof Button>
 >(({ className, onClick, ...props }, ref) => {
-  const { toggleSidebar } = useSidebar()
+  const { isMobile, open, openMobile, triggerRef, toggleSidebar } = useSidebar()
+  const setTriggerRef = React.useCallback((element: HTMLButtonElement | null) => {
+    triggerRef.current = element
+    if (typeof ref === "function") ref(element)
+    else if (ref) ref.current = element
+  }, [ref, triggerRef])
 
   return (
     <Button
-      ref={ref}
+      ref={setTriggerRef}
       data-sidebar="trigger"
+      aria-expanded={isMobile ? openMobile : open}
       variant="ghost"
       size="icon"
       className={cn("h-11 w-11 lg:h-7 lg:w-7", className)}
@@ -293,7 +307,7 @@ const SidebarTrigger = React.forwardRef<
       {...props}
     >
       <PanelLeft />
-      <span className="sr-only">Toggle Sidebar</span>
+      <span className="sr-only">Menú de navegación</span>
     </Button>
   )
 })

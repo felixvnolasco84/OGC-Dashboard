@@ -1,95 +1,84 @@
-import React from "react";
+import { useState } from "react";
+import { useConvexAuth, useQuery } from "convex/react";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select"
-import { cn } from "@/lib/utils";
-import {
-  useQuery
-} from "convex/react";
+} from "@/components/ui/select";
 import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 import { DashboardTable } from "./DashboardTable";
 import BarHorizontalChart from "./BarHorizontalChart";
-import { Id } from "convex/_generated/dataModel";
 
+const families = [
+  "ACERO",
+  "AGREGADOS",
+  "AIRE_ACONDICIONADO",
+  "CANCELERÍA",
+  "CARPINTERÍA",
+  "CEMENTANTES",
+  "CIMBRA",
+  "COCINA",
+  "CONCRETOS",
+  "CONSUMIBLES",
+];
 
 export default function Dashboard() {
-
-  const desarrollos = [
-    {
-      id: "torre-i",
-      nombre: 'Torre I',
-    },
-    {
-      id: "torre-h",
-      nombre: 'Torre H',
-    },
-    {
-      id: "torre-j",
-      nombre: 'Torre J',
-    },
-  ]
-
-  const [selectedFamily, setSelectedFamily] = React.useState('ACERO')
-  const [selectedDevelopment, setSelectedDevelopment] = React.useState('torre-i')
-
-
-  const data = useQuery(api.partida.getByFamily, { family: selectedFamily })
-
-  if (!data) return <p>No data available</p>
-
-  const families: string[] = [
-    'ACERO',
-    'AGREGADOS',
-    'AIRE_ACONDICIONADO',
-    'CANCELERÍA',
-    'CARPINTERÍA',
-    'CEMENTANTES',
-    'CIMBRA',
-    'COCINA',
-    'CONCRETOS',
-    'CONSUMIBLES'
-  ]
+  const [selectedFamily, setSelectedFamily] = useState("ACERO");
+  const [selectedDevelopmentId, setSelectedDevelopmentId] = useState<Id<"desarrollos">>();
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const developments = useQuery(api.desarrollos.getAll, isAuthenticated ? {} : "skip");
+  const materials = useQuery(api.partida.getByFamily, { family: selectedFamily });
+  const development = developments?.find(item => item._id === selectedDevelopmentId) ?? developments?.[0];
 
   return (
-    <div className="flex flex-col gap-4 py-12">
-      <nav className="flex justify-between">
-        <h1>Dashboard</h1>
-        <div className="flex gap-4">
-          {desarrollos.map((desarrollo) => (
-            <button
-              key={desarrollo.id}
-              onClick={() => setSelectedDevelopment(desarrollo.id)}
-              className={cn("px-4 py-2 rounded-md hover:bg-muted", selectedDevelopment === desarrollo.id ? "bg-muted" : "")}
+    <div className="min-w-0 space-y-8 px-4 py-6 text-left sm:px-6 xl:px-12">
+      <h1 className="text-3xl font-normal text-foreground">Dashboard</h1>
 
-            >
-              {desarrollo.nombre}
-            </button>
-          ))}
+      <section aria-label="Últimos movimientos" className="min-w-0 space-y-4">
+        {isLoading || (isAuthenticated && developments === undefined) ? (
+          <p className="text-sm text-muted-foreground">Cargando proyectos...</p>
+        ) : development ? (
+          <>
+            <div className="w-full max-w-sm space-y-2">
+              <Label htmlFor="dashboard-project">Proyecto</Label>
+              <Select value={development._id} onValueChange={(value) => setSelectedDevelopmentId(value as Id<"desarrollos">)}>
+                <SelectTrigger id="dashboard-project" className="h-11">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {developments?.map(item => <SelectItem key={item._id} value={item._id}>{item.nombre}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <DashboardTable proyectoId={development._id} />
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {isAuthenticated ? "No hay proyectos disponibles." : "Inicia sesión para consultar los últimos movimientos."}
+          </p>
+        )}
+      </section>
+
+      <section aria-label="Análisis de materiales" className="min-w-0 space-y-4">
+        <div className="w-full max-w-sm space-y-2">
+          <Label htmlFor="dashboard-family">Familia de materiales</Label>
+          <Select value={selectedFamily} onValueChange={setSelectedFamily}>
+            <SelectTrigger id="dashboard-family" className="h-11">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {families.map(family => <SelectItem key={family} value={family}>{family}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
-      </nav>
-      <div className="flex justify-end">
-        <Select value={selectedFamily} onValueChange={(value: string) => setSelectedFamily(value)}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="Select a family" />
-          </SelectTrigger>
-          <SelectContent>
-            {families.map((family) => (
-              <SelectItem key={family} value={family}>
-                {family}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-col gap-4">
-        <DashboardTable proyectoId={selectedDevelopment as Id<"desarrollos">} />
-        <BarHorizontalChart constructionData={data} />
-      </div>
+        {materials === undefined
+          ? <p className="text-sm text-muted-foreground">Cargando materiales...</p>
+          : <BarHorizontalChart constructionData={materials} />}
+      </section>
     </div>
-  )
+  );
 }

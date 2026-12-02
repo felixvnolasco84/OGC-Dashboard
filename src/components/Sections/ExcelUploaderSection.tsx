@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { Upload, FileSpreadsheet, CheckCircle, XCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ type UploadResult = {
 };
 
 const ExcelUploaderSection = () => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<UploadResult | null>(null);
@@ -133,6 +134,7 @@ const ExcelUploaderSection = () => {
     setFile(null);
     setResult(null);
     setUploading(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const formatFileSize = (bytes: number): string => {
@@ -151,7 +153,7 @@ const ExcelUploaderSection = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-6">
+    <div className="mx-auto min-w-0 max-w-4xl space-y-6 p-4 sm:p-6">
       <div className="text-center space-y-2">
         <h1 className="text-3xl font-bold text-foreground">Subir Archivo Excel</h1>
         <p className="text-muted-foreground">Sube tu archivo Excel para procesarlo automáticamente</p>
@@ -168,9 +170,16 @@ const ExcelUploaderSection = () => {
             Arrastra y suelta tu archivo Excel aquí o haz clic para seleccionar
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-4 sm:px-6">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls"
+            onChange={handleFileInput}
+            className="hidden"
+          />
           <div
-            className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${dragActive
+            className={`border-2 border-dashed rounded-lg p-4 text-center transition-colors sm:p-8 ${dragActive
                 ? 'border-blue-500 bg-blue-50'
                 : file
                   ? 'border-green-500 bg-green-50'
@@ -184,13 +193,13 @@ const ExcelUploaderSection = () => {
             {file ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-center gap-3">
-                  <FileSpreadsheet className="h-8 w-8 text-green-600" />
-                  <div className="text-left">
-                    <p className="font-medium text-foreground">{file.name}</p>
+                  <FileSpreadsheet className="h-8 w-8 shrink-0 text-green-600" />
+                  <div className="min-w-0 text-left">
+                    <p className="font-medium text-foreground [overflow-wrap:anywhere]">{file.name}</p>
                     <p className="text-sm text-muted-foreground">{formatFileSize(file.size)}</p>
                   </div>
                 </div>
-                <div className="flex gap-2 justify-center">
+                <div className="flex flex-col justify-center gap-2 min-[480px]:flex-row">
                   <Button onClick={uploadFile} disabled={uploading}>
                     {uploading ? (
                       <>
@@ -221,18 +230,9 @@ const ExcelUploaderSection = () => {
                   <p className="text-muted-foreground">Archivos soportados: .xlsx, .xls (máx. 10MB)</p>
                 </div>
                 <div>
-                  <label htmlFor="file-upload">
-                    <Button variant="outline" className="cursor-pointer">
-                      Explorar Archivos
-                    </Button>
-                  </label>
-                  <input
-                    id="file-upload"
-                    type="file"
-                    accept=".xlsx,.xls"
-                    onChange={handleFileInput}
-                    className="hidden"
-                  />
+                  <Button type="button" variant="outline" onClick={() => fileInputRef.current?.click()}>
+                    Explorar Archivos
+                  </Button>
                 </div>
               </div>
             )}
@@ -345,7 +345,7 @@ const ExcelUploaderSection = () => {
 
             <Separator />
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button onClick={resetUpload} variant="outline">
                 Subir Otro Archivo
               </Button>

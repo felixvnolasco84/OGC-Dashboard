@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Eye, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BitacoraEntryView } from "@/lib/bitacora-offline/types";
+import styles from "./BitacoraCalendarView.module.css";
 
 interface Props {
   proyectoId: string;
@@ -23,34 +24,35 @@ export default function BitacoraCalendarView({ proyectoId, logEntries, canCreate
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
   const firstWeekday = new Date(year, month, 1).getDay();
-  const days = new Date(year, month + 1, 0).getDate();
-  const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: days }, (_, index) => index + 1)];
+  const days = Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, index) => index + 1);
   const byDate = useMemo(() => logEntries.reduce<Record<string, BitacoraEntryView[]>>((result, entry) => {
     (result[entry.fecha] ??= []).push(entry);
     return result;
   }, {}), [logEntries]);
 
   const dateKey = (day: number) => `${String(day).padStart(2, "0")}/${String(month + 1).padStart(2, "0")}/${year}`;
+  const reportDays = days.filter((day) => byDate[dateKey(day)]?.length);
+  const openEntry = (entry: BitacoraEntryView) => onOpenModal({ proyectoId, mode: "view", logEntry: entry });
 
   return (
-    <section className="border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-5 md:px-6">
-        <div className="flex items-center gap-3">
-          <h2 className="text-xl text-foreground">{monthNames[month]} {year}</h2>
-          <Button variant="outline" size="sm" onClick={() => setCurrentDate(new Date())}>Hoy</Button>
-        </div>
-        <div className="flex items-center">
-          <Button variant="ghost" size="sm" aria-label="Mes anterior" onClick={() => setCurrentDate(new Date(year, month - 1, 1))}><ChevronLeft /></Button>
-          <Button variant="ghost" size="sm" aria-label="Mes siguiente" onClick={() => setCurrentDate(new Date(year, month + 1, 1))}><ChevronRight /></Button>
+    <section className={`${styles.calendar} border border-border bg-card text-left`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2 sm:px-5">
+        <h2 className="text-lg font-semibold leading-snug text-foreground">{monthNames[month]} {year}</h2>
+        <div className="flex items-center gap-1">
+          <Button type="button" variant="outline" size="segment" onClick={() => setCurrentDate(new Date())}>Hoy</Button>
+          <Button type="button" variant="ghost" size="actionIcon" aria-label="Mes anterior" onClick={() => setCurrentDate(new Date(year, month - 1, 1))}><ChevronLeft /></Button>
+          <Button type="button" variant="ghost" size="actionIcon" aria-label="Mes siguiente" onClick={() => setCurrentDate(new Date(year, month + 1, 1))}><ChevronRight /></Button>
         </div>
       </div>
       <div className="grid grid-cols-7">
-        {weekDays.map((day) => <div key={day} className="border-b border-r border-border bg-muted p-2 text-center text-xs font-medium text-muted-foreground last:border-r-0 md:text-sm">{day}</div>)}
-        {cells.map((day, index) => day === null
-          ? <div key={`empty-${index}`} className="min-h-20 border-b border-r border-border bg-background md:min-h-32" />
-          : <div key={day} className="min-h-20 min-w-0 border-b border-r border-border p-1.5 md:min-h-32 md:p-2">
+        {weekDays.map((day) => <div key={day} className="border-b border-border bg-muted px-0.5 py-2 text-center text-xs font-medium text-muted-foreground">{day}</div>)}
+        {Array.from({ length: firstWeekday }, (_, index) => (
+          <div key={index} aria-hidden="true" className={`${styles.dayCell} border-b border-r border-border bg-background`} />
+        ))}
+        {days.map((day) => {
+          const entries = byDate[dateKey(day)] ?? [];
+          return <div key={day} className={`${styles.dayCell} relative border-b border-r border-border [&:nth-child(7n)]:border-r-0`}>
             {canCreate ? (
-              <div className="mb-1">
               <Button
                 type="button"
                 aria-label={`Agregar reporte para el ${day} de ${monthNames[month]} de ${year}`}
@@ -58,24 +60,45 @@ export default function BitacoraCalendarView({ proyectoId, logEntries, canCreate
                 size="calendarDay"
                 onClick={() => onOpenModal({ proyectoId, mode: "create", fecha: dateKey(day) })}
               >
-                <span>{day}</span><Plus className="h-3 w-3 text-muted-foreground" />
+                <span>{day}</span><Plus aria-hidden="true" className="!size-3 text-muted-foreground" />
               </Button>
-              </div>
-            ) : <div className="mb-1 text-xs font-medium text-foreground md:text-sm">{day}</div>}
-            <div className="space-y-1">
-              {(byDate[dateKey(day)] ?? []).slice(0, 3).map((entry) => (
+            ) : <div className={`${styles.dayNumber} text-xs font-medium text-foreground`}>{day}</div>}
+            {!!entries.length && <span aria-hidden="true" className={`${styles.dayMarker} pointer-events-none absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground`} />}
+            <div className={`${styles.dayEntries} mt-1 space-y-1`}>
+              {entries.slice(0, 3).map((entry) => (
                 <Button
                   key={entry.client_id}
                   type="button"
                   variant="calendarEntry"
                   size="calendarEntry"
-                  onClick={() => onOpenModal({ proyectoId, mode: "view", logEntry: entry })}
+                  onClick={() => openEntry(entry)}
                 >
-                  <Eye className="h-3 w-3 shrink-0" /><span className="truncate">{entry.categoria}</span>
+                  <Eye aria-hidden="true" className="!size-3" /><span className="min-w-0 [overflow-wrap:anywhere]">{entry.categoria}</span>
                 </Button>
               ))}
             </div>
-          </div>)}
+          </div>;
+        })}
+      </div>
+      <div className={`${styles.monthEntries} space-y-3 px-3 py-4 sm:px-5`}>
+        <h3 className="text-sm font-semibold text-foreground">Reportes del mes</h3>
+        {!reportDays.length && <p className="text-sm text-muted-foreground">Aún no hay reportes este mes.</p>}
+        {reportDays.map((day) => (
+          <div key={day} className="space-y-1.5">
+            <h4 className="text-sm text-muted-foreground">{day} de {monthNames[month].toLowerCase()}</h4>
+            {byDate[dateKey(day)].map((entry) => (
+              <Button
+                key={entry.client_id}
+                type="button"
+                variant="calendarEntry"
+                size="choice"
+                onClick={() => openEntry(entry)}
+              >
+                <Eye aria-hidden="true" /><span className="min-w-0 [overflow-wrap:anywhere]">{entry.categoria}</span>
+              </Button>
+            ))}
+          </div>
+        ))}
       </div>
     </section>
   );

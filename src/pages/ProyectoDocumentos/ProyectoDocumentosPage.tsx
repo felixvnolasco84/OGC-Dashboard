@@ -69,6 +69,7 @@ import { MoveLocationDialog } from "@/components/documents/DocumentFolderNavigat
 import { useUploadProyectoDocumentsModal } from "@/hooks/upload-proyecto-documents-modal";
 import { projectDocumentFolders, projectDocumentCounts } from "@/lib/project-document-folders";
 import { useProjectDocumentNavigation } from "@/hooks/project-document-navigation";
+import styles from "./ProyectoDocumentosPage.module.css";
 
 type FolderId = Id<"document_folders">;
 type DocumentId = Id<"documentos">;
@@ -491,7 +492,7 @@ export default function ProyectoDocumentosPage() {
   return (
     <TooltipProvider>
     <div
-      className="relative min-h-screen bg-card text-left"
+      className={cn(styles.page, "relative bg-card text-left")}
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
@@ -508,70 +509,71 @@ export default function ProyectoDocumentosPage() {
           </div>
         </div>
       )}
-      {!currentFolderId && projectId && <section className="space-y-3 border-b border-border px-4 py-5 sm:px-6 lg:px-8 xl:px-10"><h2 className="text-base font-medium">Excel del presupuesto inicial</h2><p className="text-sm text-muted-foreground">Original protegido de la creación del proyecto.</p><BudgetCreationHistory key={projectId} projectId={projectId} /></section>}
-      <div className="border-b border-border px-4 py-5 sm:px-6 sm:py-6 lg:px-8 xl:px-10">
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
-            <div className="min-w-0">
-              {currentFolder && (
-                <div className="mb-2 flex min-w-0 items-center gap-2 overflow-x-auto pb-1 text-sm text-muted-foreground">
-                  <button
-                    className="shrink-0 hover:text-foreground"
-                    onClick={() => setCurrentFolderId(undefined)}
-                  >
-                    Documentos
-                  </button>
-                  {breadcrumbs.slice(0, -1).map((folder) => (
-                    <span key={folder._id} className="flex min-w-0 items-center gap-2">
-                      <ChevronRight className="h-4 w-4 shrink-0 text-disabled-foreground" />
-                      <button
-                        className="max-w-48 truncate hover:text-foreground"
-                        onClick={() => setCurrentFolderId(folder._id)}
-                      >
-                        {folder.nombre}
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <h1 className="break-words text-2xl font-normal text-foreground sm:text-3xl">
-                {currentFolder?.nombre || "Documentos"}
-              </h1>
-            </div>
+      {!currentFolderId && projectId && (
+        <section className={cn(styles.section, "space-y-2 border-b border-border")}>
+          <h2 className="text-base font-medium">Excel del presupuesto inicial</h2>
+          <p className="text-sm text-muted-foreground">Original protegido de la creación del proyecto.</p>
+          <BudgetCreationHistory key={projectId} projectId={projectId} />
+        </section>
+      )}
+      <header className={cn(styles.section, styles.header, "border-b border-border")}>
+        {currentFolder && (
+          <nav aria-label="Ruta de carpetas" className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <button
+              className="shrink-0 hover:text-foreground"
+              onClick={() => setCurrentFolderId(undefined)}
+            >
+              Documentos
+            </button>
+            {breadcrumbs.slice(0, -1).map((folder) => (
+              <span key={folder._id} className="flex min-w-0 max-w-full items-start gap-2">
+                <ChevronRight className="h-4 w-4 shrink-0 text-disabled-foreground" />
+                <button
+                  className="min-w-0 text-left [overflow-wrap:anywhere] hover:text-foreground"
+                  onClick={() => setCurrentFolderId(folder._id)}
+                >
+                  {folder.nombre}
+                </button>
+              </span>
+            ))}
+          </nav>
+        )}
+        <h1 className="min-w-0 text-2xl font-normal text-foreground [overflow-wrap:anywhere] sm:text-3xl">
+          {currentFolder?.nombre || "Documentos"}
+        </h1>
 
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:flex sm:flex-wrap">
-              <DocumentAddMenu
-                dialogOpen={folderDialogOpen || uploadModal.isOpen}
-                onNewFolder={() => {
-                  setDraftName("");
-                  setFolderDialogParentId(undefined);
-                  setFolderDialogOpen(true);
-                }}
-                onUpload={handleUploadClick}
-              />
-              <Badge variant="outline" className="rounded-none px-4 py-3 bg-muted">
-                Total: {documentosPage?.total || 0}
-              </Badge>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_auto]">
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-disabled-foreground" />
-              <Input
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Buscar por nombre, tipo o descripción"
-                className="h-12 rounded-none border-border-strong pl-12"
-              />
-            </div>
-
-            <DocumentViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
-          </div>
+        <div className={styles.addAction}>
+          <DocumentAddMenu
+            dialogOpen={folderDialogOpen || uploadModal.isOpen}
+            onNewFolder={() => {
+              setDraftName("");
+              setFolderDialogParentId(undefined);
+              setFolderDialogOpen(true);
+            }}
+            onUpload={handleUploadClick}
+          />
         </div>
-      </div>
 
-      <main className="min-h-[calc(100vh-225px)] min-w-0 px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+        <div className={styles.filters}>
+          <div className={cn(styles.search, "relative min-w-0")}>
+            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              aria-label="Buscar por nombre, tipo o descripción"
+              placeholder="Buscar documentos"
+              className="h-12 rounded-none border-border-strong pl-10"
+            />
+          </div>
+
+          <DocumentViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
+          <Badge variant="outline" className="ml-auto rounded-none bg-muted px-2 py-1 text-center">
+            Total: {documentosPage?.total || 0}
+          </Badge>
+        </div>
+      </header>
+
+      <div className={cn(styles.section, "min-w-0")}>
           {isLoading ? (
             <div className="flex min-h-[360px] items-center justify-center text-muted-foreground">
               Cargando documentos...
@@ -624,7 +626,7 @@ export default function ProyectoDocumentosPage() {
               )}
             </>
           )}
-      </main>
+      </div>
 
       {contextMenu && (
         <div
@@ -781,74 +783,55 @@ function DocumentListView({
   onDownload: (url: string, name: string) => void;
 }) {
   return (
-    <div className="overflow-hidden border border-border">
-      <table className="w-full table-fixed border-collapse">
-        <colgroup>
-          <col className="w-[43%]" />
-          <col className="w-[12%]" />
+    <div className={cn(styles.list, "border border-border")}>
+      <table role="table" aria-label="Documentos del proyecto" className={styles.table}>
+        <colgroup className={styles.columns}>
+          <col />
+          <col className="w-[13%]" />
           <col className="w-[14%]" />
-          <col className="w-[12%]" />
-          <col className="w-[9%]" />
-          <col className="w-[10%]" />
+          <col className="w-[13%]" />
+          <col className="w-28" />
+          <col className="w-[7.5rem]" />
         </colgroup>
-        <thead className="hidden border-b border-border xl:table-header-group">
+        <thead className={cn(styles.tableHeader, "border-b border-border text-muted-foreground")}>
           <tr>
-            <th className="px-4 py-4 text-left text-sm font-normal text-muted-foreground">Nombre</th>
-            <th className="px-3 py-4 text-left text-sm font-normal text-muted-foreground">Proveedor</th>
-            <th className="px-3 py-4 text-left text-sm font-normal text-muted-foreground">Tipo</th>
-            <th className="px-3 py-4 text-left text-sm font-normal text-muted-foreground">Transacción</th>
-            <th className="px-3 py-4 text-left text-sm font-normal text-muted-foreground">Fecha</th>
-            <th className="px-2 py-4 text-right text-sm font-normal text-muted-foreground">Acciones</th>
+            <th scope="col">Nombre</th>
+            <th scope="col">Proveedor</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Transacción</th>
+            <th scope="col">Fecha</th>
+            <th scope="col" className="text-right">Acciones</th>
           </tr>
         </thead>
-        <tbody className="block divide-y divide-border xl:table-row-group">
+        <tbody role="rowgroup" className={cn(styles.tableBody, "divide-y divide-border")}>
           {folders.map((folder) => (
             <tr
               key={folder._id}
-              className="block p-4 hover:bg-background xl:table-row xl:p-0"
+              role="row"
+              className={cn(styles.row, styles.folderRow, styles.inlineActions, "hover:bg-background")}
               onContextMenu={(event) => onContextMenu(event, { kind: "folder", item: folder })}
             >
-              <td className="block pb-4 xl:table-cell xl:px-4 xl:py-4">
+              <td role="cell" className={styles.name}>
                 <button
                   className="flex min-w-0 items-center gap-3 text-left"
                   onClick={() => onOpenFolder(folder._id)}
                 >
                   <Folder className="h-5 w-5 shrink-0 fill-gray-700 text-foreground" />
                   <span className="min-w-0">
-                    <span className="block break-words font-medium text-foreground xl:line-clamp-2">{folder.nombre}</span>
-                    <span className="block truncate text-xs text-disabled-foreground">
+                    <span className="block font-medium text-foreground [overflow-wrap:anywhere]">{folder.nombre}</span>
+                    <span className="block text-xs text-muted-foreground">
                       {folderItemCount.get(folder._id) || 0} elementos
                     </span>
                   </span>
                 </button>
               </td>
-              <td className="flex items-start justify-between gap-4 py-2 text-sm text-muted-foreground xl:table-cell xl:px-3 xl:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground xl:hidden">
-                  Proveedor
-                </span>
-                <span className="min-w-0 break-words text-right xl:text-left">-</span>
-              </td>
-              <td className="flex items-start justify-between gap-4 py-2 text-sm text-muted-foreground xl:table-cell xl:px-3 xl:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground xl:hidden">
-                  Tipo
-                </span>
-                <span className="min-w-0 break-words text-right xl:text-left">Carpeta</span>
-              </td>
-              <td className="flex items-start justify-between gap-4 py-2 text-sm text-muted-foreground xl:table-cell xl:px-3 xl:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground xl:hidden">
-                  Transacción
-                </span>
-                <span className="min-w-0 break-words text-right xl:text-left">-</span>
-              </td>
-              <td className="flex items-start justify-between gap-4 py-2 text-sm text-muted-foreground xl:table-cell xl:px-3 xl:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground xl:hidden">
-                  Fecha
-                </span>
-                <span className="min-w-0 break-words text-right xl:text-left">
-                  {formatDate(folder.updated_at || folder.created_at)}
-                </span>
-              </td>
-              <td className="block pt-3 xl:table-cell xl:px-2 xl:py-4">
+              <DocumentListField label="Proveedor" />
+              <DocumentListField label="Tipo" className={styles.kind}>Carpeta</DocumentListField>
+              <DocumentListField label="Transacción" />
+              <DocumentListField label="Fecha" className={styles.date}>
+                {formatDate(folder.updated_at || folder.created_at)}
+              </DocumentListField>
+              <td role="cell" className={styles.actions}>
                 <div className="flex justify-end">
                   <RowActions
                     target={{ kind: "folder", item: folder }}
@@ -863,79 +846,59 @@ function DocumentListView({
 
           {documents.map((doc) => {
             const transaction = doc.transaccion_id ? transaccionesById.get(doc.transaccion_id) : undefined;
+            const reference = transaction?.factura || transaction?.codigo_referencia;
 
             return (
               <tr
                 key={doc._id}
-                className="block p-4 hover:bg-background xl:table-row xl:p-0"
+                role="row"
+                className={cn(styles.row, !doc.url && styles.inlineActions, "hover:bg-background")}
                 onContextMenu={(event) => onContextMenu(event, { kind: "document", item: doc })}
               >
-                <td className="block pb-4 xl:table-cell xl:px-4 xl:py-4">
+                <td role="cell" className={styles.name}>
                   <div className="flex min-w-0 items-start gap-3">
                     {getFileIcon(doc)}
                     <div className="min-w-0">
                       <button
-                        className="break-words text-left text-sm font-medium text-foreground hover:underline xl:line-clamp-2"
+                        className="text-left text-sm font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
                         onClick={() => doc.url && window.open(doc.url, "_blank")}
                       >
                         {doc.nombre}
                       </button>
-                      <p className="line-clamp-2 break-words text-xs text-disabled-foreground">{doc.descripcion || doc.type}</p>
+                      {doc.descripcion && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{doc.descripcion}</p>}
                     </div>
                   </div>
                 </td>
-                <td className="flex items-start justify-between gap-4 py-2 text-sm text-foreground xl:table-cell xl:px-3 xl:py-4">
-                  <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground xl:hidden">
-                    Proveedor
-                  </span>
-                  <span className="min-w-0 break-words text-right xl:text-left">
-                    {transaction?.banco || "-"}
-                  </span>
-                </td>
-                <td className="flex items-start justify-between gap-4 py-2 xl:table-cell xl:px-3 xl:py-4">
-                  <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground xl:hidden">
-                    Tipo
-                  </span>
+                <DocumentListField label="Proveedor" className={styles.provider}>{transaction?.banco}</DocumentListField>
+                <DocumentListField label="Tipo" className={styles.kind}>
                   <Badge
                     variant="outline"
-                    className={`${getTipoBadgeColor(doc.type)} max-w-full break-words whitespace-normal rounded-none px-3 py-1 text-xs font-normal capitalize`}
+                    className={`${getTipoBadgeColor(doc.type)} max-w-full whitespace-normal rounded-none px-2 py-0.5 text-xs font-normal capitalize`}
                   >
                     {doc.type}
                   </Badge>
-                </td>
-                <td className="flex items-start justify-between gap-4 py-2 text-sm text-foreground xl:table-cell xl:px-3 xl:py-4">
-                  <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground xl:hidden">
-                    Transacción
-                  </span>
-                  <span className="min-w-0 break-words text-right xl:text-left">
-                    {transaction?.factura || transaction?.codigo_referencia || "-"}
-                  </span>
-                </td>
-                <td className="flex items-start justify-between gap-4 py-2 text-sm text-muted-foreground xl:table-cell xl:px-3 xl:py-4">
-                  <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground xl:hidden">
-                    Fecha
-                  </span>
-                  <span className="min-w-0 break-words text-right xl:text-left">
-                    {formatDate(doc.uploaded_at || doc._creationTime)}
-                  </span>
-                </td>
-                <td className="block pt-3 xl:table-cell xl:px-2 xl:py-4">
+                </DocumentListField>
+                <DocumentListField label="Transacción" className={styles.transaction}>{reference}</DocumentListField>
+                <DocumentListField label="Fecha" className={styles.date}>
+                  {formatDate(doc.uploaded_at || doc._creationTime)}
+                </DocumentListField>
+                <td role="cell" className={styles.actions}>
                   <div className="flex flex-wrap items-center justify-end gap-1">
                     {doc.url && (
                       <>
                         <Button
-                          size="icon"
+                          size="iconLg"
                           variant="ghost"
-                          className="h-8 w-8 rounded-none"
+                          className={styles.iconAction}
                           title={`Ver ${doc.nombre}`}
                           onClick={() => window.open(doc.url!, "_blank")}
                         >
                           <ExternalLink className="h-4 w-4 text-muted-foreground" />
                         </Button>
                         <Button
-                          size="icon"
+                          size="iconLg"
                           variant="ghost"
-                          className="h-8 w-8 rounded-none"
+                          className={styles.iconAction}
                           title="Descargar documento"
                           onClick={() => onDownload(doc.url!, doc.nombre)}
                         >
@@ -957,6 +920,19 @@ function DocumentListView({
         </tbody>
       </table>
     </div>
+  );
+}
+
+function DocumentListField({ label, className, children }: {
+  label: string;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <td role="cell" className={cn(styles.field, className, !children && styles.emptyField, "text-sm text-muted-foreground")}>
+      <span className={cn(styles.fieldLabel, "text-xs text-muted-foreground")}>{label}</span>
+      {children || "–"}
+    </td>
   );
 }
 
@@ -982,27 +958,33 @@ function DocumentGridView({
   onDownload: (url: string, name: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className={styles.grid}>
       {folders.map((folder) => (
-        <button
+        <div
           key={folder._id}
-          className="min-h-32 border border-border p-4 text-left hover:bg-background"
-          onDoubleClick={() => onOpenFolder(folder._id)}
-          onClick={() => onOpenFolder(folder._id)}
+          className="relative min-w-0 border border-border p-3 hover:bg-background"
           onContextMenu={(event) => onContextMenu(event, { kind: "folder", item: folder })}
         >
-          <div className="mb-6 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between">
             <Folder className="h-8 w-8 fill-gray-700 text-foreground" />
-            <RowActions
-              target={{ kind: "folder", item: folder }}
-              onRename={onRename}
-              onMove={onMove}
-              onDelete={onDelete}
-            />
+            <div className="relative z-[1]">
+              <RowActions
+                target={{ kind: "folder", item: folder }}
+                onRename={onRename}
+                onMove={onMove}
+                onDelete={onDelete}
+              />
+            </div>
           </div>
-          <p className="truncate font-medium text-foreground">{folder.nombre}</p>
+          <button
+            type="button"
+            className="block text-left font-medium text-foreground after:absolute after:inset-0 [overflow-wrap:anywhere]"
+            onClick={() => onOpenFolder(folder._id)}
+          >
+            {folder.nombre}
+          </button>
           <p className="mt-1 text-xs text-muted-foreground">{formatDate(folder.updated_at || folder.created_at)}</p>
-        </button>
+        </div>
       ))}
 
       {documents.map((doc) => {
@@ -1011,27 +993,25 @@ function DocumentGridView({
         return (
           <div
             key={doc._id}
-            className="min-h-40 border border-border p-4 hover:bg-background"
+            className="min-w-0 border border-border p-3 hover:bg-background"
             onContextMenu={(event) => onContextMenu(event, { kind: "document", item: doc })}
           >
-            <div className="mb-4 flex items-center justify-between">
-              {getFileIcon(doc, "h-8 w-8")}
+            <div className="mb-2 flex items-center justify-between gap-2">
+              {getFileIcon(doc, "h-8 w-8 shrink-0")}
               <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 {doc.url && (
                   <>
                     <Button
-                      size="icon"
+                      size="iconLg"
                       variant="ghost"
-                      className="h-8 w-8 rounded-none"
                       title={`Ver ${doc.nombre}`}
                       onClick={() => window.open(doc.url!, "_blank")}
                     >
                       <ExternalLink className="h-4 w-4 text-muted-foreground" />
                     </Button>
                     <Button
-                      size="icon"
+                      size="iconLg"
                       variant="ghost"
-                      className="h-8 w-8 rounded-none"
                       title="Descargar documento"
                       onClick={() => onDownload(doc.url!, doc.nombre)}
                     >
@@ -1048,25 +1028,25 @@ function DocumentGridView({
               </div>
             </div>
             <button
-              className="line-clamp-2 text-left font-medium text-foreground hover:underline"
+              className="text-left font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
               onClick={() => doc.url && window.open(doc.url, "_blank")}
             >
               {doc.nombre}
             </button>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-2">
               <Badge
                 variant="outline"
-                className={`${getTipoBadgeColor(doc.type)} rounded-none px-2 py-0.5 text-xs font-normal capitalize`}
+                className={`${getTipoBadgeColor(doc.type)} max-w-full whitespace-normal rounded-none px-2 py-0.5 text-xs font-normal capitalize [overflow-wrap:anywhere]`}
               >
                 {doc.type}
               </Badge>
             </div>
             {(transaction?.banco || transaction?.factura || transaction?.codigo_referencia) && (
-              <p className="mt-2 truncate text-xs text-muted-foreground">
+              <p className="mt-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {transaction.banco || transaction.factura || transaction.codigo_referencia}
               </p>
             )}
-            <p className="mt-1 truncate text-xs text-disabled-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               {formatDate(doc.uploaded_at || doc._creationTime)}
             </p>
           </div>
@@ -1090,7 +1070,12 @@ function RowActions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-none">
+        <Button
+          variant="ghost"
+          size="iconLg"
+          className={styles.iconAction}
+          aria-label={`Acciones de ${target.item.nombre}`}
+        >
           <MoreVertical className="h-4 w-4 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
@@ -1176,16 +1161,17 @@ function PaginationControls({
   const pages = getPaginationPages(page, totalPages);
 
   return (
-    <div className="mt-5 flex flex-col gap-3 border border-border px-4 py-3 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
+    <nav aria-label="Paginación de documentos" className="mt-4 flex flex-wrap items-center justify-between gap-2 border border-border px-3 py-2 text-sm text-muted-foreground">
       <span>
         Mostrando {firstItem}-{lastItem} de {total} documentos
       </span>
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-0.5">
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="h-9 w-9 rounded-none"
+          className="h-9 w-7"
+          aria-label="Página anterior"
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
         >
@@ -1193,7 +1179,7 @@ function PaginationControls({
         </Button>
         {pages.map((item, index) =>
           item === "ellipsis" ? (
-            <span key={`${item}-${index}`} className="px-2 text-disabled-foreground">
+            <span key={`${item}-${index}`} className="px-1 text-disabled-foreground">
               ...
             </span>
           ) : (
@@ -1201,7 +1187,9 @@ function PaginationControls({
               key={item}
               type="button"
               variant={item === page ? "default" : "ghost"}
-              className="h-9 w-9 rounded-none px-0"
+              className="h-9 min-w-7 px-1"
+              aria-label={`Página ${item}`}
+              aria-current={item === page ? "page" : undefined}
               onClick={() => onPageChange(item)}
             >
               {item}
@@ -1212,14 +1200,15 @@ function PaginationControls({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-9 w-9 rounded-none"
+          className="h-9 w-7"
+          aria-label="Página siguiente"
           onClick={() => onPageChange(page + 1)}
           disabled={page >= totalPages}
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
-    </div>
+    </nav>
   );
 }
 

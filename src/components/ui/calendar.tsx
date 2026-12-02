@@ -179,9 +179,14 @@ function CalendarDayButton({
   ...props
 }: React.ComponentProps<typeof DayButton>) {
   const defaultClassNames = getDefaultClassNames()
+  const dayRef = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => {
+    if (modifiers.focused) dayRef.current?.focus()
+  }, [modifiers.focused])
 
   return (
     <Button
+      ref={dayRef}
       variant="ghost"
       size="icon"
       data-day={day.date.toLocaleDateString()}

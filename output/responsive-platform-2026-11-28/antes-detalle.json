@@ -1,0 +1,215 @@
+{
+  "routes": [
+    {
+      "route": "/sales-documentos",
+      "url": "/sales-documentos",
+      "label": "sales-documentos",
+      "actualPath": "/sales-documentos",
+      "headings": [
+        "Documentos de Ventas"
+      ],
+      "text": "Documentos de Ventas Gestiona los documentos asociados a las transacciones de ventas Subir documentos Todos los proyectos de ventas Anexo-contrato-cimentacion-con-revision-larga-2026.pdf Subido el 28 de noviembre de 2026 CLIENTE - TIPO Appl",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/planos/:planoId",
+      "url": "/proyecto/project/planos/plan",
+      "label": "proyecto-project-planos-plan",
+      "actualPath": "/proyecto/project/planos/plan",
+      "headings": [
+        "Planta arquitectónica"
+      ],
+      "text": "Biblioteca de planos Edificio Alameda · obra de prueba · Plano Planta arquitectónica Vigente No. A-01 · Arquitectura · Rev. R1 · 889 KB Menciones 3 100% 1 / … Anotaciones y comentarios",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/documentos",
+      "url": "/proyecto/project/documentos",
+      "label": "proyecto-project-documentos",
+      "actualPath": "/proyecto/project/documentos",
+      "headings": [
+        "Excel del presupuesto inicial",
+        "Documentos"
+      ],
+      "text": "Excel del presupuesto inicial Original protegido de la creación del proyecto. Archivo original no disponible. Este proyecto no tiene un Excel inicial respaldado. Documentos Agregar Total: 1 Lista Cuadrícula Anexo-contrato-cimentacion-con-re",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/dashboard",
+      "url": "/dashboard?auditDashboardData",
+      "label": "dashboard-con-datos",
+      "actualPath": "/dashboard",
+      "headings": [
+        "Dashboard",
+        "Análisis de Materiales de Construcción"
+      ],
+      "text": "Dashboard Torre I Torre H Torre J ACERO Últimos movimientos No hay transacciones registradas Mostrando 0 de 0 transacciones Análisis de Materiales de Construcción Resumen de costos por tipo de material (Top 20) Valor Total $32,007,356.27 Ti",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    }
+  ],
+  "panels": []
+}

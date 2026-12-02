@@ -1,12 +1,7 @@
-import { useState } from "react";
 import { es } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DatePickerPopup } from "@/components/ui/date-picker-popup";
 import { cn } from "@/lib/utils";
 import { formatRfiDate } from "./rfiUi";
 
@@ -38,12 +33,12 @@ export function RfiDatePicker({
   className?: string;
   onChange: (value: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const selectedDate = parseDateString(value);
 
   return (
-    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger asChild>
+    <DatePickerPopup
+      label="Seleccionar fecha límite"
+      trigger={(
         <Button
           id={id}
           type="button"
@@ -57,22 +52,22 @@ export function RfiDatePicker({
         >
           {value ? formatRfiDate(value) : placeholder}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className="w-auto border-border bg-card p-0 text-foreground shadow-xl"
-      >
+      )}
+    >
+      {(close) => <>
         <Calendar
           mode="single"
+          required
           selected={selectedDate}
           defaultMonth={selectedDate}
           locale={es}
           onSelect={(date) => {
             if (!date) return;
             onChange(toDateInputValue(date));
-            setOpen(false);
+            close();
           }}
           buttonVariant="ghost"
+          autoFocus
         />
         <div className="flex items-center justify-between border-t border-border px-3 py-2">
           <Button
@@ -81,7 +76,7 @@ export function RfiDatePicker({
             size="sm"
             onClick={() => {
               onChange("");
-              setOpen(false);
+              close();
             }}
           >
             Limpiar
@@ -92,13 +87,13 @@ export function RfiDatePicker({
             size="sm"
             onClick={() => {
               onChange(toDateInputValue(new Date()));
-              setOpen(false);
+              close();
             }}
           >
             Hoy
           </Button>
         </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </>}
+    </DatePickerPopup>
   );
 }

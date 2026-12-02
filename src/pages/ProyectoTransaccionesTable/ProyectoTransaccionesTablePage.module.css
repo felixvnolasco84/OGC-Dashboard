@@ -1,0 +1,127 @@
+.fieldLabel {
+    display: none;
+}
+
+@media (width >= 1024px) {
+    .record > td:not(:first-child) {
+        padding-inline: 1rem;
+    }
+}
+
+@media (width < 1024px) {
+    .table {
+        display: block;
+    }
+
+    .table > tbody {
+        display: grid;
+        gap: 0.75rem;
+        padding-inline: 0.75rem;
+    }
+
+    .table .record {
+        display: grid;
+        grid-template-columns: 2rem minmax(0, 1fr) auto 2.75rem;
+        grid-template-areas:
+            "selection invoice invoice actions"
+            "amount amount status status"
+            "provider provider provider provider";
+        align-content: start;
+        align-items: start;
+        gap: 0.625rem 0.5rem;
+        min-width: 0;
+        padding: 0.625rem 0.75rem 0.75rem;
+        border: 1px solid hsl(var(--border));
+        background: hsl(var(--card));
+    }
+
+    .table .record[data-selected="true"] {
+        border-color: hsl(var(--border-strong));
+        background: hsl(var(--muted));
+    }
+
+    .table .record > td {
+        display: block;
+        position: static;
+        width: auto;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .table .record > .selection {
+        grid-area: selection;
+        display: grid;
+        place-items: center;
+        min-height: 2.75rem;
+    }
+
+    .selection > button {
+        position: relative;
+    }
+
+    .selection > button::after {
+        position: absolute;
+        inset: -0.875rem;
+        content: "";
+    }
+
+    .invoice {
+        grid-area: invoice;
+        align-self: center;
+    }
+
+    .amount {
+        grid-area: amount;
+    }
+
+    .status {
+        grid-area: status;
+        align-self: center;
+        justify-self: end;
+    }
+
+    .provider {
+        grid-area: provider;
+    }
+
+    .table .record > .desktopDate,
+    .table .record > .emptyConcept {
+        display: none;
+    }
+
+    .concept,
+    .extra {
+        grid-column: 1 / -1;
+    }
+
+    .actions {
+        grid-area: actions;
+    }
+
+    .fieldLabel {
+        display: block;
+        color: hsl(var(--muted-foreground));
+        font-size: 0.75rem;
+        line-height: 1rem;
+    }
+}
+
+@media (640px <= width < 1024px) {
+    .table > tbody {
+        padding-inline: 1.5rem;
+    }
+}
+
+@media (768px <= width < 1024px) {
+    .table > tbody {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .table > tbody > tr:not(.record) {
+        grid-column: 1 / -1;
+    }
+}

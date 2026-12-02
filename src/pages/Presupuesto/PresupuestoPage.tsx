@@ -4,7 +4,6 @@ import { useNavigate, useParams } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import { useQuery, usePaginatedQuery, useMutation } from "convex/react";
 
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -50,6 +49,8 @@ import { DeletePartidaDialog } from "@/components/Presupuesto/DeletePartidaDialo
 import { cn, formatPercentage } from "@/lib/utils";
 import { InvoiceIntakeDialog } from "@/components/invoices/InvoiceIntakeDialog";
 import { useUploadProjectTransactionsModal } from "@/hooks/upload-project-transactions-modal";
+import { useIsMobile } from "@/hooks/use-mobile";
+import styles from "./PresupuestoPage.module.css";
 
 type CurrencyMetricProps = {
   amount: number;
@@ -86,7 +87,7 @@ function CurrencyMetric({ amount, currency, className, fractionClassName }: Curr
   const { whole, fraction } = getCurrencyDisplayParts(amount, currency);
 
   return (
-    <span className={cn("inline-flex items-baseline whitespace-nowrap tabular-nums", className)}>
+    <span className={cn("tabular-nums [overflow-wrap:anywhere]", className)}>
       <span>{whole}</span>
       {fraction ? (
         <span className={cn("ml-1 text-xs leading-none", fractionClassName)}>
@@ -97,9 +98,16 @@ function CurrencyMetric({ amount, currency, className, fractionClassName }: Curr
   );
 }
 
+function focusFilterInput(input: HTMLInputElement | null) {
+  if (!input) return;
+  // Let the menu place its initial focus before moving it to the search field.
+  requestAnimationFrame(() => input.focus({ preventScroll: true }));
+}
+
 export default function PresupuestoPage() {
   const { proyectoId } = useParams<{ proyectoId: string }>();
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const currentUser = useQuery(api.users.getCurrentUser);
   const isAdmin = currentUser?.role === "admin";
   const canCreateTransactions = Boolean(currentUser && currentUser.role !== "viewer");
@@ -112,8 +120,6 @@ export default function PresupuestoPage() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [partidaSearchTerm, setPartidaSearchTerm] = useState("");
   const [familiaSearchTerm, setFamiliaSearchTerm] = useState("");
-  const partidaSearchRef = useRef<HTMLInputElement>(null);
-  const familiaSearchRef = useRef<HTMLInputElement>(null);
   const [isPartidaOpen, setIsPartidaOpen] = useState(false);
   const [isFamiliaOpen, setIsFamiliaOpen] = useState(false);
   const [isActionsOpen, setIsActionsOpen] = useState(false);
@@ -132,14 +138,6 @@ export default function PresupuestoPage() {
   };
 
   useEffect(() => { setDeleteTarget(null); }, [proyectoId]);
-
-  useEffect(() => {
-    if (isPartidaOpen) partidaSearchRef.current?.focus();
-  }, [isPartidaOpen]);
-
-  useEffect(() => {
-    if (isFamiliaOpen) familiaSearchRef.current?.focus();
-  }, [isFamiliaOpen]);
 
   // Modals
   const addPaymentModal = useAddPaymentModal();
@@ -402,510 +400,451 @@ export default function PresupuestoPage() {
   }
 
   return (
-    <div className="bg-card py-6 space-y-12">
-      <div className="max-w-full mx-auto space-y-12">
-        {proyecto.initial_budget_status === "incomplete" && <div role="status" className="mx-4 border border-border p-4 text-sm sm:mx-6">Creación incompleta. Consulta Excel de origen para reanudarla. Las partidas y los pagos conservan el avance confirmado.</div>}
-        {/* Header */}
-        <div className="py-6 border-b border-border px-4 sm:px-6 xl:px-12 pb-12">
-          <div className="responsive-header">
-            <div className="flex flex-col text-left">
-              <p className="text-base text-muted-foreground mb-1">Presupuesto</p>
-              <h1 className="text-2xl text-foreground">{proyecto.nombre}</h1>
-            </div>
-            <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 sm:w-auto">
-              {/* Total Ingresos - Based on image reference */}
-              <div className="min-w-0"><Card variant="metric">
-                <CardContent variant="flush">
-                  <div className="cursor-pointer" onClick={handleOpenIngresos} aria-label="Ver ingresos del proyecto">
-                    <span className="flex flex-col items-start gap-1 text-left">
-                    <span className="text-sm text-muted-foreground text-right mr-0.5">Total Ingresos</span>
-                    <span className="flex items-baseline space-x-2">
-                      <CurrencyMetric
-                        amount={totalIngresos}
-                        currency={moneda}
-                        className="text-3xl font-normal text-foreground leading-none"
-                      />
-                    </span>
-                    <Badge asChild variant={"secondary"}>
-                      <span className="text-center text-xs">
-                        Neto
-                        {" "}
-                        <CurrencyMetric
-                          amount={totalIngresos - (metrics?.gasto_total || 0)}
-                            currency={moneda}
-                            className="ml-1"
-                          fractionClassName="ml-0.5 text-xs"
-                        />
-                      </span>
-                    </Badge>
-                    </span>
-                  </div>
-                </CardContent>
-              </Card></div>
-
-              <DropdownMenu open={isActionsOpen} onOpenChange={setIsActionsOpen}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    ref={actionsTriggerRef}
-                    variant="outline"
-                    size="actionIcon"
-                    className="mt-5 shrink-0"
-                    data-viewer-readonly-allow="true"
-                  >
-                    <span className="sr-only">Acciones de presupuesto</span>
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  sideOffset={6}
-                  className="w-64 max-w-[calc(100vw-2rem)] rounded-none [&_[role=menuitem]]:min-h-11 sm:[&_[role=menuitem]]:min-h-9"
-                  onCloseAutoFocus={() => {
-                    const action = pendingActionRef.current;
-                    pendingActionRef.current = null;
-                    if (action) window.setTimeout(action, 0);
-                  }}
-                >
-                  {(canCreateTransactions || canWriteBudget) && <>
-                    <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Crear y registrar</DropdownMenuLabel>
-                    <DropdownMenuGroup aria-label="Crear y registrar">
-                      {canCreateTransactions && <DropdownMenuItem
-                        disabled={isBudgetIncomplete}
-                        onSelect={() => runAfterActionsClose(handleOpenAddPayment)}
-                      >
-                        <CreditCard className="h-4 w-4" />
-                        Agregar pago
-                      </DropdownMenuItem>}
-                      {canWriteBudget && <DropdownMenuItem
-                        disabled={isBudgetIncomplete}
-                        onSelect={() => runAfterActionsClose(handleOpenAddPartida)}
-                      >
-                        <Plus className="h-4 w-4" />
-                        Agregar partida
-                      </DropdownMenuItem>}
-                      {canCreateTransactions && <>
-                        <DropdownMenuItem
-                          disabled={isBudgetIncomplete}
-                          onSelect={() => runAfterActionsClose(() => uploadProjectTransactionsModal.onOpen(proyecto._id, proyecto.nombre))}
-                        >
-                          <FileSpreadsheet className="h-4 w-4" />
-                          Subir Excel
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={isBudgetIncomplete}
-                          onSelect={() => runAfterActionsClose(() => setInvoiceOpen(true))}
-                        >
-                          <Receipt className="h-4 w-4" />
-                          Cargar factura
-                        </DropdownMenuItem>
-                      </>}
-                    </DropdownMenuGroup>
-                    <DropdownMenuSeparator />
-                  </>}
-                  <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Consultar</DropdownMenuLabel>
-                  <DropdownMenuGroup aria-label="Consultar">
-                    <DropdownMenuItem
-                      disabled={isBudgetIncomplete}
-                      onSelect={() => runAfterActionsClose(handleOpenIngresos)}
-                    >
-                      <CreditCard className="h-4 w-4" />
-                      {hasIncomeManagementAccess(currentUser) ? "Gestionar ingresos" : "Ver ingresos"}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      data-viewer-readonly-allow="true"
-                      onSelect={() => runAfterActionsClose(() => setBudgetOriginalOpen(true))}
-                    >
-                      <History className="h-4 w-4" />
-                      Excel de origen
-                    </DropdownMenuItem>
-                    {isAdmin && (
-                      <DropdownMenuItem
-                        disabled={isBudgetIncomplete}
-                        onSelect={() => runAfterActionsClose(() => {
-                          navigate(`/proyecto/${proyectoId}/reportes?sections=executive,financial,earned_value,cashflow,variances`);
-                        })}
-                      >
-                        <FileText className="h-4 w-4" />
-                        Crear reporte financiero
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuGroup>
-                  {canWriteBudget && <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Mantenimiento</DropdownMenuLabel>
-                    <DropdownMenuGroup aria-label="Mantenimiento">
-                      <DropdownMenuItem
-                        onSelect={() => runAfterActionsClose(() => { void handleSync(); })}
-                        disabled={isSyncing || isBudgetIncomplete}
-                      >
-                        <RefreshCw className={cn("h-4 w-4", isSyncing && "animate-spin")} />
-                        {isSyncing ? "Sincronizando..." : "Sincronizar datos"}
-                      </DropdownMenuItem>
-                    </DropdownMenuGroup>
-                  </>}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <BudgetOriginalDialog
-                projectId={proyecto._id}
-                open={budgetOriginalOpen}
-                onOpenChange={setBudgetOriginalOpen}
-                hideTrigger
-                onCloseAutoFocus={(event) => {
-                  event.preventDefault();
-                  actionsTriggerRef.current?.focus();
-                }}
-              />
-            </div>
-          </div>
+    <div className={cn(styles.page, "flex min-w-0 flex-col gap-5 bg-card px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 xl:px-8")}>
+      {isBudgetIncomplete && <div role="status" className="border border-border p-4 text-sm">Creación incompleta. Consulta Excel de origen para reanudarla. Las partidas y los pagos conservan el avance confirmado.</div>}
+      {/* Header */}
+      <header className={cn(styles.header, "grid items-start gap-x-6 gap-y-3 border-b border-border pb-4 sm:pb-5")}>
+        <div className="min-w-0 text-left">
+          <p className="text-sm text-muted-foreground">Presupuesto</p>
+          <h1 className="text-xl text-foreground [overflow-wrap:anywhere] sm:text-2xl">{proyecto.nombre}</h1>
         </div>
-
-        {/* Main Metrics */}
-        <div className="responsive-metrics mb-8 px-4 sm:px-6 xl:px-12">
-
-
-          {/* Presupuesto Original */}
-          <Card variant="metric">
-            <CardContent variant="flush">
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">Presupuesto Original</p>
-                <div className="flex items-baseline space-x-2">
-                  <CurrencyMetric
-                    amount={metrics?.presupuesto_original || 0}
-                    currency={moneda}
-                    className="text-2xl sm:text-3xl xl:text-4xl font-normal text-foreground"
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Presupuesto Aprobado */}
-          <Card variant="metric">
-            <CardContent variant="flush">
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">Presupuesto aprobado</p>
-                <div className="flex items-baseline space-x-2">
-                  <CurrencyMetric
-                    amount={metrics?.presupuesto_aprobado || 0}
-                    currency={moneda}
-                    className="text-2xl sm:text-3xl xl:text-4xl font-normal text-foreground"
-                  />
-                </div>
-                <div className="text-lg text-muted-foreground">
-                  <Badge variant="success">
-                    {presupuestoReduction < 0 ? 'Reducción' : 'Aumento'} {formatPercentage(Math.abs(presupuestoReduction))}
-                  </Badge>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Gasto Total */}
-          <Card variant="metric">
-            <CardContent variant="flush">
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">
-                  {dateFilter === "total" ? "Gasto Total" : `Pagado (${dateFilter === "ultima_semana" ? "Últ. 7 días" : dateFilter === "este_mes" ? "Este mes" : dateFilter === "mes_pasado" ? "Mes pasado" : "Rango"})`}
-                </p>
-                <div className="flex items-baseline space-x-2">
-                  <CurrencyMetric
-                    amount={
-                      dateFilter === "total"
-                        ? (metrics?.gasto_total || 0)
-                        : (filteredPayments?.total || 0)
-                    }
-                    currency={moneda}
-                    className="text-2xl sm:text-3xl xl:text-4xl font-normal text-foreground"
-                  />
-                </div>
-                <Badge variant="secondary">
-                  Avance {formatPercentage(avancePercentage)}
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Por gastar */}
-          <Card variant="metric">
-            <CardContent variant="flush">
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">Por ejercer</p>
-                <div className="flex items-baseline space-x-2">
-                  <CurrencyMetric
-                    amount={metrics?.por_gastar || 0}
-                    currency={moneda}
-                    className="text-2xl sm:text-3xl xl:text-4xl font-normal text-foreground"
-                  />
-                </div>
-                <Badge variant="secondary">
-                  Avance {formatPercentage(avancePercentage)}
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-
-        </div>
-
-        {/* Filters */}
-        <div className="bg-card  pb-4 px-4 sm:px-6 xl:px-12">
-          <div className="responsive-filters">
-            {/* Partida Filter - Multi-select */}
-            <div className="flex flex-col space-y-1 text-left border-b border-border">
-              <span className="text-sm text-muted-foreground">Partida</span>
-              <DropdownMenu open={isPartidaOpen} onOpenChange={setIsPartidaOpen} modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="filter"
-                    size="filter"
-                  >
-                    <span className="flex items-center gap-2">
-                      {selectedPartidas.length === 0 ? (
-                        "Todas"
-                      ) : selectedPartidas.length === 1 ? (
-                        selectedPartidas[0]
-                      ) : (
-                        `${selectedPartidas.length} seleccionadas`
-                      )}
-                      {/* <ChevronDown className="h-4 w-4 text-disabled-foreground" /> */}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  className="w-80"
-                >
-                  <div className="p-3 border-b">
-                    <Input
-                      ref={partidaSearchRef}
-                      placeholder="Buscar partidas..."
-                      value={partidaSearchTerm}
-                      onChange={(e) => setPartidaSearchTerm(e.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Escape") event.stopPropagation();
-                      }}
-                      density="compact"
+        <div className={cn(styles.headerActions, "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3")}>
+          <Button
+            type="button"
+            variant="filter"
+            size="bare"
+            onClick={handleOpenIngresos}
+            aria-label="Ver ingresos del proyecto"
+            data-viewer-readonly-allow="true"
+          >
+            <span className="flex min-w-0 flex-col items-start gap-1">
+              <span className="text-sm text-muted-foreground">Total Ingresos</span>
+              <CurrencyMetric amount={totalIngresos} currency={moneda} className="text-2xl leading-tight sm:text-3xl" />
+              <Badge asChild variant="secondary">
+                <span className="max-w-full">
+                  <span>
+                    Neto{" "}
+                    <CurrencyMetric
+                      amount={totalIngresos - (metrics?.gasto_total || 0)}
+                      currency={moneda}
+                      fractionClassName="ml-0.5"
                     />
-                  </div>
-                  <div className="max-h-64 overflow-y-auto p-3 space-y-2">
-                    {filteredPartidasForSelect.length > 0 ? (
-                      filteredPartidasForSelect.map((partida) => (
-                        <DropdownMenuCheckboxItem
-                          key={partida}
-                          checked={selectedPartidas.includes(partida)}
-                          onCheckedChange={(checked) => {
-                            setSelectedPartidas((current) => checked
-                              ? [...current, partida]
-                              : current.filter((p) => p !== partida));
-                          }}
-                          onSelect={(event) => event.preventDefault()}
-                        >
-                          {partida}
-                        </DropdownMenuCheckboxItem>
-                      ))
-                    ) : (
-                      <p className="text-base text-muted-foreground text-center py-2">
-                        No se encontraron partidas
-                      </p>
-                    )}
-                  </div>
-                  {selectedPartidas.length > 0 && (
-                    <div className="p-3 border-t flex justify-between items-center">
-                      <span className="text-base text-muted-foreground">
-                        {selectedPartidas.length} seleccionada(s)
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="compact"
-                        onClick={() => setSelectedPartidas([])}
-                      >
-                        Limpiar
-                      </Button>
-                    </div>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {selectedPartidas.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-1 items-center">
-                  {selectedPartidas.map((partida) => (
-                    <Badge
-                      key={partida}
-                      variant="secondary"
-                    >
-                      {partida.length > 15 ? `${partida.slice(0, 15)}...` : partida}
-                      <Button type="button" variant="quiet" size="badgeIcon" aria-label={`Quitar partida ${partida}`} onClick={() => setSelectedPartidas(selectedPartidas.filter(p => p !== partida))}><X /></Button>
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Familia Filter - Multi-select */}
-            <div className="flex flex-col space-y-1 text-left border-b border-border">
-              <span className="text-sm text-muted-foreground pb-2">Familia</span>
-              <DropdownMenu open={isFamiliaOpen} onOpenChange={setIsFamiliaOpen} modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="filter"
-                    size={"filter"}
-                  >
-                    <span className="flex items-center gap-2">
-                      {selectedFamilias.length === 0 ? (
-                        "Todas"
-                      ) : selectedFamilias.length === 1 ? (
-                        selectedFamilias[0]
-                      ) : (
-                        `${selectedFamilias.length} seleccionadas`
-                      )}
-                      {/* <ChevronDown className="h-4 w-4 text-disabled-foreground" /> */}
-                    </span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  className="w-80"
-                >
-                  <div className="p-3 border-b">
-                    <Input
-                      ref={familiaSearchRef}
-                      placeholder="Buscar familias..."
-                      value={familiaSearchTerm}
-                      onChange={(e) => setFamiliaSearchTerm(e.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Escape") event.stopPropagation();
-                      }}
-                      density="compact"
-                    />
-                  </div>
-                  <div className="max-h-64 overflow-y-auto p-3 space-y-2">
-                    {filteredFamiliasForSelect.length > 0 ? (
-                      filteredFamiliasForSelect.map((familia) => (
-                        <DropdownMenuCheckboxItem
-                          key={familia}
-                          checked={selectedFamilias.includes(familia)}
-                          onCheckedChange={(checked) => {
-                            setSelectedFamilias((current) => checked
-                              ? [...current, familia]
-                              : current.filter((f) => f !== familia));
-                          }}
-                          onSelect={(event) => event.preventDefault()}
-                        >
-                          {familia}
-                        </DropdownMenuCheckboxItem>
-                      ))
-                    ) : (
-                      <p className="text-base text-muted-foreground text-center py-2">
-                        No se encontraron familias
-                      </p>
-                    )}
-                  </div>
-                  {selectedFamilias.length > 0 && (
-                    <div className="p-3 border-t flex justify-between items-center">
-                      <span className="text-base text-muted-foreground">
-                        {selectedFamilias.length} seleccionada(s)
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="compact"
-                        onClick={() => setSelectedFamilias([])}
-                      >
-                        Limpiar
-                      </Button>
-                    </div>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              {selectedFamilias.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-1 items-center">
-                  {selectedFamilias.map((familia) => (
-                    <Badge
-                      key={familia}
-                      variant="secondary"
-                    >
-                      {familia.length > 15 ? `${familia.slice(0, 15)}...` : familia}
-                      <Button type="button" variant="quiet" size="badgeIcon" aria-label={`Quitar familia ${familia}`} onClick={() => setSelectedFamilias(selectedFamilias.filter(f => f !== familia))}><X /></Button>
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Fecha Filter */}
-            <div className="flex flex-col space-y-1 text-left border-b border-border">
-              <span className="text-sm text-muted-foreground pb-2">Fecha</span>
-              <Select value={dateFilter} onValueChange={(v) => setDateFilter(v as typeof dateFilter)}>
-                <SelectTrigger variant="filter">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="total">Hoy (total)</SelectItem>
-                  <SelectItem value="ultima_semana">Última semana</SelectItem>
-                  <SelectItem value="este_mes">Este mes</SelectItem>
-                  <SelectItem value="mes_pasado">Mes pasado</SelectItem>
-                  <SelectItem value="rango">Rango de fechas</SelectItem>
-                </SelectContent>
-              </Select>
-              {dateFilter === "rango" && (
-                <DropdownMenu open={isCalendarOpen} onOpenChange={setIsCalendarOpen} modal={false}>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="date"
-                      size="sm"
-                    >
-                      <CalendarIcon className="mr-2 h-3.5 w-3.5 text-disabled-foreground" />
-                      {calendarRange?.from ? (
-                        calendarRange.to ? (
-                          <>
-                            {calendarRange.from.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })}
-                            {" — "}
-                            {calendarRange.to.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })}
-                          </>
-                        ) : (
-                          calendarRange.from.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })
-                        )
-                      ) : (
-                        <span>Seleccionar rango</span>
-                      )}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-auto">
-                    <div onKeyDown={(event) => {
-                      if (event.key !== "Escape") event.stopPropagation();
-                    }}>
-                      <Calendar
-                        autoFocus
-                        mode="range"
-                        selected={calendarRange}
-                        onSelect={setCalendarRange}
-                        numberOfMonths={2}
-                      />
-                    </div>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-          </div>
-        </div>
-
-
-      </div>
-
-      <div className="flex flex-col gap-4">
-
-        {/* toggle precio unitario */}
-
-
-
-        <div className="flex items-center gap-6 px-4">
-          <Button type="button" onClick={togglePrecioUnitario} variant="filter" size="bare" aria-pressed={showPrecioUnitario}>
-            <small>Precio unitario</small>
-            <ChevronRight className={cn("h-4 w-4 text-muted-foreground transition-transform", showPrecioUnitario && "rotate-90")} />
+                  </span>
+                </span>
+              </Badge>
+            </span>
           </Button>
 
+          <DropdownMenu open={isActionsOpen} onOpenChange={setIsActionsOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={actionsTriggerRef}
+                variant="outline"
+                size="actionIcon"
+                data-viewer-readonly-allow="true"
+              >
+                <span className="sr-only">Acciones de presupuesto</span>
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="end"
+              sideOffset={6}
+              className="w-64 max-w-[calc(100vw-2rem)] rounded-none [&_[role=menuitem]]:min-h-11 sm:[&_[role=menuitem]]:min-h-9"
+              onCloseAutoFocus={() => {
+                const action = pendingActionRef.current;
+                pendingActionRef.current = null;
+                if (action) window.setTimeout(action, 0);
+              }}
+            >
+              {(canCreateTransactions || canWriteBudget) && <>
+                <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Crear y registrar</DropdownMenuLabel>
+                <DropdownMenuGroup aria-label="Crear y registrar">
+                  {canCreateTransactions && <DropdownMenuItem
+                    disabled={isBudgetIncomplete}
+                    onSelect={() => runAfterActionsClose(handleOpenAddPayment)}
+                  >
+                    <CreditCard className="h-4 w-4" />
+                    Agregar pago
+                  </DropdownMenuItem>}
+                  {canWriteBudget && <DropdownMenuItem
+                    disabled={isBudgetIncomplete}
+                    onSelect={() => runAfterActionsClose(handleOpenAddPartida)}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Agregar partida
+                  </DropdownMenuItem>}
+                  {canCreateTransactions && <>
+                    <DropdownMenuItem
+                      disabled={isBudgetIncomplete}
+                      onSelect={() => runAfterActionsClose(() => uploadProjectTransactionsModal.onOpen(proyecto._id, proyecto.nombre))}
+                    >
+                      <FileSpreadsheet className="h-4 w-4" />
+                      Subir Excel
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={isBudgetIncomplete}
+                      onSelect={() => runAfterActionsClose(() => setInvoiceOpen(true))}
+                    >
+                      <Receipt className="h-4 w-4" />
+                      Cargar factura
+                    </DropdownMenuItem>
+                  </>}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+              </>}
+              <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Consultar</DropdownMenuLabel>
+              <DropdownMenuGroup aria-label="Consultar">
+                <DropdownMenuItem
+                  disabled={isBudgetIncomplete}
+                  onSelect={() => runAfterActionsClose(handleOpenIngresos)}
+                >
+                  <CreditCard className="h-4 w-4" />
+                  {hasIncomeManagementAccess(currentUser) ? "Gestionar ingresos" : "Ver ingresos"}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  data-viewer-readonly-allow="true"
+                  onSelect={() => runAfterActionsClose(() => setBudgetOriginalOpen(true))}
+                >
+                  <History className="h-4 w-4" />
+                  Excel de origen
+                </DropdownMenuItem>
+                {isAdmin && (
+                  <DropdownMenuItem
+                    disabled={isBudgetIncomplete}
+                    onSelect={() => runAfterActionsClose(() => {
+                      navigate(`/proyecto/${proyectoId}/reportes?sections=executive,financial,earned_value,cashflow,variances`);
+                    })}
+                  >
+                    <FileText className="h-4 w-4" />
+                    Crear reporte financiero
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
+              {canWriteBudget && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Mantenimiento</DropdownMenuLabel>
+                <DropdownMenuGroup aria-label="Mantenimiento">
+                  <DropdownMenuItem
+                    onSelect={() => runAfterActionsClose(() => { void handleSync(); })}
+                    disabled={isSyncing || isBudgetIncomplete}
+                  >
+                    <RefreshCw className={cn("h-4 w-4", isSyncing && "animate-spin")} />
+                    {isSyncing ? "Sincronizando..." : "Sincronizar datos"}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <BudgetOriginalDialog
+            projectId={proyecto._id}
+            open={budgetOriginalOpen}
+            onOpenChange={setBudgetOriginalOpen}
+            hideTrigger
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              actionsTriggerRef.current?.focus();
+            }}
+          />
+        </div>
+      </header>
+
+      {/* Main Metrics */}
+      <section aria-label="Resumen del presupuesto" className={cn(styles.metrics, "grid grid-cols-2 gap-x-3 gap-y-4 text-left sm:gap-5")}>
+        {/* Presupuesto Original */}
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm text-muted-foreground">Presupuesto Original</p>
+          <div className={styles.metricAmount}>
+            <CurrencyMetric amount={metrics?.presupuesto_original || 0} currency={moneda} />
+          </div>
         </div>
 
+        {/* Presupuesto Aprobado */}
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm text-muted-foreground">Presupuesto aprobado</p>
+          <div className={styles.metricAmount}>
+            <CurrencyMetric amount={metrics?.presupuesto_aprobado || 0} currency={moneda} />
+          </div>
+          <Badge variant="success">
+            {presupuestoReduction < 0 ? 'Reducción' : 'Aumento'} {formatPercentage(Math.abs(presupuestoReduction))}
+          </Badge>
+        </div>
 
+        {/* Gasto Total */}
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm text-muted-foreground">
+            {dateFilter === "total" ? "Gasto Total" : `Pagado (${dateFilter === "ultima_semana" ? "Últ. 7 días" : dateFilter === "este_mes" ? "Este mes" : dateFilter === "mes_pasado" ? "Mes pasado" : "Rango"})`}
+          </p>
+          <div className={styles.metricAmount}>
+            <CurrencyMetric
+              amount={dateFilter === "total" ? (metrics?.gasto_total || 0) : (filteredPayments?.total || 0)}
+              currency={moneda}
+            />
+          </div>
+          <Badge variant="secondary">
+            Avance {formatPercentage(avancePercentage)}
+          </Badge>
+        </div>
 
-        {/* Budget Table Component */}
+        {/* Por gastar */}
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm text-muted-foreground">Por ejercer</p>
+          <div className={styles.metricAmount}>
+            <CurrencyMetric amount={metrics?.por_gastar || 0} currency={moneda} />
+          </div>
+          <Badge variant="secondary">
+            Avance {formatPercentage(avancePercentage)}
+          </Badge>
+        </div>
+      </section>
+
+      {/* Filters */}
+      <section aria-label="Filtros del presupuesto" className={cn(styles.filters, "grid grid-cols-2 items-start gap-x-3 gap-y-2 sm:gap-5")}>
+        {/* Partida Filter - Multi-select */}
+        <div className="flex min-w-0 flex-col border-b border-border text-left">
+          <span className="text-sm text-muted-foreground">Partida</span>
+          <DropdownMenu open={isPartidaOpen} onOpenChange={setIsPartidaOpen} modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="filter"
+                size="filter"
+                aria-label="Filtrar por partida"
+              >
+                <span className="truncate">
+                  {selectedPartidas.length === 0 ? (
+                    "Todas"
+                  ) : selectedPartidas.length === 1 ? (
+                    selectedPartidas[0]
+                  ) : (
+                    `${selectedPartidas.length} seleccionadas`
+                  )}
+                </span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-80 max-w-[var(--radix-dropdown-menu-content-available-width)]"
+            >
+              <div className="p-3 border-b">
+                <Input
+                  ref={focusFilterInput}
+                  placeholder="Buscar partidas..."
+                  value={partidaSearchTerm}
+                  onChange={(e) => setPartidaSearchTerm(e.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape") event.stopPropagation();
+                  }}
+                  density="compact"
+                />
+              </div>
+              <div className="max-h-64 overflow-y-auto p-3 space-y-2">
+                {filteredPartidasForSelect.length > 0 ? (
+                  filteredPartidasForSelect.map((partida) => (
+                    <DropdownMenuCheckboxItem
+                      key={partida}
+                      checked={selectedPartidas.includes(partida)}
+                      onCheckedChange={(checked) => {
+                        setSelectedPartidas((current) => checked
+                          ? [...current, partida]
+                          : current.filter((p) => p !== partida));
+                      }}
+                      onSelect={(event) => event.preventDefault()}
+                    >
+                      {partida}
+                    </DropdownMenuCheckboxItem>
+                  ))
+                ) : (
+                  <p className="text-base text-muted-foreground text-center py-2">
+                    No se encontraron partidas
+                  </p>
+                )}
+              </div>
+              {selectedPartidas.length > 0 && (
+                <div className="p-3 border-t flex justify-between items-center">
+                  <span className="text-base text-muted-foreground">
+                    {selectedPartidas.length} seleccionada(s)
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    onClick={() => setSelectedPartidas([])}
+                  >
+                    Limpiar
+                  </Button>
+                </div>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {selectedPartidas.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 pb-1 [&>*]:max-w-full">
+              {selectedPartidas.map((partida) => (
+                <Badge
+                  key={partida}
+                  variant="secondary"
+                >
+                  <span className="truncate">{partida}</span>
+                  <Button type="button" variant="quiet" size="badgeIcon" aria-label={`Quitar partida ${partida}`} onClick={() => setSelectedPartidas(selectedPartidas.filter(p => p !== partida))}><X /></Button>
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Familia Filter - Multi-select */}
+        <div className="flex min-w-0 flex-col border-b border-border text-left">
+          <span className="text-sm text-muted-foreground">Familia</span>
+          <DropdownMenu open={isFamiliaOpen} onOpenChange={setIsFamiliaOpen} modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="filter"
+                size="filter"
+                aria-label="Filtrar por familia"
+              >
+                <span className="truncate">
+                  {selectedFamilias.length === 0 ? (
+                    "Todas"
+                  ) : selectedFamilias.length === 1 ? (
+                    selectedFamilias[0]
+                  ) : (
+                    `${selectedFamilias.length} seleccionadas`
+                  )}
+                </span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="w-80 max-w-[var(--radix-dropdown-menu-content-available-width)]"
+            >
+              <div className="p-3 border-b">
+                <Input
+                  ref={focusFilterInput}
+                  placeholder="Buscar familias..."
+                  value={familiaSearchTerm}
+                  onChange={(e) => setFamiliaSearchTerm(e.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape") event.stopPropagation();
+                  }}
+                  density="compact"
+                />
+              </div>
+              <div className="max-h-64 overflow-y-auto p-3 space-y-2">
+                {filteredFamiliasForSelect.length > 0 ? (
+                  filteredFamiliasForSelect.map((familia) => (
+                    <DropdownMenuCheckboxItem
+                      key={familia}
+                      checked={selectedFamilias.includes(familia)}
+                      onCheckedChange={(checked) => {
+                        setSelectedFamilias((current) => checked
+                          ? [...current, familia]
+                          : current.filter((f) => f !== familia));
+                      }}
+                      onSelect={(event) => event.preventDefault()}
+                    >
+                      {familia}
+                    </DropdownMenuCheckboxItem>
+                  ))
+                ) : (
+                  <p className="text-base text-muted-foreground text-center py-2">
+                    No se encontraron familias
+                  </p>
+                )}
+              </div>
+              {selectedFamilias.length > 0 && (
+                <div className="p-3 border-t flex justify-between items-center">
+                  <span className="text-base text-muted-foreground">
+                    {selectedFamilias.length} seleccionada(s)
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="compact"
+                    onClick={() => setSelectedFamilias([])}
+                  >
+                    Limpiar
+                  </Button>
+                </div>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {selectedFamilias.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 pb-1 [&>*]:max-w-full">
+              {selectedFamilias.map((familia) => (
+                <Badge
+                  key={familia}
+                  variant="secondary"
+                >
+                  <span className="truncate">{familia}</span>
+                  <Button type="button" variant="quiet" size="badgeIcon" aria-label={`Quitar familia ${familia}`} onClick={() => setSelectedFamilias(selectedFamilias.filter(f => f !== familia))}><X /></Button>
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Fecha Filter */}
+        <div className="flex min-w-0 flex-col border-b border-border text-left">
+          <span className="text-sm text-muted-foreground">Fecha</span>
+          <Select value={dateFilter} onValueChange={(v) => setDateFilter(v as typeof dateFilter)}>
+            <SelectTrigger variant="filter" aria-label="Fecha">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="total">Hoy (total)</SelectItem>
+              <SelectItem value="ultima_semana">Última semana</SelectItem>
+              <SelectItem value="este_mes">Este mes</SelectItem>
+              <SelectItem value="mes_pasado">Mes pasado</SelectItem>
+              <SelectItem value="rango">Rango de fechas</SelectItem>
+            </SelectContent>
+          </Select>
+          {dateFilter === "rango" && (
+            <DropdownMenu open={isCalendarOpen} onOpenChange={setIsCalendarOpen} modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="date"
+                  size="filter"
+                >
+                  <CalendarIcon className="h-3.5 w-3.5 text-disabled-foreground" />
+                  <span className="whitespace-normal">
+                    {calendarRange?.from ? (
+                      calendarRange.to ? (
+                        <>
+                          {calendarRange.from.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })}
+                          {" — "}
+                          {calendarRange.to.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })}
+                        </>
+                      ) : (
+                        calendarRange.from.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })
+                      )
+                    ) : (
+                      "Seleccionar rango"
+                    )}
+                  </span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" variant="calendar">
+                <div onKeyDown={(event) => {
+                  if (event.key !== "Escape") event.stopPropagation();
+                }}>
+                  <Calendar
+                    autoFocus
+                    mode="range"
+                    selected={calendarRange}
+                    onSelect={setCalendarRange}
+                    numberOfMonths={isMobile ? 1 : 2}
+                  />
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </section>
+
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className={cn(styles.tableToolbar, "flex items-center")}>
+          <Button type="button" onClick={togglePrecioUnitario} variant="filter" size="filter" aria-pressed={showPrecioUnitario}>
+            Precio unitario
+            <ChevronRight className={cn("h-4 w-4 text-muted-foreground transition-transform", showPrecioUnitario && "rotate-90")} />
+          </Button>
+        </div>
         <PresupuestoTable
           onRequestDelete={setDeleteTarget}
           data={filteredPartidas}

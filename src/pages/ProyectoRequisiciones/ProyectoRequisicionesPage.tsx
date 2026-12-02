@@ -1333,7 +1333,7 @@ export default function ProyectoRequisicionesPage() {
                 {/* Status Tabs */}
                 <div className="min-w-0 px-4 md:px-6 xl:px-12 mb-4">
                     <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as typeof activeTab)}>
-                        <TabsList aria-label="Estado de las requisiciones" className="flex max-w-full overflow-x-auto bg-transparent h-auto p-0 gap-0 border-b border-border w-full justify-start rounded-none [&>button]:shrink-0">
+                        <TabsList aria-label="Estado de las requisiciones" className="grid h-auto w-full grid-cols-2 flex-wrap justify-start overflow-visible rounded-none border-b border-border bg-transparent p-0 sm:flex">
                             <TabsTrigger
                                 value="por_revisar"
                                 className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none min-h-11 px-3 py-3 text-sm font-normal text-muted-foreground data-[state=active]:text-foreground gap-2 md:px-6"

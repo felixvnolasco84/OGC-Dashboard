@@ -1,0 +1,29 @@
+{
+  "consultado": "2026-11-26T00:51:04.833Z",
+  "deployment": "animated-walrus-612",
+  "args": {
+    "periodYear": 2026,
+    "cutoffMonth": 11,
+    "usdToMxn": 17,
+    "eurToMxn": 18.5,
+    "locationKey": "Los Cabos"
+  },
+  "projects": [
+    {
+      "obra": "Larena - Torre I",
+      "costosOgc": 0,
+      "costoHistoricoIndirectos": 0,
+      "costosEstructuraOgc": 0,
+      "ingresosOgc": 13735506.489999983,
+      "margen": 13735506.489999983
+    },
+    {
+      "obra": "Larena - Torre H",
+      "costosOgc": 0,
+      "costoHistoricoIndirectos": 0,
+      "costosEstructuraOgc": 0,
+      "ingresosOgc": 14074415.859999996,
+      "margen": 14074415.859999996
+    }
+  ]
+}

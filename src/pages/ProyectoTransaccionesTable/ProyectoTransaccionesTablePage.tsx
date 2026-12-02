@@ -1,16 +1,15 @@
-import { Table } from "@/components/ui/table";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Search, MoreVertical, FileText, ArrowUp, ArrowDown, X, Filter, CalendarIcon, Eye, Files, UserCog, Trash2, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TableColumnPicker } from "@/components/Tables/TableColumnPicker";
 import { useOptionalTableColumns } from "@/hooks/use-optional-table-columns";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -44,6 +43,7 @@ import { es } from "date-fns/locale";
 import { type DateRange } from "react-day-picker";
 import AssignProviderDialog from "@/components/providers/AssignProviderDialog";
 import { cn } from "@/lib/utils";
+import styles from "./ProyectoTransaccionesTablePage.module.css";
 
 function searchDate(value: string | null) {
     if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
@@ -91,7 +91,7 @@ function getPaginationPages(page: number, totalPages: number) {
 
 function pendingChipClass(active: boolean) {
     return cn(
-        "inline-flex items-center gap-2 rounded-none border px-3 py-2 text-sm transition-colors disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex min-h-11 min-w-0 items-center justify-start gap-1.5 border px-2 py-2 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-50 sm:px-3 sm:text-sm",
         active
             ? "border-foreground bg-foreground text-background"
             : "border-border bg-background text-foreground hover:bg-muted",
@@ -119,6 +119,7 @@ const EXTRA_COLUMNS = [
 
 export default function ProyectoTransaccionesTablePage() {
 
+    const isMobile = useIsMobile();
     const uploadProjectTransactionsModal = useUploadProjectTransactionsModal();
     const addPaymentModal = useAddPaymentModal();
     const currentUser = useQuery(api.users.getCurrentUser);
@@ -547,49 +548,56 @@ export default function ProyectoTransaccionesTablePage() {
 
 
     return (
-        <div className="flex min-h-[calc(100dvh-2.5rem)] flex-col lg:h-[calc(100dvh-2.5rem)] bg-card">
-            <div className="max-w-full mx-auto flex min-h-0 w-full flex-1 flex-col text-left">
-                <div className="flex shrink-0 flex-col gap-4 px-4 pt-6 sm:px-6 lg:px-8">
-                    <div className="mb-2 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                        <div className="min-w-0">
-                            <p className="text-sm text-muted-foreground mb-1">Transacciones</p>
-                            <h1 className="break-words text-2xl text-foreground">{proyecto.nombre}</h1>
+        <div className="flex min-h-[calc(100dvh-2.75rem)] flex-col bg-card lg:h-[calc(100dvh-2.5rem)] lg:min-h-0">
+            <div className="mx-auto flex min-h-0 w-full min-w-0 flex-1 flex-col text-left">
+                <div className="flex shrink-0 flex-col gap-3 px-3 pb-3 pt-4 sm:px-6 lg:px-8 lg:pt-6">
+                    <header className="flex flex-wrap items-start gap-3">
+                        <div className="min-w-0 grow basis-full xl:basis-72">
+                            <p className="mb-1 text-sm text-muted-foreground">Transacciones</p>
+                            <h1 className="text-2xl font-medium leading-tight text-foreground [overflow-wrap:anywhere]">
+                                {proyecto.nombre}
+                            </h1>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="outline" className="rounded-none px-4 py-2 bg-muted">
-                                <span className="text-sm font-normal">
-                                    Total: {transactionTotals?.count ?? 0}
-                                </span>
-                            </Badge>
-                            <Badge variant="outline" className="rounded-none px-4 py-2 bg-muted">
-                                <span className="text-sm font-normal">
-                                    Monto total: {formatCurrency(transactionTotals?.amount ?? 0)}
-                                </span>
-                            </Badge>
-                            <div className="flex w-full items-center gap-2 sm:w-auto">
-                                <AddTransactionMenu
-                                    key={`add-${proyecto._id}`}
-                                    primary
-                                    triggerRef={addTransactionTrigger}
-                                    visible={canCreateTransactions}
-                                    onAddPayment={() => addPaymentModal.onOpen({ projectId: proyecto._id })}
-                                    onUploadExcel={() => uploadProjectTransactionsModal.onOpen(proyecto._id, proyecto.nombre)}
-                                    onUploadInvoice={() => setInvoiceOpen(true)}
-                                />
-                                <ProjectTransactionTools
-                                    key={`tools-${proyecto._id}`}
-                                    projectId={proyecto._id}
-                                    canReviewInvoices={canReviewInvoices}
-                                    canSync={canCreateTransactions}
-                                    isSyncing={isSyncing}
-                                    onSync={handleSync}
-                                />
+                        <dl className="grid w-full grid-cols-[minmax(0,2fr)_minmax(0,3fr)] divide-x divide-border border border-border bg-background sm:w-80">
+                            <div className="px-3 py-2">
+                                <dt className="text-xs text-muted-foreground">Registros</dt>
+                                <dd className="text-base font-medium tabular-nums [overflow-wrap:anywhere]">
+                                    {transactionTotals?.count ?? "—"}
+                                </dd>
                             </div>
+                            <div className="px-3 py-2">
+                                <dt className="text-xs text-muted-foreground">Monto total</dt>
+                                <dd className="text-base font-medium tabular-nums [overflow-wrap:anywhere]">
+                                    {transactionTotals ? formatCurrency(transactionTotals.amount) : "—"}
+                                </dd>
+                            </div>
+                        </dl>
+                        <div className={cn(
+                            "flex w-full items-center gap-2 sm:w-auto",
+                            canCreateTransactions ? "max-sm:[&>button:first-child]:grow" : "max-sm:justify-end",
+                        )}>
+                            <AddTransactionMenu
+                                key={`add-${proyecto._id}`}
+                                primary
+                                triggerRef={addTransactionTrigger}
+                                visible={canCreateTransactions}
+                                onAddPayment={() => addPaymentModal.onOpen({ projectId: proyecto._id })}
+                                onUploadExcel={() => uploadProjectTransactionsModal.onOpen(proyecto._id, proyecto.nombre)}
+                                onUploadInvoice={() => setInvoiceOpen(true)}
+                            />
+                            <ProjectTransactionTools
+                                key={`tools-${proyecto._id}`}
+                                projectId={proyecto._id}
+                                canReviewInvoices={canReviewInvoices}
+                                canSync={canCreateTransactions}
+                                isSyncing={isSyncing}
+                                onSync={handleSync}
+                            />
                         </div>
-                    </div>
+                    </header>
 
-                    <div className="mb-2 flex flex-wrap items-center gap-2">
-                        <span className="text-sm text-muted-foreground">Pendientes</span>
+                    <div role="group" aria-labelledby="transaction-pending-label" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-2 sm:flex sm:flex-wrap sm:items-center">
+                        <span id="transaction-pending-label" className="col-span-2 text-xs font-medium text-muted-foreground sm:text-sm">Pendientes</span>
                         <button
                             type="button"
                             aria-pressed={missingProviderActive}
@@ -597,9 +605,8 @@ export default function ProyectoTransaccionesTablePage() {
                             disabled={!missingProviderActive && withoutProviderCount === 0 && transactionTotals != null}
                             className={pendingChipClass(missingProviderActive)}
                         >
-                            <UserCog className="h-4 w-4" />
-                            <span className="font-medium">{transactionTotals ? withoutProviderCount : "—"}</span>
-                            sin proveedor
+                            <UserCog className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span><strong className="font-medium tabular-nums">{transactionTotals ? withoutProviderCount : "—"}</strong> sin proveedor</span>
                         </button>
                         <button
                             type="button"
@@ -608,88 +615,95 @@ export default function ProyectoTransaccionesTablePage() {
                             disabled={!missingDocumentsActive && withoutDocumentsCount === 0 && transactionTotals != null}
                             className={pendingChipClass(missingDocumentsActive)}
                         >
-                            <Files className="h-4 w-4" />
-                            <span className="font-medium">{transactionTotals ? withoutDocumentsCount : "—"}</span>
-                            sin documentos
+                            <Files className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span><strong className="font-medium tabular-nums">{transactionTotals ? withoutDocumentsCount : "—"}</strong> sin documentos</span>
                         </button>
                     </div>
 
-                    {/* Search Bar */}
-                    <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                         <div className="relative min-w-0 flex-1">
-                            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-disabled-foreground h-5 w-5" />
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                             <Input
-                                type="text"
-                                placeholder="Buscar por concepto, factura, código, tipo de pago, categoría, banco..."
+                                type="search"
+                                aria-label="Buscar transacciones"
+                                placeholder="Buscar transacciones"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="pl-12 pr-24 rounded-none border-border-strong h-12"
+                                className="h-11 rounded-none border-border-strong pl-9"
                             />
-                            <div className="absolute right-2 top-1/2 transform -translate-y-1/2 flex gap-2">
-                                {hasActiveFilters && (
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={clearFilters}
-                                        className="h-8 px-2 text-muted-foreground hover:text-foreground"
-                                    >
-                                        <X className="h-4 w-4 mr-1" />
-                                        Limpiar
-                                    </Button>
-                                )}
-                                <Button
-                                    variant={showFilters ? "default" : "outline"}
-                                    size="sm"
-                                    onClick={() => setShowFilters(!showFilters)}
-                                    className="h-8 rounded-none"
-                                >
-                                    <Filter className="h-4 w-4 mr-1" />
-                                    Filtros
-                                </Button>
-                            </div>
                         </div>
-                        <TableColumnPicker
-                            columns={EXTRA_COLUMNS}
-                            isVisible={extraColumns.isVisible}
-                            onToggle={extraColumns.toggle}
-                            className="h-12"
-                        />
+                        <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:flex-1">
+                            <Button
+                                type="button"
+                                variant={showFilters ? "default" : "outline"}
+                                size="sm"
+                                aria-expanded={showFilters}
+                                aria-controls={showFilters ? "transaction-filters" : undefined}
+                                onClick={() => setShowFilters(!showFilters)}
+                                className="h-11 text-sm"
+                            >
+                                <Filter aria-hidden="true" />
+                                Filtros
+                            </Button>
+                            <TableColumnPicker
+                                columns={EXTRA_COLUMNS}
+                                isVisible={extraColumns.isVisible}
+                                onToggle={extraColumns.toggle}
+                                className="h-11 text-sm"
+                            />
+                            {hasActiveFilters && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label="Limpiar filtros"
+                                    onClick={clearFilters}
+                                    className="h-11 text-sm text-muted-foreground hover:text-foreground"
+                                >
+                                    <X aria-hidden="true" />
+                                    Limpiar
+                                </Button>
+                            )}
+                        </div>
                     </div>
                     
                     {/* Advanced Filters Panel */}
                     {showFilters && (
-                        <div className="mb-6 p-4 border border-border bg-background space-y-4">
+                        <div id="transaction-filters" className="space-y-4 border border-border bg-background p-3 sm:p-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                                 {/* Amount Range */}
                                 <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">Monto mínimo</label>
+                                    <label htmlFor="transaction-min-amount" className="text-sm font-medium text-foreground">Monto mínimo</label>
                                     <Input
+                                        id="transaction-min-amount"
                                         type="number"
                                         placeholder="0.00"
                                         value={minAmount}
                                         onChange={(e) => setMinAmount(e.target.value)}
-                                        className="rounded-none h-10"
+                                        className="h-11 rounded-none"
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">Monto máximo</label>
+                                    <label htmlFor="transaction-max-amount" className="text-sm font-medium text-foreground">Monto máximo</label>
                                     <Input
+                                        id="transaction-max-amount"
                                         type="number"
                                         placeholder="999999.99"
                                         value={maxAmount}
                                         onChange={(e) => setMaxAmount(e.target.value)}
-                                        className="rounded-none h-10"
+                                        className="h-11 rounded-none"
                                     />
                                 </div>
                                 
                                 {/* Date Range */}
                                 <div className="space-y-2 sm:col-span-2">
-                                    <label className="text-sm font-medium text-foreground">Rango de fechas</label>
+                                    <label htmlFor="transaction-date-range" className="text-sm font-medium text-foreground">Rango de fechas</label>
                                     <DropdownMenu modal={false}>
                                         <DropdownMenuTrigger asChild>
                                             <Button
                                                 variant="outline"
-                                                className="w-full justify-start text-left font-normal rounded-none h-10"
+                                                id="transaction-date-range"
+                                                className="h-auto min-h-11 w-full justify-start whitespace-normal px-3 text-left font-normal"
                                             >
                                                 <CalendarIcon className="mr-2 h-4 w-4" />
                                                 {dateRange?.from ? (
@@ -707,13 +721,17 @@ export default function ProyectoTransaccionesTablePage() {
                                                 )}
                                             </Button>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent className="w-auto p-0" align="start">
+                                        <DropdownMenuContent
+                                            align="start"
+                                            collisionPadding={12}
+                                            className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-auto max-w-[calc(100vw-1.5rem)] overflow-y-auto p-0"
+                                        >
                                             <Calendar
                                                 mode="range"
                                                 defaultMonth={dateRange?.from}
                                                 selected={dateRange}
                                                 onSelect={setDateRange}
-                                                numberOfMonths={2}
+                                                numberOfMonths={isMobile ? 1 : 2}
                                             />
                                         </DropdownMenuContent>
                                     </DropdownMenu>
@@ -722,10 +740,10 @@ export default function ProyectoTransaccionesTablePage() {
                             
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                                 {/* Status Filter */}
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">Estado</label>
+                                <div className="min-w-0 space-y-2">
+                                    <label htmlFor="transaction-status" className="text-sm font-medium text-foreground">Estado</label>
                                     <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                        <SelectTrigger className="rounded-none h-10">
+                                        <SelectTrigger id="transaction-status" className="h-11 rounded-none">
                                             <SelectValue placeholder="Todos" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -737,10 +755,10 @@ export default function ProyectoTransaccionesTablePage() {
                                 </div>
                                 
                                 {/* Tipo Pago Filter */}
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">Tipo de pago</label>
+                                <div className="min-w-0 space-y-2">
+                                    <label htmlFor="transaction-payment-type" className="text-sm font-medium text-foreground">Tipo de pago</label>
                                     <Select value={tipoPagoFilter} onValueChange={setTipoPagoFilter}>
-                                        <SelectTrigger className="rounded-none h-10">
+                                        <SelectTrigger id="transaction-payment-type" className="h-11 rounded-none">
                                             <SelectValue placeholder="Todos" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -754,10 +772,10 @@ export default function ProyectoTransaccionesTablePage() {
                                 </div>
                                 
                                 {/* Categoria Filter */}
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">Categoría</label>
+                                <div className="min-w-0 space-y-2">
+                                    <label htmlFor="transaction-category" className="text-sm font-medium text-foreground">Categoría</label>
                                     <Select value={categoriaFilter} onValueChange={setCategoriaFilter}>
-                                        <SelectTrigger className="rounded-none h-10">
+                                        <SelectTrigger id="transaction-category" className="h-11 rounded-none">
                                             <SelectValue placeholder="Todas" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -770,10 +788,10 @@ export default function ProyectoTransaccionesTablePage() {
                                 </div>
                                 
                                 {/* Moneda Filter */}
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">Moneda</label>
+                                <div className="min-w-0 space-y-2">
+                                    <label htmlFor="transaction-currency" className="text-sm font-medium text-foreground">Moneda</label>
                                     <Select value={monedaFilter} onValueChange={setMonedaFilter}>
-                                        <SelectTrigger className="rounded-none h-10">
+                                        <SelectTrigger id="transaction-currency" className="h-11 rounded-none">
                                             <SelectValue placeholder="Todas" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -786,11 +804,11 @@ export default function ProyectoTransaccionesTablePage() {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4 max-w-2xl">
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">Proveedor</label>
+                            <div className="grid max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div className="min-w-0 space-y-2">
+                                    <label htmlFor="transaction-provider" className="text-sm font-medium text-foreground">Proveedor</label>
                                     <Select value={proveedorFilter} onValueChange={setProveedorFilter}>
-                                        <SelectTrigger className="rounded-none h-10">
+                                        <SelectTrigger id="transaction-provider" className="h-11 rounded-none">
                                             <SelectValue placeholder="Todos los proveedores" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -804,8 +822,8 @@ export default function ProyectoTransaccionesTablePage() {
                                         </SelectContent>
                                     </Select>
                                 </div>
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium text-foreground">Documentos</label>
+                                <div className="min-w-0 space-y-2">
+                                    <label htmlFor="transaction-documents" className="text-sm font-medium text-foreground">Documentos</label>
                                     <Select
                                         value={documentosFilter}
                                         onValueChange={(value) => {
@@ -820,7 +838,7 @@ export default function ProyectoTransaccionesTablePage() {
                                             }, { replace: true });
                                         }}
                                     >
-                                        <SelectTrigger className="rounded-none h-10">
+                                        <SelectTrigger id="transaction-documents" className="h-11 rounded-none">
                                             <SelectValue placeholder="Todos" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -833,13 +851,14 @@ export default function ProyectoTransaccionesTablePage() {
                             </div>
                             
                             {/* Sort Controls */}
-                            <div className="flex items-center gap-4 pt-2 border-t border-border">
+                            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
                                 <span className="text-sm font-medium text-foreground">Ordenar por:</span>
                                 <Button
                                     variant={sortField === "fecha" ? "default" : "outline"}
                                     size="sm"
+                                    aria-pressed={sortField === "fecha"}
                                     onClick={() => toggleSort("fecha")}
-                                    className="rounded-none"
+                                    className="h-11 sm:h-8"
                                 >
                                     Fecha
                                     {sortField === "fecha" && (
@@ -849,15 +868,16 @@ export default function ProyectoTransaccionesTablePage() {
                                 <Button
                                     variant={sortField === "monto_total" ? "default" : "outline"}
                                     size="sm"
+                                    aria-pressed={sortField === "monto_total"}
                                     onClick={() => toggleSort("monto_total")}
-                                    className="rounded-none"
+                                    className="h-11 sm:h-8"
                                 >
                                     Monto
                                     {sortField === "monto_total" && (
                                         sortDirection === "asc" ? <ArrowUp className="h-4 w-4 ml-1" /> : <ArrowDown className="h-4 w-4 ml-1" />
                                     )}
                                 </Button>
-                                <span className="text-sm text-muted-foreground ml-auto">
+                                <span className="w-full text-sm text-muted-foreground [overflow-wrap:anywhere] md:ml-auto md:w-auto">
                                     {matchedCount} de {transactionTotals?.count ?? 0} transacciones
                                     {hasActiveFilters && transaccionesPage ? ` · ${formatCurrency(transaccionesPage.matchedAmount)}` : ""}
                                 </span>
@@ -865,7 +885,7 @@ export default function ProyectoTransaccionesTablePage() {
                         </div>
                     )}
                     {selectedTransactionIds.size > 0 && (
-                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border bg-background px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border bg-background px-3 py-2 sm:px-4">
                             <div className="flex flex-col gap-1">
                                 <span className="text-sm text-muted-foreground">
                                     {allFilteredSelected
@@ -895,10 +915,11 @@ export default function ProyectoTransaccionesTablePage() {
                                     </button>
                                 )}
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
                                 <Button
                                     variant="outline"
                                     size="sm"
+                                    className="h-11 sm:h-8"
                                     onClick={() => {
                                         setSelectedTransactionIds(new Set());
                                         setBulkAssignConfirmOpen(false);
@@ -906,7 +927,7 @@ export default function ProyectoTransaccionesTablePage() {
                                 >
                                     Limpiar
                                 </Button>
-                                <Button size="sm" onClick={handleBulkAssignClick}>
+                                <Button size="sm" className="h-11 sm:h-8" onClick={handleBulkAssignClick}>
                                     Asignar proveedor
                                 </Button>
                             </div>
@@ -914,20 +935,35 @@ export default function ProyectoTransaccionesTablePage() {
                     )}
                 </div>
 
-                {/* Table */}
-                <div className="min-h-0 max-w-full flex-1 overflow-auto border-y border-border">
-                    <Table mobileSummary={[]}
+                {visibleTransactionIds.length > 0 && (
+                    <div className="border-t border-border px-3 sm:px-6 lg:hidden">
+                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                            <Checkbox
+                                aria-label={allFilteredSelected ? "Quitar selección de este filtro" : undefined}
+                                checked={allVisibleSelected}
+                                onCheckedChange={(checked) => toggleAllVisible(checked === true)}
+                            />
+                            Seleccionar transacciones visibles
+                        </label>
+                    </div>
+                )}
+                <div className="isolate min-w-0 flex-1 lg:min-h-48 lg:overflow-auto lg:border-y lg:border-border">
+                    <table
+                        role="table"
+                        aria-label="Transacciones del proyecto"
                         className={cn(
+                            styles.table,
                             "w-full border-separate border-spacing-0",
-                            extraColumns.visibleCount > 0 ? "min-w-[94rem]" : "min-w-[70rem]",
+                            extraColumns.visibleCount > 0 ? "lg:min-w-[94rem]" : "lg:min-w-[70rem]",
                         )}
                     >
-                        <thead className="sticky top-0 z-20 bg-card">
+                        <thead className="sticky top-0 z-20 hidden bg-card lg:table-header-group [&_th:not(:first-child)]:px-4">
                             <tr>
-                                <th className="sticky left-0 z-30 w-12 min-w-12 bg-card px-4 py-4 text-center border-b border-r border-border">
+                                <th className="sticky left-0 z-30 w-12 min-w-12 border-b border-r border-border bg-card py-4 text-center">
                                     <Checkbox
                                         aria-label={allFilteredSelected ? "Quitar selección de este filtro" : "Seleccionar transacciones visibles"}
                                         checked={allVisibleSelected}
+                                        disabled={visibleTransactionIds.length === 0}
                                         onCheckedChange={(checked) => toggleAllVisible(checked === true)}
                                     />
                                 </th>
@@ -965,7 +1001,7 @@ export default function ProyectoTransaccionesTablePage() {
                                     </th>
                                 )}
                                 <th className="min-w-28 px-6 py-4 text-left text-sm font-normal text-muted-foreground border-b border-r border-border">
-                                    Status
+                                    Estado
                                 </th>
                                 {extraColumns.isVisible("moneda") && (
                                     <th className="min-w-24 px-6 py-4 text-left text-sm font-normal text-muted-foreground border-b border-r border-border">
@@ -990,19 +1026,21 @@ export default function ProyectoTransaccionesTablePage() {
                                         </span>
                                     </th>
                                 )}
-                                <th className="w-14 min-w-14 px-6 py-4 text-left text-sm font-normal text-muted-foreground border-b border-border"></th>
+                                <th className="w-14 min-w-14 px-6 py-4 text-left text-sm font-normal text-muted-foreground border-b border-border">
+                                    <span className="sr-only">Acciones</span>
+                                </th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody role="rowgroup">
                             {!transaccionesPage ? (
-                                <tr>
-                                    <td colSpan={tableColSpan} className="px-6 py-12 text-center text-muted-foreground">
+                                <tr role="row">
+                                    <td role="cell" colSpan={tableColSpan} className="px-6 py-12 text-center text-muted-foreground">
                                         Cargando transacciones...
                                     </td>
                                 </tr>
                             ) : transacciones.length === 0 ? (
-                                <tr>
-                                    <td colSpan={tableColSpan} className="px-6 py-12 text-center text-muted-foreground">
+                                <tr role="row">
+                                    <td role="cell" colSpan={tableColSpan} className="px-6 py-12 text-center text-muted-foreground">
                                         No se encontraron transacciones
                                     </td>
                                 </tr>
@@ -1010,51 +1048,64 @@ export default function ProyectoTransaccionesTablePage() {
                                 transacciones.map((transaccion) => (
                                     <tr
                                         key={transaccion._id}
-                                        className="group hover:bg-background transition-colors"
+                                        role="row"
+                                        data-selected={selectedTransactionIds.has(transaccion._id)}
+                                        className={cn(styles.record, "group transition-colors lg:hover:bg-background")}
                                     >
-                                        <td className="sticky left-0 z-10 w-12 min-w-12 bg-card px-4 py-4 text-center border-b border-r border-border group-hover:bg-background">
+                                        <td role="cell" className={cn(styles.selection, "sticky left-0 z-10 w-12 min-w-12 border-b border-r border-border bg-card py-4 text-center lg:group-hover:bg-background")}>
                                             <Checkbox
                                                 aria-label={`Seleccionar transacción ${transaccion.factura || transaccion._id}`}
                                                 checked={selectedTransactionIds.has(transaccion._id)}
                                                 onCheckedChange={(checked) => toggleSelectedTransaction(transaccion._id, checked === true)}
                                             />
                                         </td>
-                                        <td className="sticky left-12 z-10 min-w-56 w-56 bg-card px-6 py-4 border-b border-r border-border group-hover:bg-background">
+                                        <td role="cell" className={cn(styles.invoice, "sticky left-12 z-10 w-56 min-w-56 border-b border-r border-border bg-card px-6 py-4 lg:group-hover:bg-background")}>
                                             {transaccion.factura ? (
                                                 <button
                                                     type="button"
-                                                    className="flex min-w-0 items-start gap-2 text-left text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                                    className="flex min-w-0 max-w-full items-start gap-2 text-left text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:min-h-11 lg:max-w-48"
                                                     onClick={() => openDetailsModal(transaccion._id)}
                                                     aria-label={`Ver detalle de la factura ${transaccion.factura}`}
+                                                    aria-describedby={transaccion.fecha ? `transaction-date-${transaccion._id}` : undefined}
+                                                    title={transaccion.factura}
                                                 >
-                                                    <FileText className="mt-0.5 h-4 w-4 shrink-0 text-disabled-foreground" />
+                                                    <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                                     <span className="min-w-0">
-                                                        <span className="block truncate text-sm font-medium">
+                                                        <span className="block text-sm font-medium [overflow-wrap:anywhere] lg:truncate">
                                                             {transaccion.factura}
                                                         </span>
                                                         {transaccion.fecha && (
-                                                            <span className="block truncate text-xs text-disabled-foreground no-underline">
+                                                            <span id={`transaction-date-${transaccion._id}`} className="block text-xs text-muted-foreground no-underline">
                                                                 {formatTransactionDate(transaccion.fecha)}
                                                             </span>
                                                         )}
                                                     </span>
                                                 </button>
                                             ) : (
-                                                <span className="text-sm text-disabled-foreground">-</span>
+                                                <>
+                                                    <span className="text-sm text-muted-foreground">Sin factura</span>
+                                                    {transaccion.fecha && (
+                                                        <span className="block text-xs text-muted-foreground lg:hidden">
+                                                            {formatTransactionDate(transaccion.fecha)}
+                                                        </span>
+                                                    )}
+                                                </>
                                             )}
                                         </td>
-                                        <td className="min-w-56 px-6 py-4 text-sm text-foreground border-b border-r border-border">
+                                        <td role="cell" className={cn(styles.concept, "min-w-56 border-b border-r border-border px-6 py-4 text-sm text-foreground", !transaccion.concepto_adicional && styles.emptyConcept)}>
+                                            <span className={styles.fieldLabel}>Concepto</span>
                                             <div className="max-w-80 whitespace-normal break-words">
                                                 {transaccion.concepto_adicional || "—"}
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 border-b border-r border-border">
-                                            <div className="text-left">
-                                                <span className="block truncate text-sm font-medium text-foreground">
+                                        <td role="cell" className={cn(styles.provider, "border-b border-r border-border px-6 py-4")}>
+                                            <span className={styles.fieldLabel}>Proveedor</span>
+                                            <div className="text-left lg:max-w-44">
+                                                <span className="block text-sm font-medium text-foreground [overflow-wrap:anywhere] lg:truncate" title={transaccion.proveedor?.razon_social}>
                                                     {transaccion.proveedor?.razon_social || "Sin proveedor"}
                                                 </span>
                                                 {transaccion.proveedor && (
-                                                    <span className="block text-xs text-disabled-foreground">
+                                                    <span className="block text-xs text-muted-foreground">
                                                         {transaccion.proveedor.is_archived
                                                             ? "Archivado"
                                                             : transaccion.proveedor.tipo === "generico"
@@ -1064,46 +1115,54 @@ export default function ProyectoTransaccionesTablePage() {
                                                 )}
                                             </div>
                                         </td>
-                                        <td className="whitespace-nowrap px-6 py-4 text-sm text-foreground border-b border-r border-border">
-                                            {formatCurrency(transaccion.monto_total)} {transaccion.moneda || "MXN"}
+                                        <td role="cell" className={cn(styles.amount, "whitespace-nowrap border-b border-r border-border px-6 py-4 text-sm tabular-nums text-foreground")}>
+                                            <span className={styles.fieldLabel}>Monto total</span>
+                                            <span className="max-lg:font-medium">{formatCurrency(transaccion.monto_total)}</span>{" "}
+                                            <span className="max-lg:text-xs max-lg:text-muted-foreground">{transaccion.moneda || "MXN"}</span>
                                         </td>
-                                        <td className="whitespace-nowrap px-6 py-4 text-sm text-foreground border-b border-r border-border">
+                                        <td role="cell" className={cn(styles.desktopDate, "whitespace-nowrap border-b border-r border-border px-6 py-4 text-sm text-foreground")}>
                                             {transaccion.fecha ? formatTransactionDate(transaccion.fecha) : "-"}
                                         </td>
                                         {extraColumns.isVisible("tipoPago") && (
-                                            <td className="px-6 py-4 text-sm text-foreground uppercase border-b border-r border-border">
-                                                {transaccion.tipo_pago || "-"}
+                                            <td role="cell" className={cn(styles.extra, "border-b border-r border-border px-6 py-4 text-sm text-foreground")}>
+                                                <span className={styles.fieldLabel}>Tipo de pago</span>
+                                                <span className="lg:uppercase">{transaccion.tipo_pago || "-"}</span>
                                             </td>
                                         )}
-                                        <td className="px-6 py-4 border-b border-r border-border">
-                                            <span className={`text-sm font-medium uppercase ${
-                                                transaccion.status === "Pagado" ? "text-green-600" :
-                                                transaccion.status === "Por pagar" ? "text-orange-600" : "text-muted-foreground"
-                                            }`}>
-                                                {transaccion.status || "-"}
+                                        <td role="cell" className={cn(styles.status, "border-b border-r border-border px-6 py-4")}>
+                                            <span className="sr-only lg:hidden">Estado</span>
+                                            <span className={cn(
+                                                "inline-block font-medium max-lg:px-2 max-lg:py-1 max-lg:text-xs lg:whitespace-nowrap lg:uppercase",
+                                                transaccion.status === "Pagado" ? "text-success max-lg:bg-success-muted" :
+                                                transaccion.status === "Por pagar" ? "text-warning max-lg:bg-warning-muted" :
+                                                    "text-muted-foreground max-lg:bg-muted",
+                                            )}>
+                                                {transaccion.status || "Sin estado"}
                                             </span>
                                         </td>
                                         {extraColumns.isVisible("moneda") && (
-                                            <td className="px-6 py-4 text-sm text-foreground border-b border-r border-border">
+                                            <td role="cell" className={cn(styles.extra, "border-b border-r border-border px-6 py-4 text-sm text-foreground")}>
+                                                <span className={styles.fieldLabel}>Moneda</span>
                                                 {transaccion.moneda || "MXN"}
                                             </td>
                                         )}
                                         {extraColumns.isVisible("documentos") && (
-                                            <td className="px-6 py-4 text-sm border-b border-r border-border">
+                                            <td role="cell" className={cn(styles.extra, "border-b border-r border-border px-6 py-4 text-sm")}>
+                                                <span className={styles.fieldLabel}>Documentos</span>
                                                 {(transaccion.documentsCount ?? 0) > 0 ? (
                                                     transaccion.documentsCount
                                                 ) : (
-                                                    <span className="text-muted-foreground">Sin docs</span>
+                                                    <span className="text-muted-foreground">Sin documentos</span>
                                                 )}
                                             </td>
                                         )}
-                                        <td className="px-6 py-4 border-b border-border">
+                                        <td role="cell" className={cn(styles.actions, "border-b border-border px-6 py-4")}>
                                             <DropdownMenu>
                                                 <DropdownMenuTrigger asChild>
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        className="h-8 w-8 rounded-none"
+                                                        className="h-11 w-11 lg:h-8 lg:w-8"
                                                         aria-label={`Acciones para ${transaccion.factura || "la transacción"}`}
                                                     >
                                                         <MoreVertical className="h-4 w-4 text-muted-foreground" />
@@ -1129,10 +1188,10 @@ export default function ProyectoTransaccionesTablePage() {
                                 ))
                             )}
                         </tbody>
-                    </Table>
+                    </table>
                 </div>
                 {transaccionesPage && (
-                    <div className="flex shrink-0 flex-col gap-3 px-4 py-4 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+                    <div className="flex shrink-0 flex-col flex-wrap gap-3 px-3 py-4 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
                         <div className="flex flex-wrap items-center gap-3">
                             <span>
                                 {matchedCount === 0
@@ -1143,7 +1202,7 @@ export default function ProyectoTransaccionesTablePage() {
                                 value={String(pageSize)}
                                 onValueChange={(value) => setPageSize(Number(value))}
                             >
-                                <SelectTrigger className="h-9 w-40 rounded-none">
+                                <SelectTrigger aria-label="Transacciones por página" className="h-11 w-40 rounded-none sm:h-9">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1156,21 +1215,22 @@ export default function ProyectoTransaccionesTablePage() {
                             </Select>
                         </div>
                         {totalPages > 1 && (
-                            <div className="flex items-center gap-1">
+                            <nav aria-label="Paginación de transacciones" className="flex items-center justify-between gap-1 sm:justify-start">
                                 <Button
                                     type="button"
                                     variant="ghost"
                                     size="icon"
-                                    className="h-9 w-9 rounded-none"
+                                    className="h-11 w-11 sm:h-9 sm:w-9"
                                     aria-label="Página anterior"
                                     onClick={() => setPage(currentPage - 1)}
                                     disabled={currentPage <= 1}
                                 >
                                     <ChevronLeft className="h-4 w-4" />
                                 </Button>
+                                <span className="tabular-nums sm:hidden">Página {currentPage} de {totalPages}</span>
                                 {getPaginationPages(currentPage, totalPages).map((item, index) =>
                                     item === "ellipsis" ? (
-                                        <span key={`ellipsis-${index}`} className="px-2 text-disabled-foreground">
+                                        <span key={`ellipsis-${index}`} className="hidden px-2 text-muted-foreground sm:inline">
                                             ...
                                         </span>
                                     ) : (
@@ -1178,7 +1238,9 @@ export default function ProyectoTransaccionesTablePage() {
                                             key={item}
                                             type="button"
                                             variant={item === currentPage ? "default" : "ghost"}
-                                            className="h-9 w-9 rounded-none px-0"
+                                            className="hidden h-9 w-9 px-0 sm:inline-flex"
+                                            aria-current={item === currentPage ? "page" : undefined}
+                                            aria-label={`Página ${item}`}
                                             onClick={() => setPage(item)}
                                         >
                                             {item}
@@ -1189,14 +1251,14 @@ export default function ProyectoTransaccionesTablePage() {
                                     type="button"
                                     variant="ghost"
                                     size="icon"
-                                    className="h-9 w-9 rounded-none"
+                                    className="h-11 w-11 sm:h-9 sm:w-9"
                                     aria-label="Página siguiente"
                                     onClick={() => setPage(currentPage + 1)}
                                     disabled={currentPage >= totalPages}
                                 >
                                     <ChevronRight className="h-4 w-4" />
                                 </Button>
-                            </div>
+                            </nav>
                         )}
                     </div>
                 )}

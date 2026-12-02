@@ -33,12 +33,12 @@ export default function AdminPage() {
 
         {/* Project Selector */}
         <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground">Seleccionar Proyecto</label>
+          <label htmlFor="admin-weekly-totals-project" className="text-sm font-medium text-foreground">Seleccionar Proyecto</label>
           <Select
             value={selectedProyectoId || undefined}
             onValueChange={(value) => setSelectedProyectoId(value as Id<"desarrollos">)}
           >
-            <SelectTrigger className="w-full">
+            <SelectTrigger id="admin-weekly-totals-project" className="w-full">
               <SelectValue placeholder="Selecciona un proyecto" />
             </SelectTrigger>
             <SelectContent>

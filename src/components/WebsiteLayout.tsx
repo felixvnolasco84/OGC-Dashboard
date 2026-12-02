@@ -30,6 +30,7 @@ function WebsiteLayout() {
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const location = useLocation();
   const mainScrollRef = useRef<HTMLElement>(null);
+  const assistantTriggerRef = useRef<HTMLButtonElement>(null);
   const routeProjectId = location.pathname.match(/^\/proyecto\/([^/]+)/)?.[1] as
     | Id<"desarrollos">
     | undefined;
@@ -67,6 +68,7 @@ function WebsiteLayout() {
               <div className="flex items-center gap-1">
                 {isAdmin && (
                   <Button
+                    ref={assistantTriggerRef}
                     type="button"
                     variant="ghost"
                     size="icon"
@@ -97,6 +99,7 @@ function WebsiteLayout() {
               open={assistantOpen}
               onOpenChange={setAssistantOpen}
               routeProjectId={routeProjectId}
+              triggerRef={assistantTriggerRef}
             />
           )}
           <Toaster />

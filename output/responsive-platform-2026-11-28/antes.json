@@ -1,0 +1,2811 @@
+{
+  "routes": [
+    {
+      "route": "/sign-in/*",
+      "url": "/sign-in",
+      "label": "sign-in",
+      "actualPath": "/sign-in",
+      "headings": [
+        "Inicio de sesión"
+      ],
+      "text": "Inicio de sesión Componente de Clerk simulado",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sign-up/*",
+      "url": "/sign-up",
+      "label": "sign-up",
+      "actualPath": "/sign-up",
+      "headings": [
+        "Crear Cuenta",
+        "Registro"
+      ],
+      "text": "Crear Cuenta Regístrate para acceder al dashboard Registro Componente de Clerk simulado © 2024 OGC Dashboard. Todos los derechos reservados.",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/accept-invitation/*",
+      "url": "/accept-invitation",
+      "label": "accept-invitation",
+      "actualPath": "/accept-invitation",
+      "headings": [
+        "Activar Cuenta"
+      ],
+      "text": "Activar Cuenta Completa tu acceso para entrar al dashboard. No encontramos el ticket de invitación en el enlace.",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/",
+      "url": "/",
+      "label": "inicio",
+      "actualPath": "/",
+      "headings": [
+        "Proyectos"
+      ],
+      "text": "Proyectos Gestiona y consulta todos tus proyectos de construcción Nuevo proyecto Todas las ubicaciones Proyecto Ubicación Presupuesto original Presupuesto aprobado Pagado Avance obra Honorarios Fecha creación Status Edificio Alameda · obra ",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyectos",
+      "url": "/proyectos",
+      "label": "proyectos",
+      "actualPath": "/proyectos",
+      "headings": [
+        "Proyectos"
+      ],
+      "text": "Proyectos Gestiona y consulta todos tus proyectos de construcción Nuevo proyecto Todas las ubicaciones Proyecto Ubicación Presupuesto original Presupuesto aprobado Pagado Avance obra Honorarios Fecha creación Status Edificio Alameda · obra ",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-proyectos",
+      "url": "/sales-proyectos",
+      "label": "sales-proyectos",
+      "actualPath": "/sales-proyectos",
+      "headings": [
+        "Proyectos de Ventas"
+      ],
+      "text": "Proyectos de Ventas Gestiona y consulta todos tus proyectos de ventas Agregar Proyecto de Ventas Proyecto Total Ventas Comisión Fecha creación Status Residencias Alameda · proyecto de ventas $NaN $0 Invalid Date Activo",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/transacciones",
+      "url": "/transacciones",
+      "label": "transacciones",
+      "actualPath": "/transacciones",
+      "headings": [
+        "Transacciones"
+      ],
+      "text": "Transacciones Consulta y gestiona todas las transacciones registradas en el sistema Agregar Total: 0 Monto total: $0.00 Todos los proyectos Todos los proveedores Columnas Proyecto Proveedor Factura Monto Total Fecha Status No se encontraron",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-transacciones",
+      "url": "/sales-transacciones",
+      "label": "sales-transacciones",
+      "actualPath": "/sales-transacciones",
+      "headings": [
+        "Transacciones"
+      ],
+      "text": "Transacciones Consulta y gestiona todas las transacciones registradas en el sistema Total: 1 Monto total: $22,827,501.12 Todos los proyectos Proyecto Factura Monto Total Fecha Tipo de pago Categoría Status Moneda Conceptos Docs Residencias ",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proveedores",
+      "url": "/proveedores",
+      "label": "proveedores",
+      "actualPath": "/proveedores",
+      "headings": [
+        "Proveedores"
+      ],
+      "text": "Proveedores Catálogo global vinculado directamente a transacciones y requisiciones. Mostrando: 0 Nuevo proveedor Todos los proyectos Activos Razón social: A–Z Razón social RFC Estado Contacto Banco Transacciones Proyectos Monto total No se ",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/pnl",
+      "url": "/pnl",
+      "label": "pnl",
+      "actualPath": "/pnl",
+      "headings": [
+        "ESTADO DE RESULTADOS",
+        "COSTO ESTRUCTURA OGC",
+        "EBITDA OGC"
+      ],
+      "text": "P&L Mensual Work in progress Project profitability Los Cabos Cargar movimientos Ingresos OGC YTD $25.0k Ene-Nov 2026 Estructura YTD $7.0k 28.0% de ingresos EBITDA YTD $18.0k 72.0% de margen ESTADO DE RESULTADOS Movimientos reales acumulados",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/documentos",
+      "url": "/documentos",
+      "label": "documentos",
+      "actualPath": "/documentos",
+      "headings": [
+        "Documentos",
+        "Biblioteca de documentos"
+      ],
+      "text": "Gestion documental Documentos Agregar Todos los proyectos Todos los tipos Lista Cuadrícula Colapsar carpetas Biblioteca 0 ARCHIVOS 1 CARPETAS 0 ALMACENAMIENTO 1.0 MB Biblioteca Biblioteca de documentos Nombre Proyecto Tipo Modificado Tamano",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-documentos",
+      "url": "/sales-documentos",
+      "label": "sales-documentos",
+      "actualPath": "/sales-documentos",
+      "headings": [
+        "Documentos de Ventas"
+      ],
+      "text": "Documentos de Ventas Gestiona los documentos asociados a las transacciones de ventas Subir documentos Todos los proyectos de ventas Documento Cliente Tipo Transacción Anexo-contrato-cimentacion-con-revision-larga-2026.pdf Subido el Invalid ",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/tareas",
+      "url": "/tareas",
+      "label": "tareas",
+      "actualPath": "/tareas",
+      "headings": [
+        "Tareas"
+      ],
+      "text": "General Tareas Notificaciones Nueva tarea Estado Todos los estados Responsable Todos los usuarios Más filtros Vencidas · 5 Total 11 · Abiertas 9 · Completas 1 11 resultados General 3 tareas Pendiente 1 Nombre Responsable Fecha vencimiento E",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/presupuesto",
+      "url": "/proyecto/project/presupuesto",
+      "label": "proyecto-project-presupuesto",
+      "actualPath": "/proyecto/project/presupuesto",
+      "headings": [
+        "Edificio Alameda · obra de prueba"
+      ],
+      "text": "Presupuesto Edificio Alameda · obra de prueba Total Ingresos $0 .00 Neto $0 .00 Acciones de presupuesto Presupuesto Original $101,517,413 .99 Presupuesto aprobado $101,517,413 .99 Aumento 0.00% Gasto Total $0 .00 Avance 0.00% Por ejercer $8",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/control",
+      "url": "/proyecto/project/control",
+      "label": "proyecto-project-control",
+      "actualPath": "/proyecto/project/control",
+      "headings": [
+        "Edificio Alameda · obra de prueba",
+        "TOP 5 PARTIDAS CON MAYOR VARIANZA"
+      ],
+      "text": "Proyecto Edificio Alameda · obra de prueba Reporte Presupuesto aprobado $101,517,413 .99 Gasto total $0 .00 Avance NaN% Por gastar $80,733,413 .84 Pendiente 80% Avance físico real 0% Valor ganado (EV) $0 Costo real acum. (AC) $0 CPI N/D EAC",
+      "missingQueries": [
+        "weekly_avance_real:getByProyecto",
+        "weekly_projected_totals:getCumulativeTotals"
+      ],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/reportes",
+      "url": "/proyecto/project/reportes",
+      "label": "proyecto-project-reportes",
+      "actualPath": "/proyecto/project/reportes",
+      "headings": [
+        "Reportes Edificio Alameda · obra de prueba"
+      ],
+      "text": "Proyecto Reportes Edificio Alameda · obra de prueba Genera y programa reportes semanales de obra con el nuevo formato ejecutivo, cifras verificables y contenido ajustado a los permisos de cada destinatario. Perfil: Completo Generar ahora Pr",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": [],
+          "tabs": [
+            {
+              "label": "Generar ahora",
+              "inside": true
+            },
+            {
+              "label": "Programaciones",
+              "inside": false
+            },
+            {
+              "label": "Historial",
+              "inside": false
+            }
+          ]
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": [],
+          "tabs": [
+            {
+              "label": "Generar ahora",
+              "inside": true
+            },
+            {
+              "label": "Programaciones",
+              "inside": true
+            },
+            {
+              "label": "Historial",
+              "inside": false
+            }
+          ]
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": [],
+          "tabs": [
+            {
+              "label": "Generar ahora",
+              "inside": true
+            },
+            {
+              "label": "Programaciones",
+              "inside": true
+            },
+            {
+              "label": "Historial",
+              "inside": true
+            }
+          ]
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": [],
+          "tabs": [
+            {
+              "label": "Generar ahora",
+              "inside": true
+            },
+            {
+              "label": "Programaciones",
+              "inside": true
+            },
+            {
+              "label": "Historial",
+              "inside": true
+            }
+          ]
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": [],
+          "tabs": [
+            {
+              "label": "Generar ahora",
+              "inside": true
+            },
+            {
+              "label": "Programaciones",
+              "inside": true
+            },
+            {
+              "label": "Historial",
+              "inside": true
+            }
+          ]
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/programa",
+      "url": "/proyecto/project/programa",
+      "label": "proyecto-project-programa",
+      "actualPath": "/proyecto/project/programa",
+      "headings": [
+        "Edificio Alameda · obra de prueba",
+        "Aún no hay un programa cargado"
+      ],
+      "text": "Programa de Obra Edificio Alameda · obra de prueba Actividades por frente Archivo Aún no hay un programa cargado Carga el archivo de programa para generar actividades, fechas, hitos y alertas del proyecto. Cargar Excel",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/tareas",
+      "url": "/proyecto/project/tareas",
+      "label": "proyecto-project-tareas",
+      "actualPath": "/tareas",
+      "headings": [
+        "Tareas"
+      ],
+      "text": "General Tareas Notificaciones Nueva tarea Estado Todos los estados Responsable Todos los usuarios Más filtros Vencidas · 0 Total 0 · Abiertas 0 · Completas 0 0 resultados Proyecto: Edificio Alameda · obra de prueba No hay tareas con los fil",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/planos/:planoId",
+      "url": "/proyecto/project/planos/plan",
+      "label": "proyecto-project-planos-plan",
+      "actualPath": "/proyecto/project/planos/plan",
+      "headings": [
+        "Planta arquitectónica"
+      ],
+      "text": "Biblioteca de planos Edificio Alameda · obra de prueba · Plano Planta arquitectónica Vigente No. A-01 · Arquitectura · Rev. R1 · 889 KB Menciones 3 100% 1 / … Anotaciones 0 Comentarios 0 Sin anotaciones Selecciona una herramienta y marca un",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/planos",
+      "url": "/proyecto/project/planos",
+      "label": "proyecto-project-planos",
+      "actualPath": "/proyecto/project/planos",
+      "headings": [
+        "Planos Edificio Alameda · obra de prueba"
+      ],
+      "text": "Proyecto Planos Edificio Alameda · obra de prueba Revisa documentos, marca observaciones y concentra la conversación técnica. Cargar 3 Planos 2 Observaciones abiertas 0 Planos revisados 0 Todos los estados Nombre Revisión Estado Actividad P",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/documentos",
+      "url": "/proyecto/project/documentos",
+      "label": "proyecto-project-documentos",
+      "actualPath": "/proyecto/project/documentos",
+      "headings": [
+        "Excel del presupuesto inicial",
+        "Documentos"
+      ],
+      "text": "Excel del presupuesto inicial Original protegido de la creación del proyecto. Archivo original no disponible. Este proyecto no tiene un Excel inicial respaldado. Documentos Agregar Total: 1 Lista Cuadrícula Nombre Proveedor Tipo Transacción",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/transacciones",
+      "url": "/proyecto/project/transacciones",
+      "label": "proyecto-project-transacciones",
+      "actualPath": "/proyecto/project/transacciones",
+      "headings": [
+        "Edificio Alameda · obra de prueba"
+      ],
+      "text": "Transacciones Edificio Alameda · obra de prueba Total: 0 Monto total: $0.00 Agregar Pendientes — sin proveedor — sin documentos Filtros Columnas Factura Concepto Proveedor Monto Total Fecha Status No se encontraron transacciones Sin transac",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/proveedores",
+      "url": "/proyecto/project/proveedores",
+      "label": "proyecto-project-proveedores",
+      "actualPath": "/proyecto/project/proveedores",
+      "headings": [
+        "Edificio Alameda · obra de prueba"
+      ],
+      "text": "Proveedores Edificio Alameda · obra de prueba Gestionar proveedores Total: 1 Razón Social RFC Dirección Nombre Contacto Teléfono Contacto Cuenta CLABE Banco Transacciones Monto Total No se encontraron proveedores en este proyecto",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/partidas/:id",
+      "url": "/proyecto/project/partidas/part",
+      "label": "proyecto-project-partidas-part",
+      "actualPath": "/proyecto/project/partidas/part",
+      "headings": [
+        "Instalaciones hidráulicas y sanitarias"
+      ],
+      "text": "Instalaciones hidráulicas y sanitarias Sub Partida Nuevo Pago + Presupuesto Aprobado $101,517,413.99 Total Pagado $0.00 Por Ejercer $101,517,413.99 No hay pagos registrados para esta sub-partida ⚠️ Nota: El campo \"pagado\" muestra $20,784,00",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/flujo",
+      "url": "/proyecto/project/flujo",
+      "label": "proyecto-project-flujo",
+      "actualPath": "/proyecto/project/flujo",
+      "headings": [
+        "Flujo de Caja Proyectado"
+      ],
+      "text": "Flujo de Caja Proyectado Edificio Alameda · obra de prueba Historial de cargas Ver origen vigente Total Proyectado $39,574,777 Semanas 2 Partidas 2 Promedio Semanal $19,787,389 Filtros Filtra las proyecciones por partida Todas las partidas ",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/bitacora",
+      "url": "/proyecto/project/bitacora",
+      "label": "proyecto-project-bitacora",
+      "actualPath": "/proyecto/project/bitacora",
+      "headings": [
+        "Bitácora del proyecto",
+        "Cargando Bitácora"
+      ],
+      "text": "Bitácora Bitácora del proyecto En línea Cargando Bitácora Consultando los reportes del proyecto.",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/requisiciones",
+      "url": "/proyecto/project/requisiciones",
+      "label": "proyecto-project-requisiciones",
+      "actualPath": "/proyecto/project/requisiciones",
+      "headings": [
+        "Edificio Alameda · obra de prueba"
+      ],
+      "text": "Requisiciones Edificio Alameda · obra de prueba Nueva requisición Total: 4 Monto total: $740,740,734.06 Filtros Por revisar 1 Aprobadas 3 Pagadas 2 Recibidas 1 M María Fernanda García Hernández Responsable de instalaciones Solicitado el 30 ",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/rfis/nueva",
+      "url": "/proyecto/project/rfis/nueva",
+      "label": "proyecto-project-rfis-nueva",
+      "actualPath": "/proyecto/project/rfis/nueva",
+      "headings": [
+        "Nueva RFI",
+        "Pregunta",
+        "Flujo",
+        "Referencias",
+        "Impacto y evidencia"
+      ],
+      "text": "Volver al registro Registro de información Nueva RFI Proyecto Alameda · Completa la pregunta, el flujo y sus referencias. 1 Pregunta Define con precisión qué información falta y por qué es necesaria. Asunto* Antecedentes Pregunta* Flujo Asi",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/rfis/:rfiId/editar",
+      "url": "/proyecto/project/rfis/rfi/editar",
+      "label": "proyecto-project-rfis-rfi-editar",
+      "actualPath": "/proyecto/project/rfis/rfi/editar",
+      "headings": [],
+      "text": "Esta RFI ya no puede editarse en su estado actual.",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/rfis/:rfiId",
+      "url": "/proyecto/project/rfis/rfi",
+      "label": "proyecto-project-rfis-rfi",
+      "actualPath": "/proyecto/project/rfis/rfi",
+      "headings": [
+        "Confirmar especificación de impermeabilización en cubierta",
+        "¿Se aprueba el sistema propuesto para la cubierta y los encuentros con pretiles?",
+        "Referencias",
+        "Impacto"
+      ],
+      "text": "Volver al registro M María Hernández Solicitado el 12 de octubre de 2026 Cerrar Estado actual: Abierta General Respuestas 2 Historial RFI-027 Confirmar especificación de impermeabilización en cubierta PROYECTO ALAMEDA 20/10/26 Venció hace 3",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/rfis",
+      "url": "/proyecto/project/rfis",
+      "label": "proyecto-project-rfis",
+      "actualPath": "/proyecto/project/rfis",
+      "headings": [
+        "RFIs Edificio Alameda · obra de prueba"
+      ],
+      "text": "Proyecto RFIs Edificio Alameda · obra de prueba Nueva RFI Total 1 Abiertas 1 Mi responsabilidad 1 Vencidas 0 Borradores 0 Cerradas 0 Buscar RFI RFI Solicita Responsable Adjunto Vencimiento Status RFI-027 Confirmar especificación de impermea",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1206,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/autorizaciones",
+      "url": "/proyecto/project/autorizaciones",
+      "label": "proyecto-project-autorizaciones",
+      "actualPath": "/proyecto/project/autorizaciones",
+      "headings": [],
+      "text": "Permisos y legal Presupuestos y contratos IMSS y SIROC Autorizaciones municipales, estatales y obligaciones legales de la obra Licencia de construcción vigente Responsable: Ana de prueba Poliza de seguro de obra activa Asignar responsable T",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-proyecto/:salesProyectoId/documentos",
+      "url": "/sales-proyecto/sale/documentos",
+      "label": "sales-proyecto-sale-documentos",
+      "actualPath": "/sales-proyecto/sale/documentos",
+      "headings": [
+        "Residencias Alameda · proyecto de ventas"
+      ],
+      "text": "Documentos Residencias Alameda · proyecto de ventas Subir Documentos Total: 1 Documento Cliente Tipo Transacción Acciones Anexo-contrato-cimentacion-con-revision-larga-2026.pdf Subido el Invalid Date - Application/Pdf -",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-proyecto/:salesProyectoId/presupuesto",
+      "url": "/sales-proyecto/sale/presupuesto",
+      "label": "sales-proyecto-sale-presupuesto",
+      "actualPath": "/sales-proyecto/sale/presupuesto",
+      "headings": [
+        "Residencias Alameda · proyecto de ventas"
+      ],
+      "text": "Presupuesto Residencias Alameda · proyecto de ventas Total Ventas $0 Vendido $0 Aumento 0% Pagado $0 Avance 0% Por Pagar $0 Pendiente 0% Unidad Todas Familia Todas Fecha Semana Unidad Total Ventas Vendido Pagado Avance Fecha inicio Fecha fi",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-proyecto/:salesProyectoId/transacciones",
+      "url": "/sales-proyecto/sale/transacciones",
+      "label": "sales-proyecto-sale-transacciones",
+      "actualPath": "/sales-proyecto/sale/transacciones",
+      "headings": [
+        "Residencias Alameda · proyecto de ventas"
+      ],
+      "text": "Transacciones Residencias Alameda · proyecto de ventas Subir transacciones Total: 1 Monto total: $22,827,501.12 Factura Monto Total Fecha Tipo de pago Categoria Cliente Status Moneda Conceptos Docs FACTURA-DE-PRUEBA-CON-NOMBRE-LARGO $22,827",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-proyecto/:salesProyectoId/control",
+      "url": "/sales-proyecto/sale/control",
+      "label": "sales-proyecto-sale-control",
+      "actualPath": "/sales-proyecto/sale/control",
+      "headings": [
+        "Residencias Alameda · proyecto de ventas",
+        "TOP 5 PARTIDAS CON MAYOR VARIANZA"
+      ],
+      "text": "Proyecto Residencias Alameda · proyecto de ventas Presupuesto aprobado $101,517,414 Gasto total $0 Avance NaN% Por gastar $80,733,414 Pendiente 80% Proyecto Residencias Alameda · proyecto de ventas Rango de fecha Todo el tiempo Periodo Diar",
+      "missingQueries": [
+        "sales_transacciones:getByProyectoWithDetails"
+      ],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-proyecto/:salesProyectoId/flujo",
+      "url": "/sales-proyecto/sale/flujo",
+      "label": "sales-proyecto-sale-flujo",
+      "actualPath": "/sales-proyecto/sale/flujo",
+      "headings": [
+        "Flujo de Caja Proyectado"
+      ],
+      "text": "Flujo de Caja Proyectado Residencias Alameda · proyecto de ventas Historial de cargas Ver origen vigente Total Proyectado $39,574,777 Semanas 2 Partidas 2 Promedio Semanal $19,787,389 Filtros Filtra las proyecciones por partida Todas las pa",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/admin",
+      "url": "/admin",
+      "label": "admin",
+      "actualPath": "/admin",
+      "headings": [
+        "Administración"
+      ],
+      "text": "Administración Herramientas para cargar y gestionar datos del proyecto Seleccionar Proyecto Edificio Alameda · obra de prueba Cargar Totales Semanales Proyectados Carga los totales semanales agregados de las proyecciones de tu Excel Total S",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 351,
+          "clippedControls": [
+            "Eliminar"
+          ]
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [
+        {
+          "label": "admin-acciones",
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 351,
+          "clippedControls": [
+            "Eliminar"
+          ]
+        },
+        {
+          "label": "admin-acciones",
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "label": "admin-acciones",
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/admin/flujo",
+      "url": "/admin/flujo",
+      "label": "admin-flujo",
+      "actualPath": "/admin/flujo",
+      "headings": [
+        "Proyecciones de gasto"
+      ],
+      "text": "Proyecciones de gasto Revisa el Excel antes de confirmar. Cada carga conservará su original y su resultado. Seleccionar proyecto Selecciona un proyecto",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/admin/sales-flujo",
+      "url": "/admin/sales-flujo",
+      "label": "admin-sales-flujo",
+      "actualPath": "/admin/sales-flujo",
+      "headings": [
+        "Proyecciones de cobro"
+      ],
+      "text": "Proyecciones de cobro Revisa el Excel antes de confirmar. Cada carga conservará su original y su resultado. Seleccionar proyecto de ventas Selecciona un proyecto",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/usuarios",
+      "url": "/usuarios",
+      "label": "usuarios",
+      "actualPath": "/usuarios",
+      "headings": [
+        "Gestión de Usuarios"
+      ],
+      "text": "Gestión de Usuarios Administra roles y permisos de acceso a proyectos Agregar Usuario Usuarios (2) Verónica de prueba veronica@example.test 1 proyecto(s) Persona lectora de prueba veronica@example.test 1 proyecto(s) Selecciona un usuario Se",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/usuarios/nuevo",
+      "url": "/usuarios/nuevo",
+      "label": "usuarios-nuevo",
+      "actualPath": "/usuarios/nuevo",
+      "headings": [
+        "Agregar Usuario"
+      ],
+      "text": "Usuarios Agregar Usuario Crea el acceso, asigna proyectos y envía el correo de bienvenida. 0 proyecto(s) seleccionado(s) Invitación Nombre Correo Rol Viewer (solo lectura) Viewer (solo lectura) Usuario Almacenista Administrador Solo puede c",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-gestion",
+      "url": "/sales-gestion",
+      "label": "sales-gestion",
+      "actualPath": "/sales-gestion",
+      "headings": [
+        "Gestión de Proyectos de Ventas"
+      ],
+      "text": "Gestión de Proyectos de Ventas Administra los proyectos de ventas y sus configuraciones Nuevo Proyecto Proyectos (1) Residencias Alameda · proyecto de ventas Activo Selecciona un proyecto Selecciona un proyecto de la lista o crea uno nuevo",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/sales-usuarios",
+      "url": "/sales-usuarios",
+      "label": "sales-usuarios",
+      "actualPath": "/sales-usuarios",
+      "headings": [
+        "Gestión de Acceso a Proyectos de Ventas"
+      ],
+      "text": "Gestión de Acceso a Proyectos de Ventas Administra permisos de acceso a proyectos de ventas para cada usuario Usuarios (2) Verónica de prueba veronica@example.test 1 proyecto(s) de ventas Persona lectora de prueba veronica@example.test 1 pr",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/upload",
+      "url": "/upload",
+      "label": "upload",
+      "actualPath": "/upload",
+      "headings": [
+        "Subir Archivo Excel"
+      ],
+      "text": "Subir Archivo Excel Sube tu archivo Excel para procesarlo automáticamente Seleccionar Archivo Arrastra y suelta tu archivo Excel aquí o haz clic para seleccionar Selecciona un archivo Excel Archivos soportados: .xlsx, .xls (máx. 10MB) Explo",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 330,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [
+        {
+          "label": "upload-archivo-seleccionado",
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 896,
+          "clippedControls": [
+            "Subir Archivo Excel",
+            "Subir Archivo",
+            "Cancelar"
+          ]
+        },
+        {
+          "label": "upload-archivo-seleccionado",
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 896,
+          "clippedControls": [
+            "Subir Archivo Excel"
+          ]
+        },
+        {
+          "label": "upload-archivo-seleccionado",
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/dashboard",
+      "url": "/dashboard",
+      "label": "dashboard",
+      "actualPath": "/dashboard",
+      "headings": [],
+      "text": "",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [
+        "Invalid scale type: Unable to infer type from data"
+      ],
+      "external": []
+    },
+    {
+      "route": "/legal",
+      "url": "/legal",
+      "label": "legal",
+      "actualPath": "/legal",
+      "headings": [],
+      "text": "",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/aviso-de-privacidad",
+      "url": "/aviso-de-privacidad",
+      "label": "aviso-de-privacidad",
+      "actualPath": "/aviso-de-privacidad",
+      "headings": [],
+      "text": "",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/accept-invitation/*",
+      "url": "/accept-invitation?__clerk_ticket=fixture",
+      "label": "invitacion-formulario",
+      "actualPath": "/accept-invitation",
+      "headings": [
+        "Activar Cuenta"
+      ],
+      "text": "Activar Cuenta Completa tu acceso para entrar al dashboard. Nombre Apellido Contraseña Activar Cuenta",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/",
+      "url": "/?auditRole=almacenista",
+      "label": "inicio-almacenista",
+      "actualPath": "/proyecto/project/requisiciones",
+      "headings": [
+        "Edificio Alameda · obra de prueba"
+      ],
+      "text": "Requisiciones Edificio Alameda · obra de prueba Total: 4 Monto total: $740,740,734.06 Filtros Por revisar 1 Aprobadas 3 Pagadas 2 Recibidas 1 M María Solicitado el 28 de septiembre del 2026 INSTALACIONES — MATERIAL PAGADO 1 materiales Sin f",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    },
+    {
+      "route": "/proyecto/:proyectoId/control",
+      "url": "/proyecto/project/control?auditRole=viewer&auditDenied",
+      "label": "control-acceso-denegado",
+      "actualPath": "/proyecto/project/control",
+      "headings": [
+        "Acceso Denegado"
+      ],
+      "text": "🔒 Acceso Denegado No tienes permisos para acceder a esta página. Volver al Inicio",
+      "missingQueries": [],
+      "attemptedWrites": [],
+      "widths": [
+        {
+          "viewport": 320,
+          "documentWidth": 320,
+          "mainWidth": 320,
+          "mainScrollWidth": 320,
+          "clippedControls": []
+        },
+        {
+          "viewport": 390,
+          "documentWidth": 390,
+          "mainWidth": 390,
+          "mainScrollWidth": 390,
+          "clippedControls": []
+        },
+        {
+          "viewport": 768,
+          "documentWidth": 768,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1024,
+          "documentWidth": 1024,
+          "mainWidth": 768,
+          "mainScrollWidth": 768,
+          "clippedControls": []
+        },
+        {
+          "viewport": 1440,
+          "documentWidth": 1440,
+          "mainWidth": 1184,
+          "mainScrollWidth": 1184,
+          "clippedControls": []
+        }
+      ],
+      "states": [],
+      "errors": [],
+      "external": []
+    }
+  ],
+  "panels": [
+    {
+      "label": "menu",
+      "viewport": 320,
+      "closeVisible": false,
+      "focusRestored": false
+    },
+    {
+      "label": "asistente",
+      "viewport": 320,
+      "closeVisible": true,
+      "focusRestored": false
+    },
+    {
+      "label": "asistente",
+      "viewport": 1024,
+      "closeVisible": true,
+      "focusRestored": false
+    },
+    {
+      "label": "asistente",
+      "viewport": 1440,
+      "closeVisible": true,
+      "focusRestored": false
+    },
+    {
+      "label": "menciones",
+      "viewport": 320,
+      "closeVisible": true,
+      "focusRestored": true
+    },
+    {
+      "label": "menciones",
+      "viewport": 1024,
+      "closeVisible": true,
+      "focusRestored": true
+    },
+    {
+      "label": "menciones",
+      "viewport": 1440,
+      "closeVisible": true,
+      "focusRestored": true
+    },
+    {
+      "label": "nuevo-proyecto",
+      "viewport": 320,
+      "closeVisible": true,
+      "focusRestored": true
+    },
+    {
+      "label": "nuevo-proyecto",
+      "viewport": 1024,
+      "closeVisible": true,
+      "focusRestored": true
+    },
+    {
+      "label": "nuevo-proyecto",
+      "viewport": 1440,
+      "closeVisible": true,
+      "focusRestored": true
+    }
+  ]
+}

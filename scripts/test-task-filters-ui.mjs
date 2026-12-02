@@ -211,6 +211,31 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   await page.screenshot({ path: `${output}/tablet-1024.png` });
   checks.push("1024: rendered compact toolbar, no horizontal overflow");
+  await page.setViewportSize({ width: 320, height: 568 });
+  const notifications = page.getByRole("button", { name: "Notificaciones", exact: true });
+  await notifications.click();
+  const notificationDialog = page.getByRole("dialog", { name: "Notificaciones", exact: true });
+  await expect(notificationDialog).toBeVisible();
+  const tabs = notificationDialog.getByRole("tab");
+  await expect(tabs).toHaveCount(4);
+  for (const tab of await tabs.all()) {
+    assert(await tab.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const label = range.getBoundingClientRect();
+      return bounds.height >= 44 && label.left >= bounds.left && label.right <= bounds.right;
+    }));
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+  const close = await notificationDialog.getByRole("button", { name: "Close", exact: true }).boundingBox();
+  const markAll = await notificationDialog.getByRole("button", { name: "Marcar leídas", exact: true }).boundingBox();
+  assert(close.x >= markAll.x + markAll.width || markAll.y >= close.y + close.height);
+  await page.keyboard.press("Escape");
+  await expect(notifications).toBeFocused();
+  assert.deepEqual(await page.evaluate(() => window.taskFiltersFixture.calls), []);
+  checks.push("320: notification labels fit, all tabs select, header actions don't overlap, keyboard focus returns");
   await writeFile(`${output}/checks.json`, JSON.stringify({ passed: true, implementation: "src/pages/Tareas/TareasPage.tsx", fixture: "e2e/task-filters", checks }, null, 2));
   console.log(JSON.stringify({ passed: true, checks }, null, 2));
 } finally {

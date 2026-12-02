@@ -841,9 +841,9 @@ export default function PlanosPage() {
               setCommentMentions([]);
               navigate(value === "comments" ? `/proyecto/${projectId}/planos/${selectedPlanId}?tab=comments` : `/proyecto/${projectId}/planos/${selectedPlanId}`, { replace: true });
             }} className="h-full">
-              <TabsList className="grid h-14 w-full grid-cols-2 rounded-none border-b bg-card p-0" style={{ borderColor: UI_COLORS.itemBorder }}>
-                <TabsTrigger value="annotations" className="h-14 gap-2 rounded-none border-b-2 border-transparent bg-card data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"><Focus className="h-4 w-4" />Anotaciones<span className="rounded-sm px-2 py-0.5 text-xs" style={{ backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>{planDetail.annotations.length}</span></TabsTrigger>
-                <TabsTrigger value="comments" className="h-14 gap-2 rounded-none border-b-2 border-transparent bg-card data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"><MessageSquare className="h-4 w-4" />Comentarios<span className="rounded-sm px-2 py-0.5 text-xs" style={{ backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>{generalComments.length}</span></TabsTrigger>
+              <TabsList aria-label="Revisión del plano" className="grid h-auto w-full grid-cols-2 overflow-visible rounded-none border-b bg-card p-0" style={{ borderColor: UI_COLORS.itemBorder }}>
+                <TabsTrigger value="annotations" className="min-h-14 gap-1 rounded-none border-b-2 border-transparent bg-card px-1 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"><Focus className="h-4 w-4 shrink-0" />Anotaciones<span className="rounded-sm px-1.5 py-0.5 text-xs" style={{ backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>{planDetail.annotations.length}</span></TabsTrigger>
+                <TabsTrigger value="comments" className="min-h-14 gap-1 rounded-none border-b-2 border-transparent bg-card px-1 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"><MessageSquare className="h-4 w-4 shrink-0" />Comentarios<span className="rounded-sm px-1.5 py-0.5 text-xs" style={{ backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>{generalComments.length}</span></TabsTrigger>
               </TabsList>
               <TabsContent value="annotations" className="m-0">
                 <div className="max-h-[calc(100dvh-12rem)] min-h-0 overflow-y-auto p-4">
@@ -987,15 +987,27 @@ export default function PlanosPage() {
         </div>
       </div>
       <div className="space-y-8 px-6 py-8 lg:px-16">
-        <div className="flex overflow-x-auto border-b" style={{ borderColor: UI_COLORS.itemBorder }}>
+        <nav aria-label="Vistas de la biblioteca de planos" className="grid grid-cols-2 flex-wrap border-b sm:flex" style={{ borderColor: UI_COLORS.itemBorder }}>
           {[
             { id: "all" as const, label: "Planos", value: stats.total },
             { id: "open" as const, label: "Observaciones abiertas", value: stats.open },
             { id: "resolved" as const, label: "Planos revisados", value: stats.resolved },
           ].map((item) => (
-            <button key={item.id} type="button" onClick={() => setLibraryTab(item.id)} className={cn("flex min-w-max items-center gap-4 px-4 py-4 text-sm text-muted-foreground", libraryTab === item.id && "border-b-2 border-foreground text-foreground")}><span>{item.label}</span><span className="flex h-7 min-w-7 items-center justify-center rounded-sm px-2 text-xs" style={{ backgroundColor: UI_COLORS.itemBg }}>{item.value}</span></button>
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={libraryTab === item.id}
+              onClick={() => setLibraryTab(item.id)}
+              className={cn(
+                "flex min-h-11 min-w-0 items-center gap-2 border-b-2 border-transparent px-2 py-2 text-left text-sm text-muted-foreground sm:gap-4 sm:px-4 sm:py-4",
+                libraryTab === item.id && "border-foreground text-foreground",
+              )}
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
+              <span className="flex h-7 min-w-5 shrink-0 items-center justify-center rounded-sm px-1 text-xs sm:min-w-7 sm:px-2" style={{ backgroundColor: UI_COLORS.itemBg }}>{item.value}</span>
+            </button>
           ))}
-        </div>
+        </nav>
         <div className="grid gap-4 rounded-sm border bg-card p-4 lg:grid-cols-[minmax(280px,1fr)_240px]" style={{ borderColor: UI_COLORS.itemBorder }}>
           <div className="relative"><Search className="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2" style={{ color: UI_COLORS.muted }} /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar en esta ubicación" className="h-9 rounded-sm bg-card pl-14 text-base font-normal shadow-none" style={{ borderColor: UI_COLORS.itemBorder }} /></div>
           <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="h-9 rounded-sm bg-card px-5 text-base shadow-none" style={{ borderColor: UI_COLORS.itemBorder }}><SelectValue placeholder="Estado" /></SelectTrigger><SelectContent><SelectItem value="all">Todos los estados</SelectItem><SelectItem value="Vigente">Vigentes</SelectItem><SelectItem value="Borrador">Borradores</SelectItem><SelectItem value="Archivado">Archivados</SelectItem></SelectContent></Select>

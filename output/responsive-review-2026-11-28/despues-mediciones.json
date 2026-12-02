@@ -1,0 +1,282 @@
+{
+  "320": {
+    "filters": {
+      "width": 288,
+      "scroll": 288,
+      "searchY": 306,
+      "columns": "140px 140px"
+    },
+    "tabs": {
+      "width": 287,
+      "scroll": 287,
+      "labels": [
+        {
+          "name": "Todas",
+          "width": 138,
+          "height": 44,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Comentarios",
+          "width": 138,
+          "height": 44,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Menciones",
+          "width": 138,
+          "height": 44,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Asignaciones",
+          "width": 138,
+          "height": 44,
+          "labelFits": true,
+          "visible": true
+        }
+      ]
+    },
+    "actionOverlap": 0,
+    "matrixStart": 102,
+    "matrix": {
+      "width": 286,
+      "scroll": 980,
+      "sticky": 112,
+      "focus": "0",
+      "gapFromHeading": 171
+    },
+    "overall": {
+      "width": 320,
+      "scroll": 320
+    },
+    "errors": []
+  },
+  "390": {
+    "filters": {
+      "width": 358,
+      "scroll": 358,
+      "searchY": 290,
+      "columns": "175px 175px"
+    },
+    "tabs": {
+      "width": 357,
+      "scroll": 357,
+      "labels": [
+        {
+          "name": "Todas",
+          "width": 173,
+          "height": 44,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Comentarios",
+          "width": 173,
+          "height": 44,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Menciones",
+          "width": 173,
+          "height": 44,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Asignaciones",
+          "width": 173,
+          "height": 44,
+          "labelFits": true,
+          "visible": true
+        }
+      ]
+    },
+    "actionOverlap": 0,
+    "matrixStart": 82,
+    "matrix": {
+      "width": 356,
+      "scroll": 980,
+      "sticky": 132,
+      "focus": "0",
+      "gapFromHeading": 151
+    },
+    "overall": {
+      "width": 390,
+      "scroll": 390
+    },
+    "errors": []
+  },
+  "768": {
+    "filters": {
+      "width": 720,
+      "scroll": 720,
+      "searchY": 286,
+      "columns": "233.812px 151.984px 175.359px 122.844px"
+    },
+    "tabs": {
+      "width": 671,
+      "scroll": 671,
+      "labels": [
+        {
+          "name": "Todas",
+          "width": 163,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Comentarios",
+          "width": 163,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Menciones",
+          "width": 163,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Asignaciones",
+          "width": 163,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        }
+      ]
+    },
+    "actionOverlap": 0,
+    "matrixStart": 82,
+    "matrix": {
+      "width": 718,
+      "scroll": 1001,
+      "sticky": 180,
+      "focus": "0",
+      "gapFromHeading": 123
+    },
+    "overall": {
+      "width": 768,
+      "scroll": 768
+    },
+    "errors": []
+  },
+  "1024": {
+    "filters": {
+      "width": 688,
+      "scroll": 688,
+      "searchY": 286,
+      "columns": "220.484px 143.312px 165.359px 122.844px"
+    },
+    "tabs": {
+      "width": 479,
+      "scroll": 479,
+      "labels": [
+        {
+          "name": "Todas",
+          "width": 115,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Comentarios",
+          "width": 115,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Menciones",
+          "width": 115,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Asignaciones",
+          "width": 115,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        }
+      ]
+    },
+    "actionOverlap": 0,
+    "matrixStart": 82,
+    "matrix": {
+      "width": 718,
+      "scroll": 1001,
+      "sticky": 180,
+      "focus": "0",
+      "gapFromHeading": 123
+    },
+    "overall": {
+      "width": 1024,
+      "scroll": 1024
+    },
+    "errors": []
+  },
+  "1440": {
+    "filters": {
+      "width": 1056,
+      "scroll": 1056,
+      "searchY": 218,
+      "columns": "373.812px 242.984px 280.359px 122.844px"
+    },
+    "tabs": {
+      "width": 479,
+      "scroll": 479,
+      "labels": [
+        {
+          "name": "Todas",
+          "width": 115,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Comentarios",
+          "width": 115,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Menciones",
+          "width": 115,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        },
+        {
+          "name": "Asignaciones",
+          "width": 115,
+          "height": 28,
+          "labelFits": true,
+          "visible": true
+        }
+      ]
+    },
+    "actionOverlap": 0,
+    "matrixStart": null,
+    "matrix": {
+      "width": 1086,
+      "scroll": 1724,
+      "sticky": 423,
+      "focus": "0",
+      "gapFromHeading": 55
+    },
+    "overall": {
+      "width": 1440,
+      "scroll": 1440
+    },
+    "errors": []
+  }
+}

@@ -39,7 +39,7 @@ const DialogContent = React.forwardRef<
         "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-none",
         variant === "ledger" && "max-h-[90vh] max-w-4xl gap-0 overflow-hidden border-border bg-card p-0 shadow-2xl",
         variant === "invoice" && "max-h-[94vh] max-w-6xl gap-0 overflow-hidden p-0",
-        variant === "gallery" && "left-0 top-0 h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 grid-rows-[4rem_minmax(0,1fr)_auto_6.5rem] gap-0 overflow-hidden border-0 bg-overlay p-0 text-on-color shadow-none sm:rounded-none [&>button]:hidden",
+        variant === "gallery" && "left-0 top-0 h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-0 overflow-hidden border-0 bg-overlay p-0 text-on-color shadow-none sm:rounded-none [&>button]:hidden",
         variant === "bitacora" && "flex max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-6xl flex-col gap-0 overflow-hidden rounded-none border-0 bg-card p-0 shadow-xl sm:rounded-none [&>button]:hidden",
         variant === "upload" && "max-h-[90vh] max-w-4xl overflow-y-auto",
         variant === "default" && "overflow-y-auto",

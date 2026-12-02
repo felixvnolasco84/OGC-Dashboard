@@ -1,6 +1,7 @@
 import React from "react";
 import { AxisOptions, Chart } from "react-charts";
 import { Settings } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { parseProjectDate } from "../../../convex/reportingUtils";
 
 interface ChartDataPoint {
@@ -44,6 +45,7 @@ interface FamiliaChartProps {
     total: number;
     color: string;
     height?: number;
+    className?: string;
     onConfigClick?: () => void; // Callback to open configuration modal
     // Optional filters - NOTE: These are informational only. 
     // Actual filtering happens in the getFamiliaChartData query, not in this component
@@ -87,6 +89,7 @@ export default function FamiliaChart({
     total,
     color,
     height = 300,
+    className,
     onConfigClick
 }: FamiliaChartProps) {
     const gradientId = React.useMemo(() => `familia-chart-gradient-${toSafeId(chartId)}`, [chartId]);
@@ -194,7 +197,7 @@ export default function FamiliaChart({
     );
 
     return (
-        <div className="familia-chart w-full h-full relative bg-card p-8 md:p-10 rounded-md border border-border">
+        <div className={cn("familia-chart relative h-full w-full min-w-0 rounded-md border border-border bg-card p-8 md:p-10", className)}>
             <style>
                 {`
                     .familia-chart .Axis .domain,

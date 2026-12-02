@@ -1,0 +1,51 @@
+.rowHeading {
+  padding-inline-start: calc(var(--budget-row-level) * 1.25rem);
+}
+
+@media (max-width: 1023px) {
+  .table:global(.responsive-records) > tbody {
+    gap: 0.75rem;
+    padding: 0;
+  }
+
+  .table > tbody > :global(.responsive-record) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    border: 1px solid hsl(var(--border));
+  }
+
+  /* Match the shared record layout's padding override. */
+  .table :global(.responsive-record) > :global(.responsive-record-cell) {
+    padding: 0.5rem 0.75rem !important;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .table :global(.responsive-record) > .actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-block: 0 !important;
+  }
+
+  .actions > :global(.responsive-record-label) {
+    margin-bottom: 0;
+  }
+
+  .fullWidth,
+  .table :global(.responsive-record-toggle) {
+    grid-column: 1 / -1;
+  }
+
+  .table :global(.responsive-record-value) > .rowHeading {
+    flex-wrap: nowrap;
+    padding-inline-start: calc(var(--budget-row-level) * 0.5rem);
+    font-size: 1rem;
+  }
+
+  .rowHeading > button {
+    flex-shrink: 0;
+    justify-content: center;
+  }
+}

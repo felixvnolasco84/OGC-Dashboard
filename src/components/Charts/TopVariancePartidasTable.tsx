@@ -14,6 +14,7 @@ type TopVariancePartidasTableProps = {
     rows?: TopVariancePartida[];
     isLoading?: boolean;
     currency?: string;
+    className?: string;
 };
 
 const toFiniteNumber = (value: unknown) => {
@@ -60,9 +61,10 @@ export default function TopVariancePartidasTable({
     rows = [],
     isLoading = false,
     currency = "MXN",
+    className,
 }: TopVariancePartidasTableProps) {
     return (
-        <section className="w-full mt-8">
+        <section className={cn("mt-8 w-full", className)}>
             <h2 className="text-lg font-normal tracking-normal text-foreground mb-5">
                 TOP 5 PARTIDAS CON MAYOR VARIANZA
             </h2>

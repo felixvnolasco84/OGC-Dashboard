@@ -1,0 +1,35 @@
+.report {
+  container-type: inline-size;
+}
+
+@container (width >= 60rem) {
+  .report > .compactControls {
+    display: none;
+  }
+}
+
+@container (width < 60rem) {
+  .comparison:not(.comparisonOpen) {
+    display: none;
+  }
+
+  .comparison th,
+  .comparison td {
+    padding-inline: 0.75rem;
+  }
+
+  .comparison tbody td {
+    padding-block: 1rem;
+  }
+
+  .comparison .concept {
+    width: clamp(7rem, 37cqw, 11.25rem);
+    min-width: clamp(7rem, 37cqw, 11.25rem);
+    max-width: clamp(7rem, 37cqw, 11.25rem);
+    padding-inline: 0.5rem;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    white-space: normal;
+  }
+}
