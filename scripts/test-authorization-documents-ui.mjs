@@ -25,7 +25,7 @@ async function open(page, tab, query = "") {
   } else {
     await page.getByText("Instalaciones de prueba", { exact: true }).click();
   }
-  const details = page.getByRole("button", { name: "Ver detalle completo", exact: true }).filter({ visible: true });
+  const details = page.getByRole("button", { name: /^(Ver detalle completo|Ver documentos)$/ }).filter({ visible: true });
   while (await details.count()) {
     await details.first().click();
   }

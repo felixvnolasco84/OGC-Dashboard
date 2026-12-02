@@ -121,21 +121,26 @@ function formatCurrencyMXN(amount?: number): string {
 export function StatusDot({
   status,
   onToggle,
+  className,
 }: {
   status?: string;
   onToggle: () => void;
+  className?: string;
 }) {
   const canManage = useWorkAccess();
   const isActive = status === "activo";
   return (
     <button
+      type="button"
       disabled={!canManage}
       onClick={onToggle}
+      aria-pressed={isActive}
       className={cn(
         "w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors border-2",
         isActive
           ? "bg-[#1A5D21] border-[#1A5D21] text-on-color"
-          : "bg-card border-border-strong text-disabled-foreground hover:border-border-strong"
+          : "bg-card border-border-strong text-disabled-foreground hover:border-border-strong",
+        className
       )}
       title={canManage ? (isActive ? "Activo — clic para desactivar" : "Inactivo — clic para activar") : (isActive ? "Activo" : "Inactivo")}
     >

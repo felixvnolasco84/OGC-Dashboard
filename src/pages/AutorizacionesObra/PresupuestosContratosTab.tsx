@@ -1,11 +1,13 @@
 import { useWorkAccess, useWorkMutation } from "./useWorkAccess";
 import { DocumentActions } from "./DocumentActions";
-import { ResponsiveFields } from "@/components/ui/responsive-fields";
-import { useState, useCallback, useRef, useMemo } from "react";
+import { useState, useCallback, useRef, useMemo, useId } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -78,6 +80,10 @@ interface HistorialEntry {
   url?: string | null;
 }
 
+const contractColumns = "lg:grid-cols-[2.25rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(5.5rem,0.8fr)_2.25rem] lg:gap-x-3";
+const statusTarget = "relative after:absolute after:-inset-3.5 lg:after:-inset-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+const fieldLabel = "mb-1 block text-xs font-medium text-muted-foreground lg:sr-only";
+
 // ============================================================
 // Helpers
 // ============================================================
@@ -136,7 +142,7 @@ function FileCell({
   );
 
   return (
-    <div>
+    <div className="max-lg:[&_button]:min-h-11">
       <input
         disabled={!canManage || uploading}
         ref={fileInputRef}
@@ -166,10 +172,10 @@ function FileCell({
               href={url || "#"}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
+              className="flex min-w-0 max-w-full items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
             >
               <FileText className="w-4 h-4 text-disabled-foreground shrink-0" />
-              <span className="font-medium truncate max-w-[150px]">{nombre}</span>
+              <span className="min-w-0 truncate font-medium">{nombre}</span>
             </a>
             <DocumentActions
               nombre={nombre}
@@ -182,7 +188,7 @@ function FileCell({
             />
           </div>
           {uploadedAt && (
-            <span className="text-xs text-disabled-foreground mt-0.5 ml-5.5">
+            <span className="mt-0.5 text-xs text-muted-foreground">
               {formatFileDate(uploadedAt)}
             </span>
           )}
@@ -213,7 +219,7 @@ function FileCell({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1">
-          {!canManage && <span className="text-sm text-disabled-foreground">{placeholder || "Por confirmar"}</span>}
+          {!canManage && <span className="text-sm text-muted-foreground">{placeholder || "Por confirmar"}</span>}
           <DocumentActions
             context={documentLabel}
             uploading={uploading}
@@ -237,9 +243,15 @@ function RowActionMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button className="text-disabled-foreground hover:text-muted-foreground p-1">
-          <MoreHorizontal className="w-4 h-4" />
-        </button>
+        <Button
+          type="button"
+          variant="quiet"
+          size="icon"
+          className="h-11 w-11 lg:h-9 lg:w-9"
+          aria-label={`Acciones de ${sub.nombre || "subcontratista"}`}
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-48" align="end">
         {sub.presupuesto_url && (
@@ -306,24 +318,32 @@ function SubcontratistaTableRow({
 }) {
   const canManage = useWorkAccess();
   const [editNombre, setEditNombre] = useState(sub.nombre);
-  const [editMonto, setEditMonto] = useState("");
+  const [editMonto, setEditMonto] = useState<string | null>(null);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
+  const rowId = useId();
+  const documentsId = rowId + "-documentos";
 
   return (
-    <ResponsiveFields labels={["Estado","Subcontratista","Partida","Presupuesto","Contrato","Monto","Acciones"]} summary={[0,1,2,5,6]} className="grid grid-cols-1 lg:grid-cols-[auto_1.2fr_0.8fr_1.2fr_1.2fr_1fr_auto] gap-4 items-center p-4 bg-card border border-border mb-2 rounded-sm">
-      {/* Status dot */}
-      <StatusDot
-        status={sub.status_manual}
-        onToggle={() =>
-          onUpdate({
-            status_manual: sub.status_manual === "activo" ? "inactivo" : "activo",
-          })
-        }
-      />
+    <div className={cn(
+      "grid min-w-0 grid-cols-[auto_minmax(0,1.6fr)_minmax(0,1fr)_auto] items-center gap-y-2 rounded-sm border border-border bg-card p-2 lg:items-start lg:gap-y-0 lg:px-3",
+      contractColumns
+    )}>
+      <div className="col-start-1 row-start-1 flex h-11 w-11 items-center justify-center lg:h-9 lg:w-9">
+        <StatusDot
+          status={sub.status_manual}
+          className={statusTarget}
+          onToggle={() =>
+            onUpdate({
+              status_manual: sub.status_manual === "activo" ? "inactivo" : "activo",
+            })
+          }
+        />
+      </div>
 
-      {/* Subcontratista name */}
       <Input
         disabled={!canManage}
-        className="h-8 rounded-none border-transparent hover:border-border-strong focus:border-border-strong focus:ring-1 focus:ring-ring text-sm transition-colors shadow-none"
+        aria-label="Subcontratista"
+        className="col-span-2 col-start-2 row-start-1 h-11 min-w-0 border-transparent px-1 font-semibold shadow-none hover:border-border-strong focus:border-border-strong disabled:opacity-100 lg:col-span-1 lg:h-9 lg:px-2"
         value={editNombre}
         onChange={(e) => setEditNombre(e.target.value)}
         onBlur={() => {
@@ -334,77 +354,110 @@ function SubcontratistaTableRow({
         placeholder="Nombre del subcontratista"
       />
 
-      {/* Partida selector */}
-      <Select
-        disabled={!canManage}
-        value={sub.partida_id || ""}
-        onValueChange={(val) => {
-          const selected = partidas.find((p) => p._id === val);
-          if (selected) {
-            onUpdate({ partida_id: selected._id, partida_nombre: selected.nombre });
-          }
-        }}
+      <div className="col-span-2 col-start-1 row-start-2 min-w-0 pl-1 pr-1.5 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:p-0">
+        <label htmlFor={rowId + "-partida"} className={fieldLabel}>Partida</label>
+        <Select
+          disabled={!canManage}
+          value={sub.partida_id || ""}
+          onValueChange={(val) => {
+            const selected = partidas.find((p) => p._id === val);
+            if (selected) {
+              onUpdate({ partida_id: selected._id, partida_nombre: selected.nombre });
+            }
+          }}
+        >
+          <SelectTrigger
+            id={rowId + "-partida"}
+            className="h-11 gap-1 px-2 text-base shadow-none disabled:opacity-100 [&>svg]:shrink-0 lg:h-9 lg:border-transparent lg:text-sm lg:hover:border-border-strong"
+          >
+            <SelectValue placeholder="Sin partida">
+              {sub.partida_nombre || "Sin partida"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {partidas.map((p) => (
+              <SelectItem key={p._id} value={p._id}>
+                {p.nombre}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="col-span-2 col-start-3 row-start-2 min-w-0 pl-1.5 pr-1 lg:col-span-1 lg:col-start-6 lg:row-start-1 lg:p-0">
+        <label htmlFor={rowId + "-monto"} className={fieldLabel}>Monto</label>
+        <Input
+          id={rowId + "-monto"}
+          inputMode="decimal"
+          disabled={!canManage}
+          className="h-11 px-2 text-right tabular-nums shadow-none disabled:opacity-100 lg:h-9 lg:border-transparent lg:hover:border-border-strong"
+          value={editMonto ?? formatCurrencyMXN(sub.monto)}
+          onChange={(e) => setEditMonto(e.target.value)}
+          onBlur={() => {
+            const num = parseFloat((editMonto ?? "").replace(/[^0-9.]/g, ""));
+            if (!isNaN(num) && num !== sub.monto) {
+              onUpdate({ monto: num });
+            }
+            setEditMonto(null);
+          }}
+          placeholder="$0.00"
+        />
+      </div>
+
+      <div className="col-start-4 row-start-1 lg:col-start-7">
+        <RowActionMenu sub={sub} onDelete={onDelete} />
+      </div>
+
+      <Button
+        type="button"
+        variant="quiet"
+        size="sm"
+        className="col-span-full h-11 justify-between border-t border-border px-1 text-sm lg:hidden"
+        aria-expanded={documentsOpen}
+        aria-controls={documentsId}
+        onClick={() => setDocumentsOpen((open) => !open)}
       >
-        <SelectTrigger className="h-8 rounded-none border-transparent hover:border-border-strong focus:border-border-strong focus:ring-1 focus:ring-ring text-sm transition-colors">
-          <SelectValue placeholder="Partida">
-            {sub.partida_nombre || "Partida"}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {partidas.map((p) => (
-            <SelectItem key={p._id} value={p._id}>
-              {p.nombre}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        {documentsOpen ? "Ocultar documentos" : "Ver documentos"}
+        {documentsOpen ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+      </Button>
 
-      {/* Presupuesto file */}
-      <FileCell
-        nombre={sub.presupuesto_nombre}
-        uploadedAt={sub.presupuesto_uploaded_at}
-        url={sub.presupuesto_url}
-        onUpload={onUploadPresupuesto}
-        onDelete={sub.presupuesto_nombre ? onDeletePresupuesto : undefined}
-        uploading={uploadingField === "presupuesto"}
-        documentLabel="Presupuesto"
-        parentType="subcontratista_presupuesto"
-        parentId={sub._id}
-      />
-
-      {/* Contrato file */}
-      <FileCell
-        nombre={sub.contrato_nombre}
-        uploadedAt={sub.contrato_uploaded_at}
-        url={sub.contrato_url}
-        onUpload={onUploadContrato}
-        onDelete={sub.contrato_nombre ? onDeleteContrato : undefined}
-        uploading={uploadingField === "contrato"}
-        documentLabel="Contrato"
-        parentType="subcontratista_contrato"
-        parentId={sub._id}
-      />
-
-      {/* Monto */}
-      <Input
-        disabled={!canManage}
-        className="h-8 rounded-none border-transparent hover:border-border-strong focus:border-border-strong focus:ring-1 focus:ring-ring text-sm text-right transition-colors shadown-none"
-        value={editMonto || (sub.monto ? formatCurrencyMXN(sub.monto) : "")}
-        onFocus={() => setEditMonto(sub.monto?.toString() || "")}
-        onChange={(e) => setEditMonto(e.target.value)}
-        onBlur={() => {
-          const num = parseFloat(editMonto.replace(/[^0-9.]/g, ""));
-          if (!isNaN(num) && num !== sub.monto) {
-            onUpdate({ monto: num });
-          }
-          setEditMonto("");
-        }}
-        placeholder="$0.00"
-      />
-
-      {/* Actions menu */}
-      <RowActionMenu sub={sub} onDelete={onDelete} />
-    </ResponsiveFields>
+      <div
+        id={documentsId}
+        className={cn(
+          "col-span-full min-w-0 gap-3 px-1 pb-1 sm:grid-cols-2 lg:contents",
+          documentsOpen ? "grid" : "hidden"
+        )}
+      >
+        <div className="min-w-0 rounded-sm bg-muted/40 p-2 lg:col-start-4 lg:row-start-1 lg:bg-transparent lg:p-0">
+          <span className={fieldLabel}>Presupuesto</span>
+          <FileCell
+            nombre={sub.presupuesto_nombre}
+            uploadedAt={sub.presupuesto_uploaded_at}
+            url={sub.presupuesto_url}
+            onUpload={onUploadPresupuesto}
+            onDelete={sub.presupuesto_nombre ? onDeletePresupuesto : undefined}
+            uploading={uploadingField === "presupuesto"}
+            documentLabel="Presupuesto"
+            parentType="subcontratista_presupuesto"
+            parentId={sub._id}
+          />
+        </div>
+        <div className="min-w-0 rounded-sm bg-muted/40 p-2 lg:col-start-5 lg:row-start-1 lg:bg-transparent lg:p-0">
+          <span className={fieldLabel}>Contrato</span>
+          <FileCell
+            nombre={sub.contrato_nombre}
+            uploadedAt={sub.contrato_uploaded_at}
+            url={sub.contrato_url}
+            onUpload={onUploadContrato}
+            onDelete={sub.contrato_nombre ? onDeleteContrato : undefined}
+            uploading={uploadingField === "contrato"}
+            documentLabel="Contrato"
+            parentType="subcontratista_contrato"
+            parentId={sub._id}
+          />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -415,6 +468,7 @@ function SubcontratistaTableRow({
 export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: string }) {
   const canManage = useWorkAccess();
   const [expanded, setExpanded] = useState(false);
+  const sectionId = useId();
   const [uploadingSubId, setUploadingSubId] = useState<string | null>(null);
   const [uploadingField, setUploadingField] = useState<"presupuesto" | "contrato" | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -488,7 +542,6 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
   const pendingContratos = subs.filter(
     (s) => s.presupuesto_storage_id && !s.contrato_storage_id
   ).length;
-  const progressPercent = totalSubs > 0 ? (assignedSubs / totalSubs) * 100 : 0;
 
   // ============================================================
   // Handlers
@@ -671,93 +724,97 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
   // ============================================================
 
   return (
-    <div className="text-foreground font-light">
-      <div className="pt-6">
-        <div className="flex flex-col text-left border-border">
-          <p className="text-base">
-            Control financiero y formalización con proveedores y subcontratistas
-          </p>
-        </div>
-      </div>
+    <div className="space-y-3 pt-4 text-left text-foreground sm:pt-6">
+      <p className="text-sm text-muted-foreground">
+        Control financiero y formalización con proveedores y subcontratistas
+      </p>
 
-      <div className="py-2 space-y-6">
-        {/* Section: Contratos firmados con subcontratistas principales */}
-        <div className="border border-border rounded-sm bg-card">
-          {/* Section Header */}
-          <div className="px-6">
-            <div
-              className="flex flex-wrap items-center justify-between gap-3  py-6 cursor-pointer"
-              onClick={() => setExpanded(!expanded)}
-            >
-              <div className="flex items-center gap-3">
-                <StatusDot
-                  status={sectionHeader?.status_manual}
-                  onToggle={handleToggleSectionStatus}
-                />
-                <h3 className="text-base text-foreground">
-                  Contratos firmados con subcontratistas principales
-                </h3>
-              </div>
-              <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
-                <ResponsableSelector
-                  currentId={sectionHeader?.responsable_id}
-                  currentName={sectionHeader?.responsable?.name}
-                  users={users}
-                  onSelect={handleUpdateSectionResponsable}
-                />
-                <button
-                  disabled={!canManage}
-                  className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground border border-border px-2 py-1"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openAddModal();
-                  }}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-                <button onClick={() => setExpanded(!expanded)} className="text-disabled-foreground hover:text-muted-foreground">
-                  {expanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-                </button>
-              </div>
+      <section className="rounded-sm border border-border bg-card">
+        <div className="grid gap-3 p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-6">
+          <div className="flex items-center gap-1.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center">
+              <StatusDot
+                status={sectionHeader?.status_manual}
+                onToggle={handleToggleSectionStatus}
+                className={statusTarget}
+              />
             </div>
-            {/* Progress bar */}
-            {totalSubs > 0 && (
-              <div className="mb-6 px-6">
-                <div className="w-full h-2 bg-[#C9EEDA]  overflow-hidden">
-                  <div
-                    className="h-full bg-[#1A5D21]  transition-all duration-300"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </div>
-                <div className="flex justify-between mt-2 text-xs text-muted-foreground">
-                  <span className="text-disabled-foreground">
-                    {assignedSubs} de {totalSubs} contratistas asignados
-                  </span>
-                  {pendingContratos > 0 && (
-                    <span>
-                      {pendingContratos} contrato{pendingContratos > 1 ? "s" : ""} por firmar
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
+            <h3 className="min-w-0 flex-1">
+              <Button
+                type="button"
+                variant="quiet"
+                size="bare"
+                className="min-h-11 w-full justify-between gap-3 whitespace-normal py-1 pr-2 text-left text-base font-semibold leading-snug text-foreground"
+                aria-expanded={expanded}
+                aria-controls={sectionId}
+                onClick={() => setExpanded((open) => !open)}
+              >
+                <span>Contratos firmados con subcontratistas principales</span>
+                {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              </Button>
+            </h3>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 lg:max-w-sm">
+            <div className="min-w-0 max-w-full flex-1 break-words [&>button]:min-h-11 [&>button]:justify-start [&>button]:px-2">
+              <ResponsableSelector
+                currentId={sectionHeader?.responsable_id}
+                currentName={sectionHeader?.responsable?.name}
+                users={users}
+                onSelect={handleUpdateSectionResponsable}
+              />
+            </div>
+            {canManage && (
+              <Button
+                type="button"
+                variant="choice"
+                size="sm"
+                className="h-11 gap-1.5 px-2.5 text-sm"
+                aria-label="Agregar subcontratista"
+                onClick={openAddModal}
+              >
+                <Plus aria-hidden="true" />
+                Agregar
+              </Button>
+            )}
+          </div>
 
+          {totalSubs > 0 && (
+            <div className="col-span-full space-y-2 border-t border-border px-1 pt-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+                <span className="text-muted-foreground">
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {assignedSubs} de {totalSubs}
+                  </span>{" "}
+                  contratistas asignados
+                </span>
+                {pendingContratos > 0 && (
+                  <span className="text-warning">
+                    {pendingContratos} contrato{pendingContratos > 1 ? "s" : ""} por firmar
+                  </span>
+                )}
+              </div>
+              <Progress
+                value={(assignedSubs / totalSubs) * 100}
+                className="h-1.5 bg-muted [&>div]:bg-success"
+                aria-label="Contratistas asignados"
+                aria-valuetext={assignedSubs + " de " + totalSubs + " contratistas asignados"}
+              />
+            </div>
+          )}
+        </div>
+
+        <div id={sectionId} hidden={!expanded}>
           {expanded && (
-            <div className="px-4 sm:px-6 xl:px-12 pb-6 pt-4 border-t">
-
-
-              {/* Table header */}
-              <div className="hidden lg:grid grid-cols-1 lg:grid-cols-[auto_1.2fr_0.8fr_1.2fr_1.2fr_1fr_auto] gap-4 text-xs text-muted-foreground  pb-2 border-border text-left">
-                <span className="w-14" />
+            <div className="space-y-2 border-t border-border bg-muted/30 p-2 sm:p-4">
+              <div className={cn("hidden px-3 pb-1 text-xs font-medium text-muted-foreground lg:grid", contractColumns)}>
+                <span className="text-center">Estado</span>
                 <span>Subcontratista</span>
                 <span>Partida</span>
                 <span>Presupuesto</span>
                 <span>Contrato</span>
-                <span className="text-right">Monto</span>
-                <span className="w-8" />
+                <span className="pr-2 text-right">Monto</span>
+                <span />
               </div>
 
               {/* Rows */}
@@ -788,7 +845,7 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
                   />
                   {/* Delete confirmation */}
                   {confirmDeleteId === sub._id && (
-                    <div className="flex items-center gap-3 px-4 py-2 bg-red-50 border border-red-100 text-sm">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border border-red-100 bg-red-50 px-4 py-2 text-sm">
                       <span className="text-red-700">
                         ¿Eliminar a {sub.nombre || "este subcontratista"}?
                       </span>
@@ -811,24 +868,27 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
               ))}
 
               {subs.length === 0 && (
-                <div className="py-6 text-center text-sm text-disabled-foreground">
-                  No hay subcontratistas registrados
+                <div className="py-6 text-center text-sm text-muted-foreground">
+                  {subcontratistas === undefined ? "Cargando subcontratistas…" : "No hay subcontratistas registrados"}
                 </div>
               )}
 
-              {/* Add button */}
-              <button
-                disabled={!canManage}
-                className="mt-3 w-full flex items-start justify-start gap-2 text-sm text-disabled-foreground hover:text-muted-foreground border border-dashed border-border-strong px-3 py-3 hover:border-border-strong transition-colors"
-                onClick={openAddModal}
-              >
-                <Plus className="w-4 h-4" />
-                Agregar Subcontratista
-              </button>
+              {canManage && (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  className="min-h-11 w-full justify-start border border-dashed border-border-strong text-sm"
+                  onClick={openAddModal}
+                >
+                  <Plus aria-hidden="true" />
+                  Agregar Subcontratista
+                </Button>
+              )}
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       {/* =============== Add Subcontratista Modal =============== */}
       <Dialog open={canManage && showAddModal} onOpenChange={setShowAddModal}>
