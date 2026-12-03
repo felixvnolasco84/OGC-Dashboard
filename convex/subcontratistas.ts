@@ -1,5 +1,7 @@
 import { assertWorkAdmin, assertWorkProjectAccess, assertWorkRecordAccess, assertWorkRecordProject } from "./autorizacionesPermissions";
-import { mutation, query } from "./_generated/server";
+import { getCurrentUserOrThrow } from "./permissions";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { assertBudgetParent, assertBudgetReference } from "./partidaReferences";
 
@@ -77,6 +79,23 @@ export const getContratistasGeneralesByProyecto = query({
 export const generateUploadUrl = mutation({
   handler: async (ctx) => {
     await assertWorkAdmin(ctx);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+async function assertCanAttachContractDocuments(ctx: MutationCtx, id: Id<"subcontratistas">) {
+  const actor = await getCurrentUserOrThrow(ctx);
+  if (actor.role !== "admin" && !(actor.role === "viewer" && actor.can_upload_control_documents)) {
+    throw new Error("Solo admin o un visualizador con permiso de carga puede adjuntar presupuestos y contratos.");
+  }
+  const sub = await assertWorkRecordAccess(ctx, id);
+  return { actor, sub };
+}
+
+export const generateContractDocumentUploadUrl = mutation({
+  args: { id: v.id("subcontratistas") },
+  handler: async (ctx, { id }) => {
+    await assertCanAttachContractDocuments(ctx, id);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -202,14 +221,10 @@ export const attachPresupuesto = mutation({
     clerk_id: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const actor = await assertWorkAdmin(ctx);
-    await assertWorkRecordAccess(ctx, args.id);
-    const sub = await ctx.db.get(args.id);
-    if (!sub) throw new Error("Subcontratista not found");
+    const { actor, sub } = await assertCanAttachContractDocuments(ctx, args.id);
 
     // Move existing to history
     if (sub.presupuesto_storage_id && sub.presupuesto_nombre) {
-      const replacedByUser = actor;
       await ctx.db.insert("autorizaciones_obra_historial", {
         proyecto: sub.proyecto,
         parent_type: "subcontratista_presupuesto",
@@ -219,8 +234,8 @@ export const attachPresupuesto = mutation({
         documento_size: sub.presupuesto_size ?? 0,
         documento_type: sub.presupuesto_type ?? "",
         replaced_at: Date.now(),
-        replaced_by_id: replacedByUser?._id,
-        replaced_by_name: replacedByUser?.name,
+        replaced_by_id: actor._id,
+        replaced_by_name: actor.name,
       });
     }
 
@@ -245,14 +260,10 @@ export const attachContrato = mutation({
     clerk_id: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const actor = await assertWorkAdmin(ctx);
-    await assertWorkRecordAccess(ctx, args.id);
-    const sub = await ctx.db.get(args.id);
-    if (!sub) throw new Error("Subcontratista not found");
+    const { actor, sub } = await assertCanAttachContractDocuments(ctx, args.id);
 
     // Move existing to history
     if (sub.contrato_storage_id && sub.contrato_nombre) {
-      const replacedByUser = actor;
       await ctx.db.insert("autorizaciones_obra_historial", {
         proyecto: sub.proyecto,
         parent_type: "subcontratista_contrato",
@@ -262,8 +273,8 @@ export const attachContrato = mutation({
         documento_size: sub.contrato_size ?? 0,
         documento_type: sub.contrato_type ?? "",
         replaced_at: Date.now(),
-        replaced_by_id: replacedByUser?._id,
-        replaced_by_name: replacedByUser?.name,
+        replaced_by_id: actor._id,
+        replaced_by_name: actor.name,
       });
     }
 

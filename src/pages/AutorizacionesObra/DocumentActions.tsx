@@ -14,6 +14,7 @@ export function DocumentActions({
   nombre,
   context,
   uploading,
+  canUpload,
   onChooseFile,
   onDelete,
   onToggleHistory,
@@ -22,13 +23,15 @@ export function DocumentActions({
   nombre?: string;
   context?: string;
   uploading: boolean;
+  canUpload?: boolean;
   onChooseFile: () => void;
   onDelete?: () => void;
   onToggleHistory?: () => void;
   historyOpen?: boolean;
 }) {
   const canManage = useWorkAccess();
-  if (!canManage && !onToggleHistory) return null;
+  const showUpload = canUpload ?? canManage;
+  if (!showUpload && !onToggleHistory && !(canManage && nombre && onDelete)) return null;
 
   return (
     <DropdownMenu modal={false}>
@@ -47,7 +50,7 @@ export function DocumentActions({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56 max-w-[calc(100vw-2rem)]">
-        {canManage && (
+        {showUpload && (
           <DropdownMenuItem
             disabled={uploading}
             // Keep this synchronous: the native picker needs the user's gesture.

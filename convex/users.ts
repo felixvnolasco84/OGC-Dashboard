@@ -391,6 +391,7 @@ export const updateUserPermissions = mutation({
     role: v.string(),
     allowed_desarrollos: v.optional(v.array(v.id("desarrollos"))),
     allowed_sales_projects: v.optional(v.array(v.id("sales_projects"))),
+    can_upload_control_documents: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -435,6 +436,7 @@ export const updateUserPermissions = mutation({
       organization_id?: string;
       allowed_desarrollos?: typeof args.allowed_desarrollos;
       allowed_sales_projects?: typeof args.allowed_sales_projects;
+      can_upload_control_documents?: boolean;
     } = {
       role: args.role,
     };
@@ -452,6 +454,12 @@ export const updateUserPermissions = mutation({
     
     if (args.allowed_sales_projects !== undefined) {
       updateData.allowed_sales_projects = args.allowed_sales_projects;
+    }
+
+    if (args.role !== "viewer") {
+      updateData.can_upload_control_documents = undefined;
+    } else if (args.can_upload_control_documents !== undefined) {
+      updateData.can_upload_control_documents = args.can_upload_control_documents;
     }
 
     await ctx.db.patch(args.userId, updateData);

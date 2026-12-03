@@ -38,6 +38,7 @@ export default function UserManagementPage() {
 
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [selectedRole, setSelectedRole] = useState<string>("viewer");
+  const [canUploadControlDocuments, setCanUploadControlDocuments] = useState(false);
   const [selectedDesarrollos, setSelectedDesarrollos] = useState<Set<string>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -51,6 +52,7 @@ export default function UserManagementPage() {
     const user = users?.find((u) => u._id === userId);
     if (user) {
       setSelectedRole(user.role);
+      setCanUploadControlDocuments(user.can_upload_control_documents === true);
       setSelectedDesarrollos(new Set(user.allowed_desarrollos));
     }
   };
@@ -77,6 +79,7 @@ export default function UserManagementPage() {
         userId: selectedUser as Id<"users">,
         role: selectedRole,
         allowed_desarrollos: Array.from(selectedDesarrollos) as Id<"desarrollos">[],
+        can_upload_control_documents: selectedRole === "viewer" && canUploadControlDocuments,
       });
 
       toast.success("Permisos actualizados correctamente");
@@ -332,6 +335,17 @@ export default function UserManagementPage() {
                       </p>
                     )}
                   </div>
+
+                  {selectedRole === "viewer" && (
+                    <div className="flex items-center gap-2">
+                      <Checkbox
+                        id="upload-control-documents"
+                        checked={canUploadControlDocuments}
+                        onCheckedChange={(checked) => setCanUploadControlDocuments(checked === true)}
+                      />
+                      <Label htmlFor="upload-control-documents">Subir archivos de presupuestos y contratos en Control</Label>
+                    </div>
+                  )}
 
                   {/* Project Access - Show for user, contratista, and viewer roles */}
                   {selectedRole !== "admin" && (

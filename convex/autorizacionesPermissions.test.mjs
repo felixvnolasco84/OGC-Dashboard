@@ -80,7 +80,8 @@ const mutations = [
     removeComprobante: { id: "pago" }, removeSoporte: { id: "pago" },
   }],
   [subs, {
-    generateUploadUrl: {}, createSubcontratista: { proyecto: "project", nombre: "Nuevo", contratista_general_id: "cg" },
+    generateUploadUrl: {}, generateContractDocumentUploadUrl: { id: "sub" },
+    createSubcontratista: { proyecto: "project", nombre: "Nuevo", contratista_general_id: "cg" },
     updateSubcontratista: { id: "sub", nombre: "Actualizado", contratista_general_id: "cg" }, deleteSubcontratista: { id: "sub" },
     attachPresupuesto: { id: "sub", ...file }, attachContrato: { id: "sub", ...file },
     removePresupuesto: { id: "sub" }, removeContrato: { id: "sub" },
@@ -91,6 +92,9 @@ const mutations = [
   }],
 ];
 const writes = mutations.flatMap(([module, argsByName]) => Object.entries(argsByName).map(([name, args]) => [name, module[name], args]));
+const contractUploadMutations = new Set([
+  subs.generateContractDocumentUploadUrl, subs.attachPresupuesto, subs.attachContrato,
+]);
 const reads = [
   [work.getByProyecto, { proyecto_id: "project" }], [work.getTramitesByProyecto, { proyecto_id: "project" }],
   [work.getTramitesByAutorizacion, { autorizacion_id: "section" }], [work.getHistorial, { parent_type: "autorizacion", parent_id: "section" }],
@@ -110,6 +114,31 @@ describe("admin-only work authorization, IMSS/SIROC and subcontractor management
     for (const [, operation, args] of writes) {
       const f = fixture(role);
       await expect(operation._handler(f.ctx, args)).rejects.toThrow("Solo admin");
+      expect(f.writes).toEqual([]);
+      expect(f.storageWrites).toEqual([]);
+    }
+  });
+
+  it("allows a viewer with the Control upload permission to replace documents without changing amounts", async () => {
+    const f = fixture("viewer");
+    f.find("actor").can_upload_control_documents = true;
+    f.find("sub").monto = 175_000;
+    expect(await subs.generateContractDocumentUploadUrl._handler(f.ctx, { id: "sub" })).toBe("upload-url");
+    await subs.attachPresupuesto._handler(f.ctx, { id: "sub", ...file });
+    await subs.attachContrato._handler(f.ctx, { id: "sub", ...file, storage_id: "new-contract" });
+    expect(f.find("sub")).toMatchObject({ monto: 175_000, presupuesto_storage_id: "new-file", contrato_storage_id: "new-contract" });
+    expect(f.tables.autorizaciones_obra_historial.slice(1)).toEqual([
+      expect.objectContaining({ parent_type: "subcontratista_presupuesto", documento_storage_id: "old-file", replaced_by_id: "actor" }),
+      expect.objectContaining({ parent_type: "subcontratista_contrato", documento_storage_id: "old-file", replaced_by_id: "actor" }),
+    ]);
+  });
+
+  it("limits the Control document grant to those uploads and to assigned projects", async () => {
+    for (const [name, operation, args] of writes) {
+      const canUpload = contractUploadMutations.has(operation);
+      const f = fixture("viewer", { allowed: !canUpload });
+      f.find("actor").can_upload_control_documents = true;
+      await expect(operation._handler(f.ctx, args), name).rejects.toThrow(canUpload ? "No tienes acceso" : "Solo admin");
       expect(f.writes).toEqual([]);
       expect(f.storageWrites).toEqual([]);
     }

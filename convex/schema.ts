@@ -19,6 +19,7 @@ export default defineSchema({
     role: v.string(), // "admin", "user", "viewer", "contratista", "finance", "almacenista"
     organization_id: v.optional(v.string()),
     allowed_desarrollos: v.array(v.id("desarrollos")), // Projects user can access
+    can_upload_control_documents: v.optional(v.boolean()),
     allowed_sales_projects: v.optional(v.array(v.id("sales_projects"))), // Sales projects user can access
     invitation_status: v.optional(v.string()), // pending, sent, accepted
     invited_at: v.optional(v.number()),

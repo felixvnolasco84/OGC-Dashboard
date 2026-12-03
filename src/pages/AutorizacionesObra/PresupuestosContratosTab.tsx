@@ -1,7 +1,7 @@
-import { useWorkAccess, useWorkMutation } from "./useWorkAccess";
+import { useContractDocumentUploadAccess, useWorkAccess, useWorkMutation } from "./useWorkAccess";
 import { DocumentActions } from "./DocumentActions";
 import { useState, useCallback, useRef, useMemo, useId } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -131,9 +131,8 @@ function FileCell({
   parentType: string;
   parentId: string;
 }) {
-  const canManage = useWorkAccess();
+  const canUpload = useContractDocumentUploadAccess();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const replaceInputRef = useRef<HTMLInputElement>(null);
   const [showHistory, setShowHistory] = useState(false);
 
   const historial = useQuery(
@@ -144,25 +143,14 @@ function FileCell({
   return (
     <div className="max-lg:[&_button]:min-h-11">
       <input
-        disabled={!canManage || uploading}
+        disabled={!canUpload || uploading}
         ref={fileInputRef}
         type="file"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f && canManage && !uploading) onUpload(f);
+          if (f && canUpload && !uploading) onUpload(f);
           if (fileInputRef.current) fileInputRef.current.value = "";
-        }}
-      />
-      <input
-        disabled={!canManage || uploading}
-        ref={replaceInputRef}
-        type="file"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f && canManage && !uploading) onUpload(f);
-          if (replaceInputRef.current) replaceInputRef.current.value = "";
         }}
       />
       {nombre ? (
@@ -181,7 +169,8 @@ function FileCell({
               nombre={nombre}
               context={`${documentLabel}: ${nombre}`}
               uploading={uploading}
-              onChooseFile={() => replaceInputRef.current?.click()}
+              canUpload={canUpload}
+              onChooseFile={() => fileInputRef.current?.click()}
               onDelete={onDelete}
               onToggleHistory={historial?.length ? () => setShowHistory((open) => !open) : undefined}
               historyOpen={showHistory}
@@ -219,10 +208,11 @@ function FileCell({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1">
-          {!canManage && <span className="text-sm text-muted-foreground">{placeholder || "Por confirmar"}</span>}
+          {!canUpload && <span className="text-sm text-muted-foreground">{placeholder || "Por confirmar"}</span>}
           <DocumentActions
             context={documentLabel}
             uploading={uploading}
+            canUpload={canUpload}
             onChooseFile={() => fileInputRef.current?.click()}
           />
         </div>
@@ -509,11 +499,11 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
   const createSub = useWorkMutation(api.subcontratistas.createSubcontratista);
   const updateSub = useWorkMutation(api.subcontratistas.updateSubcontratista);
   const deleteSub = useWorkMutation(api.subcontratistas.deleteSubcontratista);
-  const attachPresupuesto = useWorkMutation(api.subcontratistas.attachPresupuesto);
-  const attachContrato = useWorkMutation(api.subcontratistas.attachContrato);
+  const attachPresupuesto = useMutation(api.subcontratistas.attachPresupuesto);
+  const attachContrato = useMutation(api.subcontratistas.attachContrato);
   const removePresupuesto = useWorkMutation(api.subcontratistas.removePresupuesto);
   const removeContrato = useWorkMutation(api.subcontratistas.removeContrato);
-  const generateUploadUrl = useWorkMutation(api.subcontratistas.generateUploadUrl);
+  const generateUploadUrl = useMutation(api.subcontratistas.generateContractDocumentUploadUrl);
   const createCg = useWorkMutation(api.subcontratistas.createContratistaGeneral);
   const ensureSeccion = useWorkMutation(api.autorizaciones_obra.ensureSeccion);
   const updateStatus = useWorkMutation(api.autorizaciones_obra.updateStatus);
@@ -681,7 +671,7 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
       setUploadingSubId(subId);
       setUploadingField(field);
       try {
-        const uploadUrl = await generateUploadUrl();
+        const uploadUrl = await generateUploadUrl({ id: subId });
         const result = await fetch(uploadUrl, {
           method: "POST",
           headers: { "Content-Type": file.type },

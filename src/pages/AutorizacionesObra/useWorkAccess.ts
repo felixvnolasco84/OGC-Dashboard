@@ -8,6 +8,11 @@ export function useWorkAccess() {
   return user?.role === "admin";
 }
 
+export function useContractDocumentUploadAccess() {
+  const user = useQuery(api.users.getCurrentUser);
+  return user?.role === "admin" || (user?.role === "viewer" && user.can_upload_control_documents === true);
+}
+
 export function useWorkMutation<Mutation extends FunctionReference<"mutation">>(reference: Mutation) {
   const mutate = useMutation(reference);
   const canManage = useWorkAccess();
