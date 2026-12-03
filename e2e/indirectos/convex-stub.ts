@@ -184,7 +184,9 @@ function queryResult(name: string, args?: unknown): unknown {
     ledgerQueries.push(name);
     if (reportLoading === "ledger") return undefined;
     if (toolsScenario) return [
-      { _id: "cabos", proyecto: "project", tipo: "ingreso", categoria: "HONORARIOS", descripcion: "Movimiento Cabos de prueba", monto: 100, fecha: "01/10/2026", moneda: "MXN", created_by_name: "Prueba", created_at: 1 },
+      { _id: "cabos", proyecto: "project", tipo: "ingreso", categoria: "HONORARIOS", factura_referencia: "CAB-001", descripcion: "Movimiento Cabos de prueba", monto: 100, fecha: "01/10/2026", moneda: "MXN", created_by_name: "Prueba", created_at: 1 },
+      { _id: "cabos-costo", proyecto: "project", tipo: "costo_estructura", categoria: "HONORARIOS", descripcion: "Costo Cabos de prueba", monto: 30, fecha: "01/10/2026", moneda: "MXN", created_by_name: "Prueba", created_at: 1 },
+      { _id: "cabos-historico", proyecto: "project", tipo: "gasto", categoria: "GASTOS HISTÓRICOS", status: "anulado", descripcion: "Gasto histórico de prueba", monto: 40, fecha: "01/10/2026", moneda: "MXN", created_by_name: "Prueba", created_at: 1 },
       { _id: "cdmx", proyecto: "other-project", tipo: "ingreso", categoria: "HONORARIOS", descripcion: "Movimiento CDMX de prueba", monto: 200, fecha: "01/10/2026", moneda: "MXN", created_by_name: "Prueba", created_at: 1 },
     ];
     return profitabilityFixes ? [

@@ -23,6 +23,11 @@ const openLedger = async page => {
   await openTools(page);
   await page.getByRole("menuitem", { name: "Movimientos OGC", exact: true }).click();
 };
+const openSettings = async page => {
+  await openTools(page);
+  await page.getByRole("menuitem", { name: "Configurar P&L", exact: true }).click();
+  return page.getByRole("dialog", { name: "Configuracion P&L", exact: true });
+};
 let browser;
 try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -127,15 +132,32 @@ try {
     await expect(annualEbitda.getByText("SALDO DE INDIRECTOS", { exact: true })).toHaveCount(0);
     const annualCosts = annualEbitda.getByRole("row").filter({ has: page.getByText("COSTOS OGC", { exact: true }) });
     await expect(annualCosts.locator('[title="$21,000.00"]')).toBeVisible();
-    await openTools(page);
-    await page.getByRole("menuitem", { name: "Configurar P&L", exact: true }).click();
-    const importedSettings = page.getByRole("dialog");
+    const importedSettings = await openSettings(page);
     await expect(importedSettings.getByLabel("SIROC", { exact: true })).toHaveCount(0);
     await expect(importedSettings.getByLabel("IVA/Ret", { exact: true })).toHaveCount(0);
     await importedSettings.getByLabel("ISR", { exact: true }).fill("12");
     await importedSettings.getByRole("button", { name: "Listo", exact: true }).click();
     await expect(monthlyRow("UTILIDAD NETA").getByText("3,480", { exact: true }).first()).toBeVisible();
     await expect(sirocRow.getByText("(8,500)", { exact: true }).first()).toBeVisible();
+
+    // Zero tax rates survive a page reload and still apply to the report.
+    await openSettings(page);
+    const importedIsr = importedSettings.getByLabel("ISR", { exact: true });
+    const importedPtu = importedSettings.getByLabel("PTU", { exact: true });
+    await importedIsr.fill("0");
+    await importedPtu.fill("0");
+    await importedSettings.getByRole("button", { name: "Listo", exact: true }).click();
+    await expect(monthlyRow("UTILIDAD NETA").getByText("4,000", { exact: true }).first()).toBeVisible();
+    await page.reload();
+    await openSettings(page);
+    await expect(importedIsr).toHaveValue("0");
+    await expect(importedPtu).toHaveValue("0");
+    await importedSettings.getByRole("button", { name: "Listo", exact: true }).click();
+    if (width === 390) await page.getByRole("button", { name: "Mostrar matriz comparativa", exact: true }).click();
+    await expect(monthlyRow("UTILIDAD NETA").getByText("4,000", { exact: true }).first()).toBeVisible();
+    await openSettings(page);
+    await importedSettings.getByRole("button", { name: "Restablecer", exact: true }).click();
+    await importedSettings.getByRole("button", { name: "Listo", exact: true }).click();
 
     // Accumulated amounts include negative months; percentages divide the
     // accumulated result by accumulated income instead of adding monthly rates.
@@ -249,6 +271,41 @@ try {
     await expect(ledger.getByText("Movimiento Cabos de prueba", { exact: true })).toBeVisible();
     await expect(ledger.getByText("Movimiento CDMX de prueba", { exact: true })).toHaveCount(0);
     if (screenshotDir) await page.screenshot({ path: `${screenshotDir}/p19-ledger-${width}.png`, animations: "disabled" });
+
+    const ledgerCategory = ledger.getByRole("combobox", { name: "Categoría", exact: true });
+    const ledgerType = ledger.getByRole("combobox", { name: "Tipo", exact: true });
+    const ledgerInvoice = ledger.getByLabel("Buscar folio o referencia de factura", { exact: true });
+    const cabosIncome = ledger.getByText("Movimiento Cabos de prueba", { exact: true });
+    const cabosCost = ledger.getByText("Costo Cabos de prueba", { exact: true });
+    const historicCost = ledger.getByText("Gasto histórico de prueba", { exact: true });
+    const noMatches = ledger.getByText("No hay movimientos que coincidan con los filtros.", { exact: true });
+
+    await ledgerType.click();
+    await page.getByRole("option", { name: "Costo estructura", exact: true }).click();
+    await expect(cabosIncome).toHaveCount(0);
+    await expect(cabosCost).toBeVisible();
+    await expect(historicCost).toBeVisible();
+
+    await ledgerCategory.click();
+    await page.getByRole("option", { name: "HONORARIOS", exact: true }).click();
+    await expect(historicCost).toHaveCount(0);
+    await expect(cabosCost).toBeVisible();
+    await ledgerInvoice.fill(" cab-001 ");
+    await expect(noMatches).toBeVisible();
+
+    await ledgerType.click();
+    await page.getByRole("option", { name: "Todos los tipos", exact: true }).click();
+    await expect(cabosIncome).toBeVisible();
+    await expect(cabosCost).toHaveCount(0);
+    await ledgerInvoice.clear();
+    await ledgerCategory.click();
+    await page.getByRole("option", { name: "GASTOS HISTÓRICOS", exact: true }).click();
+    await expect(historicCost).toBeVisible();
+    await expect(cabosIncome).toHaveCount(0);
+    await ledgerCategory.click();
+    await page.getByRole("option", { name: "Todas las categorías", exact: true }).click();
+    await expect(cabosIncome).toBeVisible();
+
     await page.keyboard.press("Escape");
     await expect(ledger).toHaveCount(0);
     await expect(tools).toBeFocused();
@@ -270,7 +327,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log("P&L UI passed: report navigation/loading, financial regression, tools menu, keyboard/focus, immediate settings, reset, location-scoped ledger and original upload, mobile and desktop. Synthetic fixtures only; no mutations.");
+  console.log("P&L UI passed: report navigation/loading, financial regression, tools menu, keyboard/focus, immediate settings, reset, location-scoped ledger filters and original upload, mobile and desktop. Synthetic fixtures only; no mutations.");
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));

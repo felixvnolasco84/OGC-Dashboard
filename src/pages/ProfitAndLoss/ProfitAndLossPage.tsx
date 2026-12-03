@@ -304,6 +304,7 @@ const DEFAULT_TAX_SETTINGS: TaxSettings = {
   isr: 4,
   ptu: 1,
 };
+const TAX_SETTINGS_STORAGE_KEY = "ogc:pnl:tax-settings";
 const DEFAULT_USD_TO_MXN = 17;
 const DEFAULT_EUR_TO_MXN = 18.5;
 const DETAIL_TEXT_CLASS = "text-disabled-foreground";
@@ -320,6 +321,7 @@ const DEFAULT_STRUCTURE_GROUPS = [
 ];
 const getStructureGroupLabel = (group: { key: string; label: string }) =>
   group.key === "otros" ? OTHER_STRUCTURE_LABEL : group.label;
+const LEDGER_TYPES = ["ingreso", "costo_estructura", "informativo"];
 const LEDGER_CATEGORIES = [
   "HONORARIOS",
   "INDIRECTOS",
@@ -471,6 +473,21 @@ const parsePositiveNumber = (value: string, fallback: number) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 };
+
+const isValidTaxRate = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function readTaxSettings(): TaxSettings {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(TAX_SETTINGS_STORAGE_KEY) ?? "null") as Partial<TaxSettings> | null;
+    return {
+      isr: isValidTaxRate(stored?.isr) ? stored.isr : DEFAULT_TAX_SETTINGS.isr,
+      ptu: isValidTaxRate(stored?.ptu) ? stored.ptu : DEFAULT_TAX_SETTINGS.ptu,
+    };
+  } catch {
+    return DEFAULT_TAX_SETTINGS;
+  }
+}
 
 const buildMonthlyRows = (
   months: PnlMonth[],
@@ -1553,6 +1570,14 @@ function OgcLedgerDialog({
   const [actionNote, setActionNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+
+  const categoryOptions = useMemo(() => {
+    const categories = new Set(movements.map((movement) => movement.categoria.trim()));
+    if (categoryFilter !== null) categories.add(categoryFilter);
+    return [...categories].sort((a, b) => a.localeCompare(b, "es-MX"));
+  }, [categoryFilter, movements]);
 
   const projectNameById = useMemo(() => {
     const lookup = new Map<string, string>();
@@ -1574,9 +1599,12 @@ function OgcLedgerDialog({
   const activeCount = movements.filter((movement) => !movement.status || movement.status === "activo").length;
   const reconciledCount = movements.filter((movement) => movement.reconciled && (!movement.status || movement.status === "activo")).length;
   const inactiveCount = movements.length - activeCount;
-  const visibleMovements = invoiceSearch.trim()
-    ? movements.filter((movement) => movement.factura_referencia?.toLocaleLowerCase("es-MX").includes(invoiceSearch.trim().toLocaleLowerCase("es-MX")))
-    : movements;
+  const invoiceQuery = invoiceSearch.trim().toLocaleLowerCase("es-MX");
+  const visibleMovements = movements.filter((movement) =>
+    (typeFilter === "all" || getOgcTypeLabel(movement.tipo) === typeFilter) &&
+    (categoryFilter === null || movement.categoria.trim() === categoryFilter) &&
+    (!invoiceQuery || movement.factura_referencia?.toLocaleLowerCase("es-MX").includes(invoiceQuery)),
+  );
 
   const startEdit = (movement: OgcLedgerMovement) => {
     setEditingId(movement._id);
@@ -1719,9 +1747,43 @@ function OgcLedgerDialog({
             </div>
           </div>
 
-          <div className="max-w-sm space-y-1.5">
-            <Label htmlFor="ogc-invoice-search">Buscar folio o referencia de factura</Label>
-            <Input id="ogc-invoice-search" value={invoiceSearch} onChange={(event) => setInvoiceSearch(event.target.value)} placeholder="Folio de factura" />
+          <div className="grid max-w-5xl grid-cols-2 items-end gap-3 sm:grid-cols-3">
+            <div className="col-span-2 flex min-w-0 flex-col gap-2 sm:col-span-1">
+              <Label htmlFor="ogc-invoice-search">Buscar folio o referencia de factura</Label>
+              <Input id="ogc-invoice-search" value={invoiceSearch} onChange={(event) => setInvoiceSearch(event.target.value)} placeholder="Folio de factura" />
+            </div>
+            <div className="flex min-w-0 flex-col gap-2">
+              <Label htmlFor="ogc-type-filter">Tipo</Label>
+              <Select value={typeFilter} onValueChange={setTypeFilter}>
+                <SelectTrigger id="ogc-type-filter" className="[&>svg]:shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos los tipos</SelectItem>
+                  {LEDGER_TYPES.map((type) => {
+                    const label = getOgcTypeLabel(type);
+                    return <SelectItem key={type} value={label}>{label}</SelectItem>;
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex min-w-0 flex-col gap-2">
+              <Label htmlFor="ogc-category-filter">Categoría</Label>
+              <Select
+                value={categoryFilter === null ? "all" : `category:${categoryFilter}`}
+                onValueChange={(value) => setCategoryFilter(value === "all" ? null : value.slice("category:".length))}
+              >
+                <SelectTrigger id="ogc-category-filter" className="[&>svg]:shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-w-[var(--radix-select-content-available-width)]">
+                  <SelectItem value="all">Todas las categorías</SelectItem>
+                  {categoryOptions.map((category) => (
+                    <SelectItem key={category} value={`category:${category}`}>{category || "Sin categoría"}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="overflow-hidden border border-border bg-card">
@@ -1744,7 +1806,7 @@ function OgcLedgerDialog({
                   <th className="px-4 py-3 font-normal">Estado</th>
                   <th className="px-4 py-3 font-normal">Fecha</th>
                   <th className="px-4 py-3 font-normal">Tipo</th>
-                  <th className="px-4 py-3 font-normal">Categoria</th>
+                  <th className="px-4 py-3 font-normal">Categoría</th>
                   <th className="px-4 py-3 text-right font-normal">Monto</th>
                   <th className="px-4 py-3 font-normal">Moneda</th>
                   <th className="px-4 py-3 font-normal">TC</th>
@@ -1755,7 +1817,13 @@ function OgcLedgerDialog({
                 </tr>
               </thead>
               <tbody>
-                {visibleMovements.length === 0 && <tr><td colSpan={11} className="px-4 py-6 text-center text-sm text-muted-foreground">No hay movimientos con ese folio.</td></tr>}
+                {visibleMovements.length === 0 && (
+                  <tr>
+                    <td colSpan={11} className="px-4 py-6 text-center text-sm text-muted-foreground">
+                      {movements.length === 0 ? "No hay movimientos OGC cargados." : "No hay movimientos que coincidan con los filtros."}
+                    </td>
+                  </tr>
+                )}
                 {visibleMovements.map((movement) => {
                   const isEditing = editingId === movement._id && draft;
                   const isActive = !movement.status || movement.status === "activo";
@@ -1797,9 +1865,9 @@ function OgcLedgerDialog({
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="ingreso">Ingreso</SelectItem>
-                              <SelectItem value="costo_estructura">Costo estructura</SelectItem>
-                              <SelectItem value="informativo">Informativo</SelectItem>
+                              {LEDGER_TYPES.map((type) => (
+                                <SelectItem key={type} value={type}>{getOgcTypeLabel(type)}</SelectItem>
+                              ))}
                             </SelectContent>
                           </Select>
                         ) : getOgcTypeLabel(movement.tipo)}
@@ -1953,13 +2021,6 @@ function OgcLedgerDialog({
                   );
                 })}
 
-                {movements.length === 0 && (
-                  <tr className="border-b border-border bg-card">
-                    <td className="px-8 py-6 align-middle text-base text-disabled-foreground" colSpan={11}>
-                      No hay movimientos OGC cargados.
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </Table>
           </div>
@@ -2096,7 +2157,7 @@ function PnlSettingsDialog({
   onCutoffMonthChange: (value: number) => void;
   onUsdToMxnChange: (value: number) => void;
   onEurToMxnChange: (value: number) => void;
-  onTaxSettingChange: (key: keyof TaxSettings, value: string) => void;
+  onTaxSettingChange: (key: keyof TaxSettings, value: number) => void;
   onReset: () => void;
 }) {
   return (
@@ -2205,7 +2266,7 @@ function PnlSettingsDialog({
                 <SettingsGroup
                   icon={<Percent className="h-4 w-4" />}
                   title="Impuestos"
-                  description="Porcentajes editables para el resultado. SIROC e IVA/retenciones muestran los movimientos cargados."
+                  description="Los porcentajes se guardan en este navegador. SIROC e IVA/retenciones muestran los movimientos cargados."
                 >
                   <div className="grid grid-cols-2 gap-3">
                     <SettingField label="ISR" htmlFor="pnl-isr">
@@ -2216,7 +2277,7 @@ function PnlSettingsDialog({
                         value={taxSettings.isr}
                         min={0}
                         step="0.1"
-                        onChange={(event) => onTaxSettingChange("isr", event.target.value)}
+                        onChange={(event) => onTaxSettingChange("isr", event.target.valueAsNumber)}
                       />
                     </SettingField>
                     <SettingField label="PTU" htmlFor="pnl-ptu">
@@ -2227,7 +2288,7 @@ function PnlSettingsDialog({
                         value={taxSettings.ptu}
                         min={0}
                         step="0.1"
-                        onChange={(event) => onTaxSettingChange("ptu", event.target.value)}
+                        onChange={(event) => onTaxSettingChange("ptu", event.target.valueAsNumber)}
                       />
                     </SettingField>
                   </div>
@@ -2257,7 +2318,7 @@ export default function ProfitAndLossPage() {
   const [cutoffMonth, setCutoffMonth] = useState(() => new Date().getMonth() + 1);
   const [usdToMxn, setUsdToMxn] = useState(DEFAULT_USD_TO_MXN);
   const [eurToMxn, setEurToMxn] = useState(DEFAULT_EUR_TO_MXN);
-  const [taxSettings, setTaxSettings] = useState<TaxSettings>(DEFAULT_TAX_SETTINGS);
+  const [taxSettings, setTaxSettings] = useState(readTaxSettings);
   const [locationFilter, setLocationFilter] = useState<string>(DEFAULT_PROJECT_LOCATIONS[0].key);
 
   const pnlQueryParams = useMemo<PnlQueryParams>(
@@ -2323,11 +2384,18 @@ export default function ProfitAndLossPage() {
     [months, pnlSummary]
   );
 
-  const updateTaxSetting = (key: keyof TaxSettings, value: string) => {
-    setTaxSettings((currentSettings) => ({
-      ...currentSettings,
-      [key]: parsePositiveNumber(value, currentSettings[key]),
-    }));
+  const applyTaxSettings = (nextSettings: TaxSettings) => {
+    setTaxSettings(nextSettings);
+    try {
+      window.localStorage.setItem(TAX_SETTINGS_STORAGE_KEY, JSON.stringify(nextSettings));
+    } catch {
+      toast.error("No se pudieron guardar los impuestos en este navegador.");
+    }
+  };
+
+  const updateTaxSetting = (key: keyof TaxSettings, value: number) => {
+    if (!isValidTaxRate(value)) return;
+    applyTaxSettings({ ...taxSettings, [key]: value });
   };
 
   const resetSettings = () => {
@@ -2336,7 +2404,7 @@ export default function ProfitAndLossPage() {
     setCutoffMonth(now.getMonth() + 1);
     setUsdToMxn(DEFAULT_USD_TO_MXN);
     setEurToMxn(DEFAULT_EUR_TO_MXN);
-    setTaxSettings(DEFAULT_TAX_SETTINGS);
+    applyTaxSettings(DEFAULT_TAX_SETTINGS);
     setLocationFilter(DEFAULT_PROJECT_LOCATIONS[0].key);
   };
 
