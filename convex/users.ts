@@ -388,7 +388,7 @@ export const getAllUsers = query({
 export const updateUserPermissions = mutation({
   args: {
     userId: v.id("users"),
-    role: v.string(),
+    role: v.optional(v.string()),
     allowed_desarrollos: v.optional(v.array(v.id("desarrollos"))),
     allowed_sales_projects: v.optional(v.array(v.id("sales_projects"))),
     can_upload_control_documents: v.optional(v.boolean()),
@@ -431,18 +431,20 @@ export const updateUserPermissions = mutation({
     }
 
     // Build update object with only provided fields
+    const role = args.role ?? targetUser.role;
     const updateData: {
-      role: string;
+      role?: string;
       organization_id?: string;
       allowed_desarrollos?: typeof args.allowed_desarrollos;
       allowed_sales_projects?: typeof args.allowed_sales_projects;
       can_upload_control_documents?: boolean;
-    } = {
-      role: args.role,
-    };
+    } = {};
+    if (args.role !== undefined) {
+      updateData.role = args.role;
+    }
 
     const scopedOrganizationId = getScopedOrganizationId(currentUser);
-    if (args.role === "admin" && !targetUser.organization_id) {
+    if (role === "admin" && !targetUser.organization_id) {
       updateData.organization_id = scopedOrganizationId || `org:${targetUser.email}`;
     } else if (scopedOrganizationId && !targetUser.organization_id) {
       updateData.organization_id = scopedOrganizationId;
@@ -456,7 +458,7 @@ export const updateUserPermissions = mutation({
       updateData.allowed_sales_projects = args.allowed_sales_projects;
     }
 
-    if (args.role !== "viewer") {
+    if (role !== "user" && role !== "viewer") {
       updateData.can_upload_control_documents = undefined;
     } else if (args.can_upload_control_documents !== undefined) {
       updateData.can_upload_control_documents = args.can_upload_control_documents;

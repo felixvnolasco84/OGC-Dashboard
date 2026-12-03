@@ -45,6 +45,7 @@ export default function UserManagementPage() {
 
   const selectedUserRecord = users?.find((u) => u._id === selectedUser);
   const isSelectedAdminUser = adminUser?._id === selectedUser;
+  const canConfigureControlUpload = selectedRole === "user" || selectedRole === "viewer";
 
   // Update form when user selection changes
   const handleUserSelect = (userId: string) => {
@@ -79,7 +80,7 @@ export default function UserManagementPage() {
         userId: selectedUser as Id<"users">,
         role: selectedRole,
         allowed_desarrollos: Array.from(selectedDesarrollos) as Id<"desarrollos">[],
-        can_upload_control_documents: selectedRole === "viewer" && canUploadControlDocuments,
+        can_upload_control_documents: canConfigureControlUpload && canUploadControlDocuments,
       });
 
       toast.success("Permisos actualizados correctamente");
@@ -336,14 +337,14 @@ export default function UserManagementPage() {
                     )}
                   </div>
 
-                  {selectedRole === "viewer" && (
+                  {canConfigureControlUpload && (
                     <div className="flex items-center gap-2">
                       <Checkbox
                         id="upload-control-documents"
                         checked={canUploadControlDocuments}
                         onCheckedChange={(checked) => setCanUploadControlDocuments(checked === true)}
                       />
-                      <Label htmlFor="upload-control-documents">Subir archivos de presupuestos y contratos en Control</Label>
+                      <Label htmlFor="upload-control-documents">Subir documentos en Control</Label>
                     </div>
                   )}
 

@@ -1,9 +1,9 @@
-import { useWorkAccess, useWorkMutation } from "./useWorkAccess";
+import { useWorkDocumentUploadAccess, useWorkAccess, useWorkMutation } from "./useWorkAccess";
 import { ResponsiveFields } from "@/components/ui/responsive-fields";
 import { DocumentActions } from "./DocumentActions";
 import { Button } from "@/components/ui/button";
 import { useState, useCallback, useRef, useMemo } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -286,7 +286,7 @@ function DocumentAttachment({
   parentType: string;
   parentId: string;
 }) {
-  const canManage = useWorkAccess();
+  const canUpload = useWorkDocumentUploadAccess();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -300,20 +300,21 @@ function DocumentAttachment({
     return (
       <div>
         <input
-          disabled={!canManage || uploading}
+          disabled={!canUpload || uploading}
           ref={fileInputRef}
           type="file"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f && canManage && !uploading) onUpload(f);
+            if (f && canUpload && !uploading) onUpload(f);
             if (fileInputRef.current) fileInputRef.current.value = "";
           }}
         />
-        {!canManage && <span className="text-sm text-disabled-foreground">Sin documento</span>}
+        {!canUpload && <span className="text-sm text-disabled-foreground">Sin documento</span>}
         <DocumentActions
           context={documentLabel}
           uploading={uploading}
+          canUpload={canUpload}
           onChooseFile={() => fileInputRef.current?.click()}
         />
       </div>
@@ -333,13 +334,13 @@ function DocumentAttachment({
           <span className="font-medium break-all">{nombre}</span>
         </a>
         <input
-          disabled={!canManage || uploading}
+          disabled={!canUpload || uploading}
           ref={replaceInputRef}
           type="file"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f && canManage && !uploading) onReplace(f);
+            if (f && canUpload && !uploading) onReplace(f);
             if (replaceInputRef.current) replaceInputRef.current.value = "";
           }}
         />
@@ -347,6 +348,7 @@ function DocumentAttachment({
           nombre={nombre}
           context={`${documentLabel}: ${nombre}`}
           uploading={uploading}
+          canUpload={canUpload}
           onChooseFile={() => replaceInputRef.current?.click()}
           onToggleHistory={historial?.length ? () => setShowHistory((open) => !open) : undefined}
           historyOpen={showHistory}
@@ -708,6 +710,7 @@ function TramiteRow({
   uploading: boolean;
 }) {
   const canManage = useWorkAccess();
+  const canUpload = useWorkDocumentUploadAccess();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [editServicio, setEditServicio] = useState(tramite.servicio);
   const [editTramite, setEditTramite] = useState(tramite.tramite);
@@ -763,13 +766,13 @@ function TramiteRow({
       {/* Comprobante */}
       <div className="text-right">
         <input
-          disabled={!canManage || uploading}
+          disabled={!canUpload || uploading}
           ref={fileInputRef}
           type="file"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f && canManage && !uploading) onUploadDocument(f);
+            if (f && canUpload && !uploading) onUploadDocument(f);
             if (fileInputRef.current) fileInputRef.current.value = "";
           }}
         />
@@ -788,15 +791,17 @@ function TramiteRow({
               nombre={tramite.documento_nombre}
               context={`Comprobante: ${tramite.tramite || tramite.servicio}`}
               uploading={uploading}
+              canUpload={canUpload}
               onChooseFile={() => fileInputRef.current?.click()}
             />
           </div>
         ) : (
           <>
-            {!canManage && <span className="text-sm text-disabled-foreground">Sin documento</span>}
+            {!canUpload && <span className="text-sm text-disabled-foreground">Sin documento</span>}
             <DocumentActions
               context={`Comprobante: ${tramite.tramite || tramite.servicio}`}
               uploading={uploading}
+              canUpload={canUpload}
               onChooseFile={() => fileInputRef.current?.click()}
             />
           </>
@@ -929,12 +934,12 @@ export default function PermisosYLegalTab({ proyectoId }: { proyectoId: string }
   const updateStatus = useWorkMutation(api.autorizaciones_obra.updateStatus);
   const updateResponsable = useWorkMutation(api.autorizaciones_obra.updateResponsable);
   const updateFields = useWorkMutation(api.autorizaciones_obra.updateSeccionFields);
-  const attachDocument = useWorkMutation(api.autorizaciones_obra.attachDocument);
-  const generateUploadUrl = useWorkMutation(api.autorizaciones_obra.generateUploadUrl);
+  const attachDocument = useMutation(api.autorizaciones_obra.attachDocument);
+  const generateUploadUrl = useMutation(api.autorizaciones_obra.generateControlDocumentUploadUrl);
   const createTramite = useWorkMutation(api.autorizaciones_obra.createTramite);
   const updateTramite = useWorkMutation(api.autorizaciones_obra.updateTramite);
   const deleteTramite = useWorkMutation(api.autorizaciones_obra.deleteTramite);
-  const attachTramiteDoc = useWorkMutation(api.autorizaciones_obra.attachTramiteDocument);
+  const attachTramiteDoc = useMutation(api.autorizaciones_obra.attachTramiteDocument);
 
   // Upload state
   const [uploadingSection, setUploadingSection] = useState<string | null>(null);
@@ -1034,7 +1039,7 @@ export default function PermisosYLegalTab({ proyectoId }: { proyectoId: string }
       if (!proyectoId) return;
       setUploadingSection(seccion);
       try {
-        const uploadUrl = await generateUploadUrl();
+        const uploadUrl = await generateUploadUrl({ proyecto: proyectoId as Id<"desarrollos"> });
         const result = await fetch(uploadUrl, {
           method: "POST",
           headers: { "Content-Type": file.type },
@@ -1108,7 +1113,7 @@ export default function PermisosYLegalTab({ proyectoId }: { proyectoId: string }
     async (tramiteId: Id<"autorizaciones_obra_tramites">, file: File) => {
       setUploadingTramiteId(tramiteId);
       try {
-        const uploadUrl = await generateUploadUrl();
+        const uploadUrl = await generateUploadUrl({ proyecto: proyectoId as Id<"desarrollos"> });
         const result = await fetch(uploadUrl, {
           method: "POST",
           headers: { "Content-Type": file.type },
@@ -1132,7 +1137,7 @@ export default function PermisosYLegalTab({ proyectoId }: { proyectoId: string }
         setUploadingTramiteId(null);
       }
     },
-    [generateUploadUrl, attachTramiteDoc]
+    [proyectoId, generateUploadUrl, attachTramiteDoc]
   );
 
   const users = allUsers || [];

@@ -1,4 +1,4 @@
-import { useContractDocumentUploadAccess, useWorkAccess, useWorkMutation } from "./useWorkAccess";
+import { useWorkDocumentUploadAccess, useWorkAccess, useWorkMutation } from "./useWorkAccess";
 import { DocumentActions } from "./DocumentActions";
 import { useState, useCallback, useRef, useMemo, useId } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -131,7 +131,7 @@ function FileCell({
   parentType: string;
   parentId: string;
 }) {
-  const canUpload = useContractDocumentUploadAccess();
+  const canUpload = useWorkDocumentUploadAccess();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showHistory, setShowHistory] = useState(false);
 

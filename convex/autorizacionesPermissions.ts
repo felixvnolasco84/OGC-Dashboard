@@ -1,5 +1,5 @@
 import type { QueryCtx, MutationCtx } from "./_generated/server";
-import type { Id, TableNames } from "./_generated/dataModel";
+import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { checkDesarrolloAccess, getCurrentUserOrThrow } from "./permissions";
 
 type WorkTable = "autorizaciones_obra" | "autorizaciones_obra_tramites" |
@@ -11,6 +11,34 @@ export async function assertWorkAdmin(ctx: QueryCtx | MutationCtx) {
     throw new Error("Solo admin puede gestionar autorizaciones de obra, IMSS/SIROC y subcontratistas.");
   }
   return user;
+}
+
+export async function assertWorkDocumentUploader(ctx: MutationCtx) {
+  const actor = await getCurrentUserOrThrow(ctx);
+  const canUpload = (actor.role === "user" || actor.role === "viewer") && actor.can_upload_control_documents;
+  if (actor.role !== "admin" && !canUpload) {
+    throw new Error("Solo admin o un usuario con permiso de carga puede adjuntar documentos de Control.");
+  }
+  return actor;
+}
+
+export async function archiveWorkDocument(
+  ctx: MutationCtx,
+  parent: Pick<Doc<"autorizaciones_obra_historial">, "proyecto" | "parent_type" | "parent_id">,
+  file: { id?: Id<"_storage">; name?: string; size?: number; type?: string },
+  actor: Pick<Doc<"users">, "_id" | "name">,
+) {
+  if (!file.id || !file.name) return;
+  await ctx.db.insert("autorizaciones_obra_historial", {
+    ...parent,
+    documento_storage_id: file.id,
+    documento_nombre: file.name,
+    documento_size: file.size ?? 0,
+    documento_type: file.type ?? "",
+    replaced_at: Date.now(),
+    replaced_by_id: actor._id,
+    replaced_by_name: actor.name,
+  });
 }
 
 export async function assertWorkProjectAccess(ctx: QueryCtx | MutationCtx, proyecto: Id<"desarrollos">) {

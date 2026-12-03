@@ -1,4 +1,4 @@
-import { assertWorkAdmin, assertWorkProjectAccess, assertWorkRecordAccess, assertWorkParentAccess, findWorkParentForRead } from "./autorizacionesPermissions";
+import { assertWorkAdmin, assertWorkDocumentUploader, assertWorkProjectAccess, assertWorkRecordAccess, assertWorkParentAccess, findWorkParentForRead } from "./autorizacionesPermissions";
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -199,10 +199,8 @@ export const attachComprobante = mutation({
     clerk_id: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const actor = await assertWorkAdmin(ctx);
-    await assertWorkRecordAccess(ctx, args.id);
-    const pago = await ctx.db.get(args.id);
-    if (!pago) throw new Error("Pago not found");
+    const actor = await assertWorkDocumentUploader(ctx);
+    const pago = await assertWorkRecordAccess(ctx, args.id);
 
     // Move existing to history
     if (pago.comprobante_storage_id && pago.comprobante_nombre) {
@@ -242,10 +240,8 @@ export const attachSoporte = mutation({
     clerk_id: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const actor = await assertWorkAdmin(ctx);
-    await assertWorkRecordAccess(ctx, args.id);
-    const pago = await ctx.db.get(args.id);
-    if (!pago) throw new Error("Pago not found");
+    const actor = await assertWorkDocumentUploader(ctx);
+    const pago = await assertWorkRecordAccess(ctx, args.id);
 
     // Move existing to history
     if (pago.soporte_storage_id && pago.soporte_nombre) {

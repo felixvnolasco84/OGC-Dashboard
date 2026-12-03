@@ -1,5 +1,4 @@
-import { assertWorkAdmin, assertWorkProjectAccess, assertWorkRecordAccess, assertWorkRecordProject } from "./autorizacionesPermissions";
-import { getCurrentUserOrThrow } from "./permissions";
+import { archiveWorkDocument, assertWorkAdmin, assertWorkDocumentUploader, assertWorkProjectAccess, assertWorkRecordAccess, assertWorkRecordProject } from "./autorizacionesPermissions";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
@@ -84,10 +83,7 @@ export const generateUploadUrl = mutation({
 });
 
 async function assertCanAttachContractDocuments(ctx: MutationCtx, id: Id<"subcontratistas">) {
-  const actor = await getCurrentUserOrThrow(ctx);
-  if (actor.role !== "admin" && !(actor.role === "viewer" && actor.can_upload_control_documents)) {
-    throw new Error("Solo admin o un visualizador con permiso de carga puede adjuntar presupuestos y contratos.");
-  }
+  const actor = await assertWorkDocumentUploader(ctx);
   const sub = await assertWorkRecordAccess(ctx, id);
   return { actor, sub };
 }
@@ -434,8 +430,14 @@ export const attachContratistaGeneralContrato = mutation({
     type: v.string(),
   },
   handler: async (ctx, args) => {
-    await assertWorkAdmin(ctx);
-    await assertWorkRecordAccess(ctx, args.id);
+    const actor = await assertWorkDocumentUploader(ctx);
+    const contratista = await assertWorkRecordAccess(ctx, args.id);
+    await archiveWorkDocument(ctx, {
+      proyecto: contratista.proyecto, parent_type: "imss_cg_contrato", parent_id: args.id,
+    }, {
+      id: contratista.contrato_storage_id, name: contratista.contrato_nombre,
+      size: contratista.contrato_size, type: contratista.contrato_type,
+    }, actor);
     await ctx.db.patch(args.id, {
       contrato_storage_id: args.storage_id,
       contrato_nombre: args.nombre,
@@ -456,8 +458,14 @@ export const attachContratistaGeneralSiroc = mutation({
     type: v.string(),
   },
   handler: async (ctx, args) => {
-    await assertWorkAdmin(ctx);
-    await assertWorkRecordAccess(ctx, args.id);
+    const actor = await assertWorkDocumentUploader(ctx);
+    const contratista = await assertWorkRecordAccess(ctx, args.id);
+    await archiveWorkDocument(ctx, {
+      proyecto: contratista.proyecto, parent_type: "imss_cg_siroc", parent_id: args.id,
+    }, {
+      id: contratista.siroc_storage_id, name: contratista.siroc_nombre,
+      size: contratista.siroc_size, type: contratista.siroc_type,
+    }, actor);
     await ctx.db.patch(args.id, {
       siroc_storage_id: args.storage_id,
       siroc_nombre: args.nombre,
@@ -493,8 +501,13 @@ export const attachSubcontratistaSiroc = mutation({
     type: v.string(),
   },
   handler: async (ctx, args) => {
-    await assertWorkAdmin(ctx);
-    await assertWorkRecordAccess(ctx, args.id);
+    const actor = await assertWorkDocumentUploader(ctx);
+    const sub = await assertWorkRecordAccess(ctx, args.id);
+    await archiveWorkDocument(ctx, {
+      proyecto: sub.proyecto, parent_type: "imss_siroc_sub", parent_id: args.id,
+    }, {
+      id: sub.siroc_storage_id, name: sub.siroc_nombre, size: sub.siroc_size, type: sub.siroc_type,
+    }, actor);
     await ctx.db.patch(args.id, {
       siroc_storage_id: args.storage_id,
       siroc_nombre: args.nombre,

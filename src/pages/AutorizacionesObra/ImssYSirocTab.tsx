@@ -1,8 +1,8 @@
-import { useWorkAccess, useWorkMutation } from "./useWorkAccess";
+import { useWorkDocumentUploadAccess, useWorkAccess, useWorkMutation } from "./useWorkAccess";
 import { DocumentActions } from "./DocumentActions";
 import { ResponsiveFields } from "@/components/ui/responsive-fields";
 import { useState, useCallback, useRef, useMemo } from "react";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Input } from "@/components/ui/input";
@@ -157,7 +157,7 @@ function FileCell({
   parentType: string;
   parentId: string;
 }) {
-  const canManage = useWorkAccess();
+  const canUpload = useWorkDocumentUploadAccess();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -170,24 +170,24 @@ function FileCell({
   return (
     <div>
       <input
-        disabled={!canManage || uploading}
+        disabled={!canUpload || uploading}
         ref={fileInputRef}
         type="file"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f && canManage && !uploading) onUpload(f);
+          if (f && canUpload && !uploading) onUpload(f);
           if (fileInputRef.current) fileInputRef.current.value = "";
         }}
       />
       <input
-        disabled={!canManage || uploading}
+        disabled={!canUpload || uploading}
         ref={replaceInputRef}
         type="file"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f && canManage && !uploading) onUpload(f);
+          if (f && canUpload && !uploading) onUpload(f);
           if (replaceInputRef.current) replaceInputRef.current.value = "";
         }}
       />
@@ -207,6 +207,7 @@ function FileCell({
               nombre={nombre}
               context={`${documentLabel}: ${nombre}`}
               uploading={uploading}
+              canUpload={canUpload}
               onChooseFile={() => replaceInputRef.current?.click()}
               onDelete={onDelete}
               onToggleHistory={historial?.length ? () => setShowHistory((open) => !open) : undefined}
@@ -245,10 +246,11 @@ function FileCell({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1">
-          {!canManage && <span className="text-sm text-disabled-foreground">{placeholder || "Por confirmar"}</span>}
+          {!canUpload && <span className="text-sm text-disabled-foreground">{placeholder || "Por confirmar"}</span>}
           <DocumentActions
             context={documentLabel}
             uploading={uploading}
+            canUpload={canUpload}
             onChooseFile={() => fileInputRef.current?.click()}
           />
         </div>
@@ -788,17 +790,17 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
   const createPago = useWorkMutation(api.imss_siroc.createPagoCuota);
   const updatePago = useWorkMutation(api.imss_siroc.updatePagoCuota);
   const deletePago = useWorkMutation(api.imss_siroc.deletePagoCuota);
-  const attachComprobante = useWorkMutation(api.imss_siroc.attachComprobante);
-  const attachSoporte = useWorkMutation(api.imss_siroc.attachSoporte);
+  const attachComprobante = useMutation(api.imss_siroc.attachComprobante);
+  const attachSoporte = useMutation(api.imss_siroc.attachSoporte);
   const removeComprobante = useWorkMutation(api.imss_siroc.removeComprobante);
   const removeSoporte = useWorkMutation(api.imss_siroc.removeSoporte);
-  const generateUploadUrl = useWorkMutation(api.imss_siroc.generateUploadUrl);
+  const generateUploadUrl = useMutation(api.autorizaciones_obra.generateControlDocumentUploadUrl);
   const updateCG = useWorkMutation(api.subcontratistas.updateContratistaGeneral);
   const deleteCG = useWorkMutation(api.subcontratistas.deleteContratistaGeneral);
-  const attachCGContrato = useWorkMutation(api.subcontratistas.attachContratistaGeneralContrato);
-  const attachCGSiroc = useWorkMutation(api.subcontratistas.attachContratistaGeneralSiroc);
+  const attachCGContrato = useMutation(api.subcontratistas.attachContratistaGeneralContrato);
+  const attachCGSiroc = useMutation(api.subcontratistas.attachContratistaGeneralSiroc);
   const updateSubSiroc = useWorkMutation(api.subcontratistas.updateSubcontratistaSiroc);
-  const attachSubSiroc = useWorkMutation(api.subcontratistas.attachSubcontratistaSiroc);
+  const attachSubSiroc = useMutation(api.subcontratistas.attachSubcontratistaSiroc);
 
   // ============================================================
   // Derived data
@@ -964,7 +966,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
       setUploadingPagoId(pagoId);
       setUploadingField(field);
       try {
-        const uploadUrl = await generateUploadUrl();
+        const uploadUrl = await generateUploadUrl({ proyecto: proyectoId as Id<"desarrollos"> });
         const result = await fetch(uploadUrl, {
           method: "POST",
           headers: { "Content-Type": file.type },
@@ -999,7 +1001,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
         setUploadingField(null);
       }
     },
-    [generateUploadUrl, attachComprobante, attachSoporte]
+    [proyectoId, generateUploadUrl, attachComprobante, attachSoporte]
   );
 
   const handleDeletePagoFile = useCallback(
@@ -1023,7 +1025,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
     async (cgId: Id<"contratistas_generales">, file: File) => {
       setUploadingContratoId(cgId);
       try {
-        const uploadUrl = await generateUploadUrl();
+        const uploadUrl = await generateUploadUrl({ proyecto: proyectoId as Id<"desarrollos"> });
         const result = await fetch(uploadUrl, {
           method: "POST",
           headers: { "Content-Type": file.type },
@@ -1046,14 +1048,14 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
         setUploadingContratoId(null);
       }
     },
-    [generateUploadUrl, attachCGContrato]
+    [proyectoId, generateUploadUrl, attachCGContrato]
   );
 
   const handleUploadCGSiroc = useCallback(
     async (cgId: Id<"contratistas_generales">, file: File) => {
       setUploadingSirocId(cgId);
       try {
-        const uploadUrl = await generateUploadUrl();
+        const uploadUrl = await generateUploadUrl({ proyecto: proyectoId as Id<"desarrollos"> });
         const result = await fetch(uploadUrl, {
           method: "POST",
           headers: { "Content-Type": file.type },
@@ -1076,14 +1078,14 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
         setUploadingSirocId(null);
       }
     },
-    [generateUploadUrl, attachCGSiroc]
+    [proyectoId, generateUploadUrl, attachCGSiroc]
   );
 
   const handleUploadSubSiroc = useCallback(
     async (subId: Id<"subcontratistas">, file: File) => {
       setUploadingSirocId(subId);
       try {
-        const uploadUrl = await generateUploadUrl();
+        const uploadUrl = await generateUploadUrl({ proyecto: proyectoId as Id<"desarrollos"> });
         const result = await fetch(uploadUrl, {
           method: "POST",
           headers: { "Content-Type": file.type },
@@ -1106,7 +1108,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
         setUploadingSirocId(null);
       }
     },
-    [generateUploadUrl, attachSubSiroc]
+    [proyectoId, generateUploadUrl, attachSubSiroc]
   );
 
   const handleEditCostoTotal = () => {

@@ -8,9 +8,10 @@ export function useWorkAccess() {
   return user?.role === "admin";
 }
 
-export function useContractDocumentUploadAccess() {
+export function useWorkDocumentUploadAccess() {
   const user = useQuery(api.users.getCurrentUser);
-  return user?.role === "admin" || (user?.role === "viewer" && user.can_upload_control_documents === true);
+  const canUpload = (user?.role === "user" || user?.role === "viewer") && user.can_upload_control_documents === true;
+  return user?.role === "admin" || canUpload;
 }
 
 export function useWorkMutation<Mutation extends FunctionReference<"mutation">>(reference: Mutation) {

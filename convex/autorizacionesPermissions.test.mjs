@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as work from "./autorizaciones_obra";
 import * as imss from "./imss_siroc";
 import * as subs from "./subcontratistas";
+import { updateUserPermissions } from "./users";
 
 function fixture(role = "admin", { authenticated = true, allowed = true } = {}) {
   const tables = {
@@ -13,8 +14,8 @@ function fixture(role = "admin", { authenticated = true, allowed = true } = {}) 
     autorizaciones_obra: [{ _id: "section", proyecto: "project", seccion: "licencia", responsable_id: "actor", documento_storage_id: "old-file", documento_nombre: "Anterior" }],
     autorizaciones_obra_tramites: [{ _id: "tramite", proyecto: "project", autorizacion_id: "section", servicio: "CFE", tramite: "Alta", estado: "Pendiente", documento_storage_id: "old-file", documento_nombre: "Anterior" }],
     autorizaciones_obra_historial: [{ _id: "history", proyecto: "project", parent_type: "autorizacion", parent_id: "section", documento_storage_id: "old-file", documento_nombre: "Anterior" }],
-    subcontratistas: [{ _id: "sub", proyecto: "project", nombre: "Subcontratista", presupuesto_storage_id: "old-file", presupuesto_nombre: "Anterior", contrato_storage_id: "old-file", contrato_nombre: "Anterior" }],
-    contratistas_generales: [{ _id: "cg", proyecto: "project", nombre: "General", responsable_id: "actor" }],
+    subcontratistas: [{ _id: "sub", proyecto: "project", nombre: "Subcontratista", presupuesto_storage_id: "old-file", presupuesto_nombre: "Anterior", contrato_storage_id: "old-file", contrato_nombre: "Anterior", siroc_storage_id: "old-file", siroc_nombre: "Anterior" }],
+    contratistas_generales: [{ _id: "cg", proyecto: "project", nombre: "General", responsable_id: "actor", contrato_storage_id: "old-file", contrato_nombre: "Anterior", siroc_storage_id: "old-file", siroc_nombre: "Anterior" }],
     imss_configuracion: [{ _id: "config", proyecto: "project", costo_total_imss: 100 }],
     imss_pagos_cuota: [{ _id: "pago", proyecto: "project", parent_type: "subcontratista", parent_id: "sub", monto: 50, comprobante_storage_id: "old-file", comprobante_nombre: "Anterior", soporte_storage_id: "old-file", soporte_nombre: "Anterior" }],
   };
@@ -65,7 +66,8 @@ function fixture(role = "admin", { authenticated = true, allowed = true } = {}) 
 const file = { storage_id: "new-file", nombre: "Nuevo", size: 10, type: "application/pdf", clerk_id: "spoofed" };
 const mutations = [
   [work, {
-    generateUploadUrl: {}, upsertSeccion: { proyecto: "project", seccion: "licencia", status_manual: "activo" },
+    generateUploadUrl: {}, generateControlDocumentUploadUrl: { proyecto: "project" },
+    upsertSeccion: { proyecto: "project", seccion: "licencia", status_manual: "activo" },
     updateStatus: { id: "section", status_manual: "activo" }, updateResponsable: { id: "section", responsable_id: "actor" },
     updateSeccionFields: { id: "section", numero_licencia: "123" }, attachDocument: { proyecto: "project", seccion: "licencia", ...file },
     createTramite: { proyecto: "project", autorizacion_id: "section", servicio: "Agua", tramite: "Alta", estado: "Pendiente" },
@@ -92,8 +94,11 @@ const mutations = [
   }],
 ];
 const writes = mutations.flatMap(([module, argsByName]) => Object.entries(argsByName).map(([name, args]) => [name, module[name], args]));
-const contractUploadMutations = new Set([
+const controlUploadMutations = new Set([
+  work.generateControlDocumentUploadUrl, work.attachDocument, work.attachTramiteDocument,
   subs.generateContractDocumentUploadUrl, subs.attachPresupuesto, subs.attachContrato,
+  imss.attachComprobante, imss.attachSoporte, subs.attachContratistaGeneralContrato,
+  subs.attachContratistaGeneralSiroc, subs.attachSubcontratistaSiroc,
 ]);
 const reads = [
   [work.getByProyecto, { proyecto_id: "project" }], [work.getTramitesByProyecto, { proyecto_id: "project" }],
@@ -119,28 +124,53 @@ describe("admin-only work authorization, IMSS/SIROC and subcontractor management
     }
   });
 
-  it("allows a viewer with the Control upload permission to replace documents without changing amounts", async () => {
-    const f = fixture("viewer");
+  it.each(["user", "viewer"])("allows %s with the Control grant to upload in all three tabs without changing amounts", async (role) => {
+    const f = fixture(role);
     f.find("actor").can_upload_control_documents = true;
     f.find("sub").monto = 175_000;
-    expect(await subs.generateContractDocumentUploadUrl._handler(f.ctx, { id: "sub" })).toBe("upload-url");
-    await subs.attachPresupuesto._handler(f.ctx, { id: "sub", ...file });
-    await subs.attachContrato._handler(f.ctx, { id: "sub", ...file, storage_id: "new-contract" });
-    expect(f.find("sub")).toMatchObject({ monto: 175_000, presupuesto_storage_id: "new-file", contrato_storage_id: "new-contract" });
-    expect(f.tables.autorizaciones_obra_historial.slice(1)).toEqual([
-      expect.objectContaining({ parent_type: "subcontratista_presupuesto", documento_storage_id: "old-file", replaced_by_id: "actor" }),
-      expect.objectContaining({ parent_type: "subcontratista_contrato", documento_storage_id: "old-file", replaced_by_id: "actor" }),
-    ]);
+    for (const [, operation, args] of writes.filter(([, operation]) => controlUploadMutations.has(operation))) {
+      await operation._handler(f.ctx, args);
+    }
+    expect(f.storageWrites).toEqual(["upload", "upload"]);
+    expect(f.find("sub")).toMatchObject({ monto: 175_000, presupuesto_storage_id: "new-file", contrato_storage_id: "new-file", siroc_storage_id: "new-file" });
+    expect(f.find("pago")).toMatchObject({ monto: 50, comprobante_storage_id: "new-file", soporte_storage_id: "new-file" });
+    expect(f.find("cg")).toMatchObject({ contrato_storage_id: "new-file", siroc_storage_id: "new-file" });
+    expect(f.find("section").documento_storage_id).toBe("new-file");
+    expect(f.find("tramite").documento_storage_id).toBe("new-file");
+    expect(f.find("config").costo_total_imss).toBe(100);
+    const history = f.tables.autorizaciones_obra_historial.slice(1);
+    expect(history).toHaveLength(9);
+    for (const entry of history) expect(entry).toMatchObject({ documento_storage_id: "old-file", replaced_by_id: "actor" });
   });
 
   it("limits the Control document grant to those uploads and to assigned projects", async () => {
     for (const [name, operation, args] of writes) {
-      const canUpload = contractUploadMutations.has(operation);
-      const f = fixture("viewer", { allowed: !canUpload });
+      const canUpload = controlUploadMutations.has(operation);
+      const f = fixture("user", { allowed: !canUpload });
       f.find("actor").can_upload_control_documents = true;
       await expect(operation._handler(f.ctx, args), name).rejects.toThrow(canUpload ? "No tienes acceso" : "Solo admin");
       expect(f.writes).toEqual([]);
       expect(f.storageWrites).toEqual([]);
+    }
+  });
+
+  it("allows only legal document sections through the upload grant", async () => {
+    const f = fixture("user");
+    f.find("actor").can_upload_control_documents = true;
+    const args = { proyecto: "project", seccion: "plan_seguridad", ...file };
+    await expect(work.attachDocument._handler(f.ctx, { ...args, seccion: "contratos_subcontratistas" })).rejects.toThrow("La sección no admite");
+    expect(f.writes).toEqual([]);
+    const id = await work.attachDocument._handler(f.ctx, args);
+    expect(f.find(id)).toMatchObject({ documento_storage_id: "new-file", seccion: "plan_seguridad" });
+  });
+
+  it("grants or revokes the upload permission without changing the user's role or projects", async () => {
+    const f = fixture();
+    const user = f.find("other-user");
+    Object.assign(user, { role: "user", organization_id: "org", allowed_desarrollos: ["project"], allowed_sales_projects: ["sale"] });
+    for (const canUpload of [true, false]) {
+      await updateUserPermissions._handler(f.ctx, { userId: user._id, can_upload_control_documents: canUpload });
+      expect(user).toMatchObject({ role: "user", allowed_desarrollos: ["project"], allowed_sales_projects: ["sale"], can_upload_control_documents: canUpload });
     }
   });
 

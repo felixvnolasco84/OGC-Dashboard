@@ -1,4 +1,4 @@
-import { assertWorkAdmin, assertWorkProjectAccess, assertWorkRecordAccess, findWorkParentForRead, assertWorkRecordProject } from "./autorizacionesPermissions";
+import { assertWorkAdmin, assertWorkDocumentUploader, assertWorkProjectAccess, assertWorkRecordAccess, findWorkParentForRead, assertWorkRecordProject } from "./autorizacionesPermissions";
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -130,6 +130,15 @@ export const generateUploadUrl = mutation({
   },
 });
 
+export const generateControlDocumentUploadUrl = mutation({
+  args: { proyecto: v.id("desarrollos") },
+  handler: async (ctx, { proyecto }) => {
+    await assertWorkDocumentUploader(ctx);
+    await assertWorkProjectAccess(ctx, proyecto);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
 // Upsert a section (create if not exists, update if exists)
 export const upsertSeccion = mutation({
   args: {
@@ -236,8 +245,11 @@ export const attachDocument = mutation({
     clerk_id: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const actor = await assertWorkAdmin(ctx);
+    const actor = await assertWorkDocumentUploader(ctx);
     await assertWorkProjectAccess(ctx, args.proyecto);
+    if (actor.role !== "admin" && !["licencia", "poliza", "plan_seguridad"].includes(args.seccion)) {
+      throw new Error("La sección no admite adjuntar documentos.");
+    }
     // Find or create the section
     const section = await ctx.db
       .query("autorizaciones_obra")
@@ -369,10 +381,8 @@ export const attachTramiteDocument = mutation({
     clerk_id: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const actor = await assertWorkAdmin(ctx);
-    await assertWorkRecordAccess(ctx, args.tramite_id);
-    const tramite = await ctx.db.get(args.tramite_id);
-    if (!tramite) throw new Error("Tramite not found");
+    const actor = await assertWorkDocumentUploader(ctx);
+    const tramite = await assertWorkRecordAccess(ctx, args.tramite_id);
 
     // If there's an existing document, move it to history
     if (tramite.documento_storage_id && tramite.documento_nombre) {

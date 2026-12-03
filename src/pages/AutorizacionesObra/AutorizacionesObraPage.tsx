@@ -7,14 +7,14 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import PermisosYLegalTab from "./PermisosYLegalTab";
 import PresupuestosContratosTab from "./PresupuestosContratosTab";
 import ImssYSirocTab from "./ImssYSirocTab";
-import { useContractDocumentUploadAccess, useWorkAccess } from "./useWorkAccess";
+import { useWorkDocumentUploadAccess, useWorkAccess } from "./useWorkAccess";
 
 const sectionTab = "min-h-11 whitespace-normal rounded-none border-b-2 border-transparent px-2 py-2 text-sm font-medium text-muted-foreground data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none sm:px-4";
 
 export default function AutorizacionesObraPage({ embedded = false }: { embedded?: boolean }) {
   const { proyectoId } = useParams<{ proyectoId: string }>();
   const canManage = useWorkAccess();
-  const canUpload = useContractDocumentUploadAccess();
+  const canUpload = useWorkDocumentUploadAccess();
 
   const proyecto = useQuery(
     api.desarrollos.getById,
@@ -37,7 +37,7 @@ export default function AutorizacionesObraPage({ embedded = false }: { embedded?
       <div className={cn(!embedded && "px-4 pt-6 sm:px-6 xl:px-12")}>
         {!canManage && (
           <p className="mb-4 text-sm text-muted-foreground">
-            {canUpload ? "Puedes adjuntar archivos en Presupuestos y contratos. Los importes son de solo lectura." : "Solo consulta. La gestión de estas secciones está disponible para administradores."}
+            {canUpload ? "Puedes adjuntar archivos en las tres pestañas. Los importes son de solo lectura." : "Solo consulta. La gestión de estas secciones está disponible para administradores."}
           </p>
         )}
         <Tabs defaultValue="permisos">
