@@ -3,6 +3,7 @@ import { internalAction, internalMutation, mutation, query, type MutationCtx } f
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { formatWhatsappRequisition, WHATSAPP_STATE_TEMPLATE } from "./whatsappMessageFormat";
+import { reserveRequisicionFolio } from "./requisicionFolio";
 import { canUserAccessDesarrollo, getCurrentUserOrThrow, hasAdminAccess, hasGlobalAdminAccess } from "./permissions";
 import { getRequisicionNotificationConfig, requisitionDetailUrl, type RequisicionNotificationType } from "../src/lib/requisicionNotificationMatrix";
 import {
@@ -179,7 +180,9 @@ export const claim = internalMutation({
       return { send: false as const };
     }
     await ctx.db.patch(delivery._id, { status: "sending", claimed_at: Date.now(), attempt_token: args.attempt_token });
-    const reference = String(req._id);
+    const savedFolio = req.folio?.trim();
+    const folio = savedFolio || await reserveRequisicionFolio(ctx, project);
+    if (!savedFolio) await ctx.db.patch(req._id, { folio });
     const url = requisitionDetailUrl(appUrl, project._id, req._id);
     const items = await ctx.db.query("requisicion_items").withIndex("by_requisicion", q => q.eq("requisicion_id", req._id)).collect();
     const classifications = new Set<string>();
@@ -193,10 +196,10 @@ export const claim = internalMutation({
       phone: recipient.whatsapp_phone!, sender_id: process.env.WHATSAPP_SENDER_ID || "",
       template: WHATSAPP_TEMPLATE_NAMES[event.type], language: "es_MX",
       // Positional template parameters: reference, project, responsible, result.
-      parameters: [reference, project.nombre.slice(0, 150), event.actor_name.slice(0, 100), event.whatsapp_result || getRequisicionNotificationConfig(event.type).label],
+      parameters: [folio, project.nombre.slice(0, 150), event.actor_name.slice(0, 100), event.whatsapp_result || getRequisicionNotificationConfig(event.type).label],
       formatted_template: WHATSAPP_STATE_TEMPLATE,
       formatted_parameters: formatWhatsappRequisition({
-        reference: req.folio || reference, projectName: project.nombre,
+        reference: folio, projectName: project.nombre,
         classification: [...classifications].filter(Boolean).join(" / "),
         requesterName: req.solicitante_nombre, requestedDate: req.fecha_solicitud,
         review: req.status_revision, payment: req.status, delivery: req.status_entrega,

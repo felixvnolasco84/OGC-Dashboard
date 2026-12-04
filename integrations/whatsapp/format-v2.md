@@ -10,7 +10,7 @@ Meta aprobó las cinco ediciones el 13 de noviembre. El escenario [Envío WhatsA
 
 | Variable | Dato de `formatted_parameters` |
 | --- | --- |
-| 1 | Folio disponible, o identificador real de la requisición |
+| 1 | Folio persistente de la requisición, por ejemplo `LH-REQ-0142` |
 | 2 | Proyecto |
 | 3 | Partida — familia, sin duplicados |
 | 4 | Solicitante original · fecha DD/MM |
@@ -21,6 +21,8 @@ Meta aprobó las cinco ediciones el 13 de noviembre. El escenario [Envío WhatsA
 | 9 | Enlace real de detalle de OGC |
 
 En Make, el campo `body_N` usa `{{get(3.data.formatted_parameters; N+1)}}`. `template` conserva el nombre del evento y se usa para seleccionar su ruta; `formatted_template` identifica la alternativa común. Los cuatro valores de `parameters` se conservan como información histórica: no sirven para enviar las plantillas actuales de nueve variables. El enlace está en la variable 9 del cuerpo y sustituye al botón histórico. No se usa el dominio de ejemplo `ogc.mx/req/…` porque no hay una ruta verificada para ese formato.
+
+El folio se asigna al crear la requisición. Para un registro anterior sin folio, se asigna al preparar su próximo aviso de WhatsApp. Se conserva cualquier folio existente. El prefijo y consecutivo se reservan por proyecto. La posición 1 del payload histórico `parameters` también usa el folio. El webhook de entrada sigue enviando `delivery_id` y el enlace de detalle sigue usando la URL actual con el ID interno.
 
 El backend se publicó en `animated-walrus-612`, el mismo deployment que utiliza el dashboard público. La captura de pago añade `pago_confirmado: { beneficiario, importe }`; la recepción añade `recibido_por_nombre`. Ambos son opcionales para conservar la compatibilidad con registros y clientes anteriores. Beneficiario e importe se capturan juntos. No se toma el monto presupuestado como importe pagado, ni se supone que el solicitante o quien registra una entrega sea quien recibió los materiales.
 

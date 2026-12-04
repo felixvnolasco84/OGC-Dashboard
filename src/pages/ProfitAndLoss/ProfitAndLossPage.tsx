@@ -301,8 +301,8 @@ const PNL_TABS: Array<{ id: PnlTab; label: string }> = [
 
 const MONTH_LABELS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 const DEFAULT_TAX_SETTINGS: TaxSettings = {
-  isr: 4,
-  ptu: 1,
+  isr: 0,
+  ptu: 0,
 };
 const TAX_SETTINGS_STORAGE_KEY = "ogc:pnl:tax-settings";
 const DEFAULT_USD_TO_MXN = 17;

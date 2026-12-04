@@ -118,7 +118,7 @@ try {
     await expect(monthlyRow("TOTAL ESTRUCTURA").getByText("(21,000)", { exact: true }).first()).toBeVisible();
     await expect(monthlyRow("SALDO DE INDIRECTOS").getByText("1,000", { exact: true }).first()).toBeVisible();
     await expect(monthlyRow("EBITDA").getByText("4,000", { exact: true }).first()).toBeVisible();
-    await expect(monthlyRow("UTILIDAD NETA").getByText("3,800", { exact: true }).first()).toBeVisible();
+    await expect(monthlyRow("UTILIDAD NETA").getByText("4,000", { exact: true }).first()).toBeVisible();
     const sirocRow = monthlyRow("CARGA SOCIAL OBRA (SIROC - RECUPERABLE)");
     await expect(sirocRow.getByText("(150)", { exact: true })).toBeVisible();
     await expect(sirocRow.getByText("(8,500)", { exact: true }).first()).toBeVisible();
@@ -133,20 +133,27 @@ try {
     const annualCosts = annualEbitda.getByRole("row").filter({ has: page.getByText("COSTOS OGC", { exact: true }) });
     await expect(annualCosts.locator('[title="$21,000.00"]')).toBeVisible();
     const importedSettings = await openSettings(page);
+    const importedIsr = importedSettings.getByLabel("ISR", { exact: true });
+    const importedPtu = importedSettings.getByLabel("PTU", { exact: true });
     await expect(importedSettings.getByLabel("SIROC", { exact: true })).toHaveCount(0);
     await expect(importedSettings.getByLabel("IVA/Ret", { exact: true })).toHaveCount(0);
-    await importedSettings.getByLabel("ISR", { exact: true }).fill("12");
+    await expect(importedIsr).toHaveValue("0");
+    await expect(importedPtu).toHaveValue("0");
+    await importedIsr.fill("12");
+    await importedPtu.fill("1");
     await importedSettings.getByRole("button", { name: "Listo", exact: true }).click();
     await expect(monthlyRow("UTILIDAD NETA").getByText("3,480", { exact: true }).first()).toBeVisible();
     await expect(sirocRow.getByText("(8,500)", { exact: true }).first()).toBeVisible();
 
-    // Zero tax rates survive a page reload and still apply to the report.
+    // Edited tax rates survive a page reload, including when set back to zero.
+    await page.reload();
     await openSettings(page);
-    const importedIsr = importedSettings.getByLabel("ISR", { exact: true });
-    const importedPtu = importedSettings.getByLabel("PTU", { exact: true });
+    await expect(importedIsr).toHaveValue("12");
+    await expect(importedPtu).toHaveValue("1");
     await importedIsr.fill("0");
     await importedPtu.fill("0");
     await importedSettings.getByRole("button", { name: "Listo", exact: true }).click();
+    if (width === 390) await page.getByRole("button", { name: "Mostrar matriz comparativa", exact: true }).click();
     await expect(monthlyRow("UTILIDAD NETA").getByText("4,000", { exact: true }).first()).toBeVisible();
     await page.reload();
     await openSettings(page);
@@ -156,7 +163,11 @@ try {
     if (width === 390) await page.getByRole("button", { name: "Mostrar matriz comparativa", exact: true }).click();
     await expect(monthlyRow("UTILIDAD NETA").getByText("4,000", { exact: true }).first()).toBeVisible();
     await openSettings(page);
+    await importedIsr.fill("12");
+    await importedPtu.fill("1");
     await importedSettings.getByRole("button", { name: "Restablecer", exact: true }).click();
+    await expect(importedIsr).toHaveValue("0");
+    await expect(importedPtu).toHaveValue("0");
     await importedSettings.getByRole("button", { name: "Listo", exact: true }).click();
 
     // Accumulated amounts include negative months; percentages divide the
@@ -172,8 +183,8 @@ try {
     ]) await expect(totalCell(label)).toHaveText(expected);
     await expect(totalCell("EBITDA").getByText("8,000", { exact: true })).toBeVisible();
     await expect(totalCell("EBITDA").getByText("72.73%", { exact: true })).toBeVisible();
-    await expect(totalCell("UTILIDAD NETA").getByText("7,550", { exact: true })).toBeVisible();
-    await expect(totalCell("UTILIDAD NETA").getByText("68.64%", { exact: true })).toBeVisible();
+    await expect(totalCell("UTILIDAD NETA").getByText("8,000", { exact: true })).toBeVisible();
+    await expect(totalCell("UTILIDAD NETA").getByText("72.73%", { exact: true })).toBeVisible();
     assert.equal(await totalCell("EBITDA").evaluate(cell => getComputedStyle(cell).backgroundColor), "rgb(255, 255, 255)");
     const novemberCell = monthlyRow("EBITDA").getByRole("cell").nth(11);
     assert.notEqual(await novemberCell.evaluate(cell => getComputedStyle(cell).backgroundColor), "rgb(255, 255, 255)");

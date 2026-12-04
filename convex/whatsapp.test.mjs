@@ -122,8 +122,13 @@ describe("WhatsApp contacts, project activation and transactional event creation
     const deliveries = await f.deliveries();
     for (const [type, audience] of Object.entries({ created: ["admin", "finance"], reviewed: ["user"], onsite_payment_requested: ["admin", "finance"], payment: ["admin", "user", "almacenista"], delivery: ["finance", "user"] })) {
       const event = events.find(e => e.type === type);
-      expect(deliveries.filter(d => d.notification_event_id === event._id).map(d => d.recipient_name).sort()).toEqual(audience.sort());
+      const eventDeliveries = deliveries.filter(d => d.notification_event_id === event._id);
+      expect(eventDeliveries.map(d => d.recipient_name).sort()).toEqual(audience.sort());
       expect(event.source_history_id).toBeTruthy();
+      const payload = await f.claim(eventDeliveries[0]);
+      expect(payload.formatted_parameters[0]).toBe(req.folio);
+      expect(payload.parameters[0]).toBe(req.folio);
+      expect(payload.formatted_parameters[8]).toBe(`https://dashboard.example.test/proyecto/${encodeURIComponent(f.ids.project)}/requisiciones?requisicion=${encodeURIComponent(id)}`);
     }
     expect(events.find(e => e.type === "reviewed").whatsapp_result).toBe("Aprobada");
     expect(events.find(e => e.type === "delivery").whatsapp_result).toBe("Completo");
@@ -181,6 +186,35 @@ describe("WhatsApp contacts, project activation and transactional event creation
 });
 
 describe("Claims, callbacks, safe retries and receipts", () => {
+  it("reserves consecutive folios per project even when requisitions are created together or the project is renamed", async () => {
+    const f = await fixture(false);
+    await f.patch(f.ids.project, { nombre: "Larena - Torre H" });
+    const ids = await Promise.all([f.create(), f.create()]);
+    const folios = await Promise.all(ids.map(async id => (await f.get(id)).folio));
+    expect(folios.sort()).toEqual(["LH-REQ-0001", "LH-REQ-0002"]);
+    await f.patch(f.ids.project, { nombre: "Larena Torre H Actualizada" });
+    expect((await f.get(await f.create())).folio).toBe("LH-REQ-0003");
+  });
+
+  it("assigns one folio to an older requisition and reuses it for all recipients", async () => {
+    const f = await fixture();
+    await f.patch(f.ids.project, { nombre: "Lote 77" });
+    const id = await f.create();
+    await f.patch(id, { folio: undefined });
+    const [first, second] = await f.deliveries();
+    const results = await Promise.all([f.claim(first), f.claim(second)]);
+    expect(results.map(payload => payload.formatted_parameters[0])).toEqual(["L77-REQ-0002", "L77-REQ-0002"]);
+    expect((await f.get(id)).folio).toBe("L77-REQ-0002");
+  });
+
+  it("preserves existing folios and skips numbers already in use", async () => {
+    const f = await fixture();
+    const id = await f.create();
+    await f.patch(id, { folio: "OBR-REQ-0002" });
+    expect((await f.get(await f.create())).folio).toBe("OBR-REQ-0003");
+    expect((await f.claim()).formatted_parameters[0]).toBe("OBR-REQ-0002");
+  });
+
   it("sends only the delivery ID to an authenticated Make webhook and does not mark it sent", async () => {
     const f = await fixture(); await f.create(); const delivery = await f.first();
     fetch.mockResolvedValue(new Response("Accepted"));
@@ -189,12 +223,14 @@ describe("Claims, callbacks, safe retries and receipts", () => {
     expect((await f.get(delivery._id)).status).toBe("queued");
   });
   it("claims once and supplies the approved template and authenticated dashboard link", async () => {
-    const f = await fixture(); await f.create(); const payload = await f.claim();
+    const f = await fixture(); const id = await f.create(); const payload = await f.claim();
     expect(payload).toMatchObject({ send: true, template: "ogc_requisicion_creada_v1", language: "es_MX", sender_id: "sender" });
     expect(payload.url).toContain("https://dashboard.example.test/proyecto/");
     expect(payload.url).toContain("?requisicion=");
     expect(payload.formatted_template).toBe("ogc_requisicion_estado_v2");
     expect(payload.formatted_parameters).toHaveLength(9);
+    expect(payload.formatted_parameters[0]).toBe("OBR-REQ-0001");
+    expect(payload.url).toBe(`https://dashboard.example.test/proyecto/${encodeURIComponent(f.ids.project)}/requisiciones?requisicion=${encodeURIComponent(id)}`);
     expect(payload.formatted_parameters.slice(2, 8)).toEqual(["OBRA — MATERIALES", "user · 04/11", "Pendiente", "Pendiente", "Pendiente", "Administración revisa la requisición"]);
     expect(payload.formatted_parameters[8]).toBe(payload.url);
     expect(await f.t.mutation(internal.whatsapp.claim, { delivery_id: payload.delivery_id, attempt_token: "duplicate" })).toEqual({ send: false });

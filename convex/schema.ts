@@ -1128,6 +1128,7 @@ export default defineSchema({
     created_at: v.number(),
     updated_at: v.optional(v.number()),
   }).index("by_proyecto", { fields: ["proyecto"] })
+    .index("by_folio", ["folio"])
     .index("by_proveedor", { fields: ["proveedor_id"] })
     .index("by_solicitante", { fields: ["solicitante_id"] })
     .index("by_status", { fields: ["status"] })
@@ -1135,6 +1136,13 @@ export default defineSchema({
     .index("by_proyecto_status_entrega", { fields: ["proyecto", "status_entrega"] })
     .index("by_proyecto_status_revision", { fields: ["proyecto", "status_revision"] }),
   
+  requisicion_folio_sequences: defineTable({
+    proyecto: v.id("desarrollos"),
+    prefix: v.string(),
+    last_number: v.number(),
+  }).index("by_proyecto", ["proyecto"])
+    .index("by_prefix", ["prefix"]),
+
   // Requisicion line items - Materials/equipment requested
   requisicion_items: defineTable({
     requisicion_id: v.id("requisiciones"),

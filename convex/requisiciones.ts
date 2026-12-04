@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { canUserAccessDesarrollo, getCurrentUserOrThrow } from "./permissions";
 import { assertRequisicionBudgetItems } from "./partidaReferences";
 import { assertRequisicionStateChange } from "./requisicionStateRules";
+import { reserveRequisicionFolio } from "./requisicionFolio";
 import { assertRequestedRequisicionItems, assertRequisicionType, requisicionItemsChanged } from "./requisicionInputRules";
 import { renderRequisicionEmail } from "./requisicionEmailTemplates";
 import { recordWhatsappNotification } from "./whatsapp";
@@ -889,10 +890,12 @@ export const create = mutation({
         assertRequisicionType(args.tipo);
         assertRequestedRequisicionItems(requestedItems);
         const items = await assertRequisicionBudgetItems(ctx, args.proyecto, requestedItems);
+        const folio = await reserveRequisicionFolio(ctx, project);
         
         // Create requisicion with default statuses
         const requisicionId = await ctx.db.insert("requisiciones", {
             ...requisicionData,
+            folio,
             status: "En proceso",
             status_entrega: "Pendiente",
             status_revision: "Pendiente de revisión",
