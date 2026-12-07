@@ -9,7 +9,7 @@ import {
     Id,
     //  Doc
 } from "convex/_generated/dataModel"
-// import { useNavigate } from "react-router-dom"
+
 // import { useSeePaymentDetailsModal } from "@/hooks/see-payment-details"
 // import { useQuery } from "convex/react"
 // import { api } from "../../../convex/_generated/api"

@@ -61,5 +61,38 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
-  build: { manifest: true },
+  build: {
+    manifest: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalized = id.replaceAll("\\", "/");
+          if (!normalized.includes("/node_modules/")) return;
+          if (
+            normalized.includes("/node_modules/react/") ||
+            normalized.includes("/node_modules/react-dom/") ||
+            normalized.includes("/node_modules/scheduler/") ||
+            normalized.includes("/node_modules/react-router/")
+          ) {
+            return "vendor-react";
+          }
+          if (normalized.includes("/node_modules/@clerk/")) {
+            return "vendor-clerk";
+          }
+          if (
+            normalized.includes("/node_modules/convex/") ||
+            normalized.includes("/node_modules/convex-helpers/")
+          ) {
+            return "vendor-convex";
+          }
+          if (
+            normalized.includes("/node_modules/@radix-ui/") ||
+            normalized.includes("/node_modules/radix-ui/")
+          ) {
+            return "vendor-radix";
+          }
+        },
+      },
+    },
+  },
 });

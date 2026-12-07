@@ -4,29 +4,26 @@ import AppSidebar from "./ui/SidebarComponent";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { StoreUserEffect } from "./Auth/StoreUserEffect";
-import {
-  QueryClient,
-  QueryClientProvider,
-} from '@tanstack/react-query'
 import { Toaster } from "sonner";
 import { ModalProvider } from "./providers/modal-provider";
 import { TooltipProvider } from "./ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "./ui/Sidebar";
 import MentionNotificationCenter from "@/pages/Planos/MentionNotificationCenter";
-import ProjectAssistantPanel from "./assistant/ProjectAssistantPanel";
+import { lazyWithPreload, preloadOnIntent } from "@/lib/background-preload";
+
+const ProjectAssistantPanel = lazyWithPreload(() => import("./assistant/ProjectAssistantPanel"));
 import { Button } from "./ui/button";
 import { Sparkles, WifiOff } from "lucide-react";
 import type { Id } from "../../convex/_generated/dataModel";
 import { OnlineBitacoraRepositoryProvider } from "@/lib/bitacora-offline/context";
-import { scheduleBackgroundTask, warmOptionalCode } from "@/lib/background-preload";
 
-const queryClient = new QueryClient()
+
 function WebsiteLayout() {
   const currentUser = useQuery(api.users.getCurrentUser);
-  const currentUserId = currentUser?._id;
   const isViewer = currentUser?.role === "viewer";
   const isAdmin = currentUser?.role === "admin";
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantMounted, setAssistantMounted] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const location = useLocation();
   const mainScrollRef = useRef<HTMLElement>(null);
@@ -36,10 +33,7 @@ function WebsiteLayout() {
     | undefined;
   const isBitacoraRoute = Boolean(routeProjectId && location.pathname === `/proyecto/${routeProjectId}/bitacora`);
 
-  useEffect(() => {
-    if (!currentUserId || !isOnline) return;
-    return scheduleBackgroundTask(warmOptionalCode);
-  }, [currentUserId, isOnline]);
+
 
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0, left: 0 });
@@ -57,7 +51,6 @@ function WebsiteLayout() {
   }, []);
 
   const content = (
-    <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <StoreUserEffect />
         <SidebarProvider className="bg-card">
@@ -73,7 +66,12 @@ function WebsiteLayout() {
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
-                    onClick={() => setAssistantOpen(true)}
+                    onClick={() => {
+                      setAssistantMounted(true);
+                      setAssistantOpen(true);
+                    }}
+                    onMouseEnter={() => preloadOnIntent(ProjectAssistantPanel.preload)}
+                    onFocus={() => preloadOnIntent(ProjectAssistantPanel.preload)}
                     aria-label="Abrir asistente de proyectos"
                     title="Asistente de proyectos"
                   >
@@ -94,18 +92,19 @@ function WebsiteLayout() {
             </div>
           </main>
           <ModalProvider includeBitacora={isBitacoraRoute} />
-          {isAdmin && (
-            <ProjectAssistantPanel
-              open={assistantOpen}
-              onOpenChange={setAssistantOpen}
-              routeProjectId={routeProjectId}
-              triggerRef={assistantTriggerRef}
-            />
+          {isAdmin && (assistantOpen || assistantMounted) && (
+            <Suspense fallback={null}>
+              <ProjectAssistantPanel
+                open={assistantOpen}
+                onOpenChange={setAssistantOpen}
+                routeProjectId={routeProjectId}
+                triggerRef={assistantTriggerRef}
+              />
+            </Suspense>
           )}
           <Toaster />
         </SidebarProvider>
       </TooltipProvider>
-    </QueryClientProvider>
   );
 
   if (isBitacoraRoute && routeProjectId) {

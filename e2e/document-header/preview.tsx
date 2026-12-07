@@ -1,6 +1,6 @@
 import React, { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { Toaster } from "sonner";
 import ProtectedRoute from "../../src/components/Auth/ProtectedRoute";
 import DocumentosPage from "../../src/pages/Documentos/DocumentosPage";

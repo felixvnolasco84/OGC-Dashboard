@@ -1,12 +1,13 @@
 import { StrictMode, Suspense } from "react";
 import { lazyWithPreload } from "./lib/background-preload";
+import { registerRoutePreloader } from "./lib/route-preload";
 import { createRoot } from "react-dom/client";
 import "./App.css";
 import "./index.css";
 import "./responsive.css";
 import WebsiteLayout from "./components/WebsiteLayout.tsx";
 import ScrollToTop from "./components/ui/ScrollToTop.tsx";
-import { HelmetProvider } from "react-helmet-async";
+
 import { BrowserRouter, Routes, Route } from "react-router";
 import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
@@ -64,6 +65,40 @@ const RFINewPage = lazyWithPreload(() => import("./pages/RFIs/RFINewPage.tsx"));
 const RFIDetailPage = lazyWithPreload(() => import("./pages/RFIs/RFIDetailPage.tsx"));
 const ProfitAndLossPage = lazyWithPreload(() => import("./pages/ProfitAndLoss/ProfitAndLossPage.tsx"));
 
+registerRoutePreloader(/^\/proyecto\/[^/]+\/presupuesto\/?$/, PresupuestoPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/control\/?$/, ControlPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/reportes\/?$/, ReportesPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/programa\/?$/, ProgramaObra.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/tareas\/?$/, ProyectoTareasPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/planos(?:\/.*)?$/, PlanosPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/documentos\/?$/, ProyectoDocumentosPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/transacciones\/?$/, ProyectoTransaccionesTablePage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/proveedores\/?$/, ProyectoProveedoresTablePage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/flujo\/?$/, ProyectoFlujoPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/bitacora\/?$/, BitacoraPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/requisiciones\/?$/, ProyectoRequisicionesPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/rfis\/nueva\/?$/, RFINewPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/rfis\/[^/]+\/editar\/?$/, RFINewPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/rfis\/[^/]+\/?$/, RFIDetailPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/rfis\/?$/, RFIListPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/autorizaciones\/?$/, AutorizacionesObraPage.preload);
+registerRoutePreloader(/^\/sales-proyecto\/[^/]+\/documentos\/?$/, SalesProyectoDocumentosPage.preload);
+registerRoutePreloader(/^\/sales-proyecto\/[^/]+\/presupuesto\/?$/, SalesPresupuestoTable.preload);
+registerRoutePreloader(/^\/sales-proyecto\/[^/]+\/transacciones\/?$/, SalesProyectoTransaccionesPage.preload);
+registerRoutePreloader(/^\/sales-proyecto\/[^/]+\/control\/?$/, ControlSalePage.preload);
+registerRoutePreloader(/^\/sales-proyecto\/[^/]+\/flujo\/?$/, SalesProyectoFlujoPage.preload);
+registerRoutePreloader(/^\/pnl\/?$/, ProfitAndLossPage.preload);
+registerRoutePreloader(/^\/proveedores\/?$/, ProveedoresTablePage.preload);
+registerRoutePreloader(/^\/documentos\/?$/, DocumentosPage.preload);
+registerRoutePreloader(/^\/tareas\/?$/, TareasPage.preload);
+registerRoutePreloader(/^\/proyectos\/?$/, ProyectosTablePage.preload);
+registerRoutePreloader(/^\/transacciones\/?$/, TransaccionesTablePage.preload);
+registerRoutePreloader(/^\/usuarios\/nuevo\/?$/, NewUserPage.preload);
+registerRoutePreloader(/^\/usuarios\/?$/, UserManagementPage.preload);
+registerRoutePreloader(/^\/admin\/flujo\/?$/, AdminFlujoPage.preload);
+registerRoutePreloader(/^\/admin\/sales-flujo\/?$/, AdminSalesFlujoPage.preload);
+registerRoutePreloader(/^\/admin\/?$/, AdminPage.preload);
+
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
 
 // Get Clerk publishable key from environment
@@ -82,7 +117,7 @@ const onlineApplication = (
     <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY || ""}>
       <BitacoraOnlineStartup client={convex} projectId={initialBitacoraRoute ? decodeURIComponent(initialBitacoraRoute[1]) : undefined} routePath={initialBitacoraRoute ? `/proyecto/${initialBitacoraRoute[1]}/bitacora` : undefined}>
       <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
-        <HelmetProvider>
+
           <BrowserRouter>
             <ScrollToTop />
             <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-card text-muted-foreground">Cargando...</div>}>
@@ -315,7 +350,7 @@ const onlineApplication = (
             </Routes>
             </Suspense>
           </BrowserRouter>
-        </HelmetProvider>
+
       </ConvexProviderWithClerk>
       </BitacoraOnlineStartup>
     </ClerkProvider>

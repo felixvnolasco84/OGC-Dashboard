@@ -4,7 +4,7 @@ import { Unauthenticated, useQuery, useConvexAuth } from "convex/react";
 import { Id } from "../../../convex/_generated/dataModel";
 import { api } from "../../../convex/_generated/api";
 import { cn } from "@/lib/utils";
-import LOGO from '../../../public/OGC-LOGO.svg'
+import { preloadRoute } from "@/lib/route-preload";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1019,7 +1019,7 @@ export default function SidebarComponent() {
       <div className="flex items-center space-x-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:space-x-0 group-data-[collapsible=icon]:space-y-2">
 
         {/* LOGO */}
-        <img src={LOGO} className="w-4 shrink-0" alt="Logo" />
+        <img src="/OGC-LOGO.svg" className="w-4 shrink-0" alt="Logo" />
 
         {/* MENU */}
         <SidebarMenu className="min-w-0">
@@ -1118,6 +1118,8 @@ export default function SidebarComponent() {
                             <Link
                               className="flex h-full min-w-0 flex-1 items-center gap-2 text-sm"
                               to={`/proyecto/${currentProject._id}/${item.path}`}
+                              onMouseEnter={() => preloadRoute(`/proyecto/${currentProject._id}/${item.path}`)}
+                              onFocus={() => preloadRoute(`/proyecto/${currentProject._id}/${item.path}`)}
                               onClick={() => {
                                 if (isExpandableDocumentsItem) documentNavigation.setCurrentFolder(currentProject._id, undefined);
                               }}
@@ -1147,7 +1149,10 @@ export default function SidebarComponent() {
                             </button>
                           </div>
                         ) : (
-                          <Link to={`/proyecto/${currentProject._id}/${item.path}`}
+                          <Link
+                            to={`/proyecto/${currentProject._id}/${item.path}`}
+                            onMouseEnter={() => preloadRoute(`/proyecto/${currentProject._id}/${item.path}`)}
+                            onFocus={() => preloadRoute(`/proyecto/${currentProject._id}/${item.path}`)}
                             onClick={() => {
                               if (item.id === "documentos") documentNavigation.setCurrentFolder(currentProject._id, undefined);
                             }}
@@ -1229,7 +1234,7 @@ export default function SidebarComponent() {
                           : "text-muted-foreground hover:text-foreground hover:bg-background"
                       )}
                     >
-                      <Link to="/pnl">
+                      <Link to="/pnl" onMouseEnter={() => preloadRoute("/pnl")} onFocus={() => preloadRoute("/pnl")}>
                         <ChartBar className="w-4 h-4" />
                         <span className="flex items-center justify-between w-full">
                           P&L
@@ -1248,7 +1253,7 @@ export default function SidebarComponent() {
                           : "text-muted-foreground hover:text-foreground hover:bg-background"
                       )}
                     >
-                      <Link to="/proveedores">
+                      <Link to="/proveedores" onMouseEnter={() => preloadRoute("/proveedores")} onFocus={() => preloadRoute("/proveedores")}>
                         <Users className="w-4 h-4" />
                         <span className="flex items-center justify-between w-full">
                           Proveedores
@@ -1267,7 +1272,7 @@ export default function SidebarComponent() {
                           : "text-muted-foreground hover:text-foreground hover:bg-background"
                       )}
                     >
-                      <Link to="/documentos">
+                      <Link to="/documentos" onMouseEnter={() => preloadRoute("/documentos")} onFocus={() => preloadRoute("/documentos")}>
                         <File className="w-4 h-4" />
                         <span className="flex items-center justify-between w-full">
                           Documentos
@@ -1288,7 +1293,7 @@ export default function SidebarComponent() {
                       : "text-muted-foreground hover:text-foreground hover:bg-background"
                   )}
                 >
-                  <Link to="/tareas">
+                  <Link to="/tareas" onMouseEnter={() => preloadRoute("/tareas")} onFocus={() => preloadRoute("/tareas")}>
                     <ListTodo className="w-4 h-4" />
                     <span className="flex items-center justify-between w-full">
                       Tareas

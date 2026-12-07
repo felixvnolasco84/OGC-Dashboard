@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { memo, Suspense, useEffect, useState, type ComponentType } from "react";
 import { lazyWithPreload } from "@/lib/background-preload";
 import { useSeePaymentDetailsModal as useSeeTransactionsDetailsModalOpen } from "@/hooks/see-transactions-details";
 import { useAddPaymentModal as useAddPaymentModalOpen } from "@/hooks/add-payment-modal";
@@ -27,7 +27,9 @@ import { useSaleTransactionConceptosModal as useSaleTransactionConceptosModalOpe
 import { useSaleTransactionDocumentosModal as useSaleTransactionDocumentosModalOpen } from "@/hooks/sale-transaction-documentos-modal";
 import { useSeeSalesPaymentDetailsModal as useSeeSalesTransactionsDetailsModalOpen } from "@/hooks/see-sales-transactions-details";
 import { useAddPaymentModal as useAddSalePaymentModalOpen } from "@/hooks/add-sale-payment-modal";
-import { useBitacoraModal as useBitacoraModalOpen } from "@/hooks/use-bitacora-modal";
+import { useBitacoraModal } from "@/hooks/use-bitacora-modal";
+import ModalErrorBoundary from "../ui/ModalErrorBoundary";
+
 const SeeTransactionsDetailsModal = lazyWithPreload(() => import("../modals/see-transactions-details-modal"));
 const AddPaymentModal = lazyWithPreload(() => import("../modals/add-payment-modal"));
 const EditPaymentModal = lazyWithPreload(() => import("../modals/edit-payment-modal"));
@@ -54,45 +56,81 @@ const SaleTransactionDocumentosModal = lazyWithPreload(() => import("../modals/s
 const SeeSalesTransactionsDetailsModal = lazyWithPreload(() => import("../modals/see-sales-transactions-details-modal"));
 const AddSalePaymentModal = lazyWithPreload(() => import("../modals/add-sale-payment-modal"));
 const BitacoraModal = lazyWithPreload(() => import("../Bitacora/BitacoraModal"));
-import ModalErrorBoundary from "../ui/ModalErrorBoundary";
-import { useBitacoraModal } from "@/hooks/use-bitacora-modal";
 
-function DeferredModal({ open, children }: { open: boolean; children: ReactNode }) {
+type ModalOpenStore = <T>(selector: (state: { isOpen: boolean }) => T) => T;
+
+const StoreDeferredModal = memo(function StoreDeferredModal({
+  useStore,
+  Component,
+}: {
+  useStore: ModalOpenStore;
+  Component: ComponentType;
+}) {
+  const open = useStore((state) => state.isOpen);
   const [visited, setVisited] = useState(false);
-  useEffect(() => { if (open) setVisited(true); }, [open]);
+
+  useEffect(() => {
+    if (open) setVisited(true);
+  }, [open]);
+
   // Once opened, retain local form state and the original close/reset effects.
-  return open || visited ? <Suspense fallback={null}>{children}</Suspense> : null;
-}
+  return open || visited ? (
+    <Suspense fallback={null}>
+      <Component />
+    </Suspense>
+  ) : null;
+});
+
+const BitacoraDeferredModal = memo(function BitacoraDeferredModal() {
+  const open = useBitacoraModal((state) => state.isOpen);
+  const closeBitacoraModal = useBitacoraModal((state) => state.onClose);
+  const [visited, setVisited] = useState(false);
+
+  useEffect(() => {
+    if (open) setVisited(true);
+  }, [open]);
+
+  return (
+    <ModalErrorBoundary modalName="BitacoraModal" onClose={closeBitacoraModal}>
+      {open || visited ? (
+        <Suspense fallback={null}>
+          <BitacoraModal />
+        </Suspense>
+      ) : null}
+    </ModalErrorBoundary>
+  );
+});
+
+const MODAL_REGISTRATIONS: Array<{ useStore: ModalOpenStore; Component: ComponentType }> = [
+  { useStore: useSeeTransactionsDetailsModalOpen, Component: SeeTransactionsDetailsModal },
+  { useStore: useSeeSalesTransactionsDetailsModalOpen, Component: SeeSalesTransactionsDetailsModal },
+  { useStore: useAddPaymentModalOpen, Component: AddPaymentModal },
+  { useStore: useAddSalePaymentModalOpen, Component: AddSalePaymentModal },
+  { useStore: useEditPaymentModalOpen, Component: EditPaymentModal },
+  { useStore: useAggregatedDetailsModalOpen, Component: AggregatedDetailsModal },
+  { useStore: useAddPartidaModalOpen, Component: AddPartidaModal },
+  { useStore: useUploadTransactionsModalOpen, Component: UploadTransactionsModal },
+  { useStore: useTransactionDetailsModalOpen, Component: TransactionDetailsModal },
+  { useStore: useSaleTransactionDetailsModalOpen, Component: SaleTransactionDetailsModal },
+  { useStore: useSaleTransactionConceptosModalOpen, Component: SaleTransactionConceptosModal },
+  { useStore: useSaleTransactionDocumentosModalOpen, Component: SaleTransactionDocumentosModal },
+  { useStore: useTransactionConceptosModalOpen, Component: TransactionConceptosModal },
+  { useStore: useTransactionDocumentosModalOpen, Component: TransactionDocumentosModal },
+  { useStore: useUploadDocumentsModalOpen, Component: UploadDocumentsModal },
+  { useStore: useUploadProyectoDocumentsModalOpen, Component: UploadProyectoDocumentsModal },
+  { useStore: useUploadProjectTransactionsModalOpen, Component: UploadProjectTransactionsModal },
+  { useStore: useAddProyectoModalOpen, Component: AddProyectoModal },
+  { useStore: useEditProyectoModalOpen, Component: EditProyectoModal },
+  { useStore: useUploadProjectionsModalOpen, Component: UploadProjectionsModal },
+  { useStore: useEditTransactionModalOpen, Component: EditTransactionModal },
+  { useStore: useAddSalesProjectModalOpen, Component: AddSalesProjectModal },
+  { useStore: useEditSalesProjectModalOpen, Component: EditSalesProjectModal },
+  { useStore: useUploadSalesProjectTransactionsModalOpen, Component: UploadSalesProjectTransactionsModal },
+  { useStore: useUploadSalesProyectoDocumentsModalOpen, Component: UploadSalesProyectoDocumentsModal },
+];
 
 export const ModalProvider = ({ includeBitacora = false }: { includeBitacora?: boolean }) => {
-  const SeeTransactionsDetailsModalOpen = useSeeTransactionsDetailsModalOpen(state => state.isOpen);
-  const AddPaymentModalOpen = useAddPaymentModalOpen(state => state.isOpen);
-  const EditPaymentModalOpen = useEditPaymentModalOpen(state => state.isOpen);
-  const AggregatedDetailsModalOpen = useAggregatedDetailsModalOpen(state => state.isOpen);
-  const AddPartidaModalOpen = useAddPartidaModalOpen(state => state.isOpen);
-  const UploadTransactionsModalOpen = useUploadTransactionsModalOpen(state => state.isOpen);
-  const TransactionDetailsModalOpen = useTransactionDetailsModalOpen(state => state.isOpen);
-  const TransactionConceptosModalOpen = useTransactionConceptosModalOpen(state => state.isOpen);
-  const TransactionDocumentosModalOpen = useTransactionDocumentosModalOpen(state => state.isOpen);
-  const UploadDocumentsModalOpen = useUploadDocumentsModalOpen(state => state.isOpen);
-  const UploadProyectoDocumentsModalOpen = useUploadProyectoDocumentsModalOpen(state => state.isOpen);
-  const UploadProjectTransactionsModalOpen = useUploadProjectTransactionsModalOpen(state => state.isOpen);
-  const AddProyectoModalOpen = useAddProyectoModalOpen(state => state.isOpen);
-  const EditProyectoModalOpen = useEditProyectoModalOpen(state => state.isOpen);
-  const UploadProjectionsModalOpen = useUploadProjectionsModalOpen(state => state.isOpen);
-  const EditTransactionModalOpen = useEditTransactionModalOpen(state => state.isOpen);
-  const AddSalesProjectModalOpen = useAddSalesProjectModalOpen(state => state.isOpen);
-  const EditSalesProjectModalOpen = useEditSalesProjectModalOpen(state => state.isOpen);
-  const UploadSalesProjectTransactionsModalOpen = useUploadSalesProjectTransactionsModalOpen(state => state.isOpen);
-  const UploadSalesProyectoDocumentsModalOpen = useUploadSalesProyectoDocumentsModalOpen(state => state.isOpen);
-  const SaleTransactionDetailsModalOpen = useSaleTransactionDetailsModalOpen(state => state.isOpen);
-  const SaleTransactionConceptosModalOpen = useSaleTransactionConceptosModalOpen(state => state.isOpen);
-  const SaleTransactionDocumentosModalOpen = useSaleTransactionDocumentosModalOpen(state => state.isOpen);
-  const SeeSalesTransactionsDetailsModalOpen = useSeeSalesTransactionsDetailsModalOpen(state => state.isOpen);
-  const AddSalePaymentModalOpen = useAddSalePaymentModalOpen(state => state.isOpen);
-  const BitacoraModalOpen = useBitacoraModalOpen(state => state.isOpen);
   const [isMounted, setIsMounted] = useState(false);
-  const closeBitacoraModal = useBitacoraModal((state) => state.onClose);
 
   useEffect(() => {
     setIsMounted(true);
@@ -102,36 +140,12 @@ export const ModalProvider = ({ includeBitacora = false }: { includeBitacora?: b
     return null;
   }
 
-  return <>
-    <DeferredModal open={SeeTransactionsDetailsModalOpen}><SeeTransactionsDetailsModal /></DeferredModal>
-    <DeferredModal open={SeeSalesTransactionsDetailsModalOpen}><SeeSalesTransactionsDetailsModal /></DeferredModal>
-    <DeferredModal open={AddPaymentModalOpen}><AddPaymentModal /></DeferredModal>
-    <DeferredModal open={AddSalePaymentModalOpen}><AddSalePaymentModal /></DeferredModal>
-    <DeferredModal open={EditPaymentModalOpen}><EditPaymentModal /></DeferredModal>
-    <DeferredModal open={AggregatedDetailsModalOpen}><AggregatedDetailsModal /></DeferredModal>
-    <DeferredModal open={AddPartidaModalOpen}><AddPartidaModal /></DeferredModal>
-    <DeferredModal open={UploadTransactionsModalOpen}><UploadTransactionsModal /></DeferredModal>
-    <DeferredModal open={TransactionDetailsModalOpen}><TransactionDetailsModal /></DeferredModal>
-    <DeferredModal open={SaleTransactionDetailsModalOpen}><SaleTransactionDetailsModal /></DeferredModal>
-    <DeferredModal open={SaleTransactionConceptosModalOpen}><SaleTransactionConceptosModal /></DeferredModal>
-    <DeferredModal open={SaleTransactionDocumentosModalOpen}><SaleTransactionDocumentosModal /></DeferredModal>
-    <DeferredModal open={TransactionConceptosModalOpen}><TransactionConceptosModal /></DeferredModal>
-    <DeferredModal open={TransactionDocumentosModalOpen}><TransactionDocumentosModal /></DeferredModal>
-    <DeferredModal open={UploadDocumentsModalOpen}><UploadDocumentsModal /></DeferredModal>
-    <DeferredModal open={UploadProyectoDocumentsModalOpen}><UploadProyectoDocumentsModal /></DeferredModal>
-    <DeferredModal open={UploadProjectTransactionsModalOpen}><UploadProjectTransactionsModal /></DeferredModal>
-    <DeferredModal open={AddProyectoModalOpen}><AddProyectoModal /></DeferredModal>
-    <DeferredModal open={EditProyectoModalOpen}><EditProyectoModal /></DeferredModal>
-    <DeferredModal open={UploadProjectionsModalOpen}><UploadProjectionsModal /></DeferredModal>
-    <DeferredModal open={EditTransactionModalOpen}><EditTransactionModal /></DeferredModal>
-    <DeferredModal open={AddSalesProjectModalOpen}><AddSalesProjectModal /></DeferredModal>
-    <DeferredModal open={EditSalesProjectModalOpen}><EditSalesProjectModal /></DeferredModal>
-    <DeferredModal open={UploadSalesProjectTransactionsModalOpen}><UploadSalesProjectTransactionsModal /></DeferredModal>
-    <DeferredModal open={UploadSalesProyectoDocumentsModalOpen}><UploadSalesProyectoDocumentsModal /></DeferredModal>
-    {includeBitacora && (
-      <ModalErrorBoundary modalName="BitacoraModal" onClose={closeBitacoraModal}>
-        <DeferredModal open={BitacoraModalOpen}><BitacoraModal /></DeferredModal>
-      </ModalErrorBoundary>
-    )}
-  </>;
+  return (
+    <>
+      {MODAL_REGISTRATIONS.map(({ useStore, Component }, index) => (
+        <StoreDeferredModal key={index} useStore={useStore} Component={Component} />
+      ))}
+      {includeBitacora && <BitacoraDeferredModal />}
+    </>
+  );
 };

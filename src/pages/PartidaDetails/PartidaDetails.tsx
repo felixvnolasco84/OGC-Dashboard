@@ -2,7 +2,7 @@ import { useQuery, useQueries } from "convex/react";
 import { useMemo } from "react";
 import { api } from "../../../convex/_generated/api";
 import { Doc, Id } from "convex/_generated/dataModel";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useAddPaymentModal } from "@/hooks/add-payment-modal";
 import { useEditPaymentModal } from "@/hooks/edit-payment-modal";

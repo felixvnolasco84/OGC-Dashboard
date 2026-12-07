@@ -1,6 +1,5 @@
 import { ReactNode } from "react";
-import { Navigate } from "react-router-dom";
-import { useParams } from "react-router";
+import { Navigate, useParams } from "react-router";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useConvexAuth } from "convex/react";

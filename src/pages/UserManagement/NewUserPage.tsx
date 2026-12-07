@@ -1,6 +1,6 @@
 import { FormEvent, useMemo, useState } from "react";
 import { useAction, useQuery } from "convex/react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { ArrowLeft, Loader2, MailPlus, Shield, User, Eye, Package } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";

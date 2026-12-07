@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { useSeeSalesPaymentDetailsModal } from "@/hooks/see-sales-transactions-details";
 import { useAggregatedDetailsModal } from "@/hooks/aggregated-details-modal";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import EditSalesPartidaForm from "../Forms/EditSalesPartidaForm";
