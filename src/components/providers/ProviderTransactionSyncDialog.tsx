@@ -140,11 +140,11 @@ function statusLabel(status: SyncStatus) {
 
 function statusClassName(status: SyncStatus) {
   switch (status) {
-    case "matched": return "border-green-200 bg-green-50 text-green-700";
-    case "conflict": return "border-red-200 bg-red-50 text-red-700";
+    case "matched": return "border-success-border bg-success-muted text-success";
+    case "conflict": return "border-danger-border bg-danger-muted text-danger";
     case "unmatched":
     case "archived":
-    case "missing_name": return "border-amber-200 bg-amber-50 text-amber-800";
+    case "missing_name": return "border-warning-border bg-warning-muted text-warning";
     case "already_assigned": return "border-border bg-background text-muted-foreground";
   }
 }
@@ -296,7 +296,7 @@ export default function ProviderTransactionSyncDialog({
           )}
 
           {error && !busy && (
-            <div className="flex items-start gap-2 border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            <div className="flex items-start gap-2 border border-danger-border bg-danger-muted p-3 text-sm text-danger">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -307,12 +307,12 @@ export default function ProviderTransactionSyncDialog({
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 <div className="bg-background p-3 text-center"><strong className="text-2xl">{preview.counts.scanned}</strong><p className="text-xs text-muted-foreground">Revisadas</p></div>
                 <div className="bg-background p-3 text-center"><strong className="text-2xl">{preview.counts.scanned - preview.counts.already_assigned}</strong><p className="text-xs text-muted-foreground">Sin proveedor</p></div>
-                <div className="bg-green-50 p-3 text-center"><strong className="text-2xl text-green-700">{preview.counts.matched}</strong><p className="text-xs text-green-700">Se vincularán</p></div>
-                <div className="bg-amber-50 p-3 text-center"><strong className="text-2xl text-amber-800">{unresolvedCount(preview.counts)}</strong><p className="text-xs text-amber-800">Pendientes</p></div>
+                <div className="bg-success-muted p-3 text-center"><strong className="text-2xl text-success">{preview.counts.matched}</strong><p className="text-xs text-success">Se vincularán</p></div>
+                <div className="bg-warning-muted p-3 text-center"><strong className="text-2xl text-warning">{unresolvedCount(preview.counts)}</strong><p className="text-xs text-warning">Pendientes</p></div>
               </div>
 
               {preview.counts.matched === 0 && (
-                <div className="flex items-start gap-2 border border-blue-200 bg-blue-50 p-3 text-sm text-blue-700">
+                <div className="flex items-start gap-2 border border-info-border bg-info-muted p-3 text-sm text-info">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>No hay coincidencias nuevas para sincronizar con el alcance seleccionado.</span>
                 </div>
@@ -360,7 +360,7 @@ export default function ProviderTransactionSyncDialog({
 
           {result && (
             <div className="space-y-4">
-              <div className="flex items-start gap-3 border border-green-200 bg-green-50 p-4 text-green-800">
+              <div className="flex items-start gap-3 border border-success-border bg-success-muted p-4 text-success">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
                 <div>
                   <p className="font-medium">Sincronización completada</p>
@@ -368,8 +368,8 @@ export default function ProviderTransactionSyncDialog({
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-3">
-                <div className="bg-green-50 p-3 text-center"><strong className="text-2xl text-green-700">{result.counts.updated}</strong><p className="text-xs text-green-700">Vinculadas</p></div>
-                <div className="bg-amber-50 p-3 text-center"><strong className="text-2xl text-amber-800">{unresolvedCount(result.counts)}</strong><p className="text-xs text-amber-800">Pendientes</p></div>
+                <div className="bg-success-muted p-3 text-center"><strong className="text-2xl text-success">{result.counts.updated}</strong><p className="text-xs text-success">Vinculadas</p></div>
+                <div className="bg-warning-muted p-3 text-center"><strong className="text-2xl text-warning">{unresolvedCount(result.counts)}</strong><p className="text-xs text-warning">Pendientes</p></div>
                 <div className="bg-background p-3 text-center"><strong className="text-2xl">{result.counts.already_assigned}</strong><p className="text-xs text-muted-foreground">Ya asignadas</p></div>
               </div>
             </div>

@@ -56,6 +56,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { formatDate as formatSharedDate, formatDateTime as formatSharedDateTime } from "@/lib/format";
 import { STATIC_NEUTRAL_COLORS } from "@/lib/design-tokens";
 import type {
   PartidaSummary,
@@ -107,22 +108,22 @@ import { toast } from "sonner";
 const CATEGORY_OPTIONS = ["General", "Acabados", "Instalaciones", "Obra", "Finanzas", "Documentos", "Requisicion", "Bitacora"];
 const GENERAL_SCOPE = "__general__";
 const TASK_UI_COLORS = {
-  pending: "hsl(var(--disabled-foreground))",
-  blue: "#76AFD9",
-  green: "#50AC66",
+  pending: "hsl(var(--subtle-foreground))",
+  blue: "hsl(var(--status-info))",
+  green: "hsl(var(--status-success))",
   itemBg: "transparent",
-  projectHeaderBorder: "#EEEEEE",
-  tableBorder: "rgb(240, 240, 240)",
-  pendingIcon: "rgb(173, 173, 173)",
+  projectHeaderBorder: "hsl(var(--border))",
+  tableBorder: "hsl(var(--border))",
+  pendingIcon: "hsl(var(--subtle-foreground))",
 };
 const TASK_TABLE_GRID = "grid-cols-[minmax(0,1fr)] md:grid-cols-[repeat(2,minmax(0,1fr))] md:gap-x-6 md:gap-y-3 min-[1440px]:grid-cols-[minmax(0,1.45fr)_minmax(0,0.9fr)_minmax(0,0.74fr)_minmax(0,0.78fr)_minmax(0,0.68fr)_minmax(0,0.72fr)_minmax(0,0.9fr)_32px] min-[1440px]:gap-4";
 const TASK_TITLE_CELL = "min-w-0 md:col-span-2 min-[1440px]:col-span-1";
 const TASK_FIELD_CELL = "min-w-0 space-y-1 min-[1440px]:space-y-0";
 const TASK_ACTION_CELL = "flex min-w-0 justify-end md:col-span-1 min-[1440px]:col-span-1";
-const TASK_MOBILE_LABEL = "block text-xs font-medium text-disabled-foreground min-[1440px]:hidden";
-const TASK_VALUE_TEXT = "text-disabled-foreground";
-const TASK_COLUMN_TEXT = "text-[14px] text-muted-foreground";
-const TASK_CHECKBOX_CLASS = "h-[14px] w-[14px] !rounded-[4px] border-border shadow-none [&_svg]:h-3 [&_svg]:w-3 data-[state=checked]:border-[#50AC66] data-[state=checked]:bg-[#50AC66] data-[state=checked]:text-on-color";
+const TASK_MOBILE_LABEL = "block text-xs font-medium text-subtle-foreground min-[1440px]:hidden";
+const TASK_VALUE_TEXT = "text-subtle-foreground";
+const TASK_COLUMN_TEXT = "text-sm text-muted-foreground";
+const TASK_CHECKBOX_CLASS = "h-3.5 w-3.5 !rounded-sm border-border shadow-none [&_svg]:h-3 [&_svg]:w-3 data-[state=checked]:border-success data-[state=checked]:bg-success data-[state=checked]:text-on-color";
 
 const LABEL_COLORS = [
   "#00a884",
@@ -164,13 +165,13 @@ const DEFAULT_STATUS_LABELS: TaskLabelOption[] = [
   { id: "Pendiente", label: "Pendiente", color: TASK_UI_COLORS.pending },
   { id: "En progreso", label: "En progreso", color: TASK_UI_COLORS.blue },
   { id: "Completada", label: "Completada", color: TASK_UI_COLORS.green },
-  { id: "Bloqueada", label: "Bloqueada", color: "#E75F79" },
+  { id: "Bloqueada", label: "Bloqueada", color: "hsl(var(--status-danger))" },
   { id: "Cancelada", label: "Cancelada", color: TASK_UI_COLORS.pending },
 ];
 
 const DEFAULT_PRIORITY_LABELS: TaskLabelOption[] = [
-  { id: "Urgente", label: "Urgente", color: "#E75F79" },
-  { id: "Alta", label: "Alta", color: "#F4BF4F" },
+  { id: "Urgente", label: "Urgente", color: "hsl(var(--status-danger))" },
+  { id: "Alta", label: "Alta", color: "hsl(var(--status-warning))" },
   { id: "Media", label: "Media", color: TASK_UI_COLORS.green },
   { id: "Baja", label: "Baja", color: TASK_UI_COLORS.pending },
 ];
@@ -208,11 +209,7 @@ function isOverdue(task: Task) {
 
 function formatDate(date?: string) {
   if (!date) return "-";
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(`${date}T00:00:00`));
+  return formatSharedDate(new Date(`${date}T00:00:00`), { fallback: "-" });
 }
 
 function relativeDueDateLabel(date?: string) {
@@ -342,28 +339,21 @@ function TaskDropLine({ edge }: { edge: "before" | "after" }) {
 }
 
 function formatDateTime(timestamp?: number) {
-  if (!timestamp) return "-";
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(timestamp));
+  return formatSharedDateTime(timestamp, { fallback: "-" });
 }
 
 function statusClass(status: string) {
   switch (status) {
     case "Completada":
-      return "bg-green-50 text-green-700 border-green-200";
+      return "bg-success-muted text-success border-success-border";
     case "En progreso":
-      return "bg-blue-50 text-blue-700 border-blue-200";
+      return "bg-info-muted text-info border-info-border";
     case "Bloqueada":
-      return "bg-red-50 text-red-700 border-red-200";
+      return "bg-danger-muted text-danger border-danger-border";
     case "Cancelada":
       return "bg-muted text-muted-foreground border-border";
     default:
-      return "bg-amber-50 text-amber-700 border-amber-200";
+      return "bg-warning-muted text-warning border-warning-border";
   }
 }
 
@@ -371,13 +361,13 @@ function priorityClass(priority: string) {
   if (!priority) return "bg-background text-muted-foreground border-border";
   switch (priority) {
     case "Urgente":
-      return "bg-red-50 text-red-700 border-red-200";
+      return "bg-danger-muted text-danger border-danger-border";
     case "Alta":
-      return "bg-orange-50 text-orange-700 border-orange-200";
+      return "bg-warning-muted text-warning border-warning-border";
     case "Baja":
       return "bg-background text-muted-foreground border-border";
     default:
-      return "bg-indigo-50 text-indigo-700 border-indigo-200";
+      return "bg-info-muted text-info border-info-border";
   }
 }
 
@@ -534,7 +524,7 @@ function InlineLabelValue({ value, labels }: { value: string; labels: TaskLabelO
   const activeLabel = labelForValue(value, labels);
 
   return (
-    <div className="flex h-9 min-w-0 items-center gap-2 px-2 text-sm font-normal text-disabled-foreground min-[1440px]:h-8">
+    <div className="flex h-9 min-w-0 items-center gap-2 px-2 text-sm font-normal text-subtle-foreground min-[1440px]:h-8">
       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: activeLabel.color }} />
       <span className="truncate">{activeLabel.label}</span>
     </div>
@@ -567,7 +557,7 @@ function InlineDatePicker({
           disabled={disabled}
           className={cn(
             "h-9 w-full min-w-0 justify-start rounded-none border-0 bg-transparent px-0 text-left text-sm font-normal shadow-none hover:bg-transparent min-[1440px]:h-6",
-            overdue ? "font-medium text-red-600" : TASK_VALUE_TEXT
+            overdue ? "font-medium text-destructive" : TASK_VALUE_TEXT
           )}
         >
           {displayValue}
@@ -674,7 +664,7 @@ function InlineLabelPicker({
           type="button"
           disabled={disabled}
           className={cn(
-            "h-9 w-full min-w-0 justify-start gap-2 rounded-md border border-transparent bg-transparent px-2 text-sm font-normal text-disabled-foreground shadow-none hover:border-border hover:bg-card hover:text-muted-foreground min-[1440px]:h-8",
+            "h-9 w-full min-w-0 justify-start gap-2 rounded-md border border-transparent bg-transparent px-2 text-sm font-normal text-subtle-foreground shadow-none hover:border-border hover:bg-card hover:text-muted-foreground min-[1440px]:h-8",
             open && "border-border bg-card text-muted-foreground ring-1 ring-ring"
           )}
         >
@@ -687,13 +677,14 @@ function InlineLabelPicker({
         {editing ? (
           <>
             <div className="p-3 pb-2">
-              <p className="mb-2 px-1 text-xs font-medium text-disabled-foreground">Estado</p>
+              <p className="mb-2 px-1 text-xs font-medium text-subtle-foreground">Estado</p>
               <div className="space-y-0.5">
                 {draftLabels.map((label) => (
                   <div key={label.id} className="relative flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setColorTargetId(colorTargetId === label.id ? null : label.id)}
+                      aria-label={`Cambiar color de ${label.label || "estado"}`}
                       className="shrink-0 rounded p-1 hover:bg-muted"
                     >
                       <span className="block h-3 w-3 rounded-full" style={{ backgroundColor: label.color }} />
@@ -708,9 +699,10 @@ function InlineLabelPicker({
                       variant="ghost"
                       size="icon"
                       onClick={() => setDraftLabels((current) => current.filter((item) => item.id !== label.id))}
-                      className="h-7 w-7 shrink-0 text-disabled-foreground hover:text-[#E75F79]"
+                      aria-label={`Eliminar ${label.label || "estado"}`}
+                      className="h-7 w-7 shrink-0 text-subtle-foreground hover:text-destructive"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                     {colorTargetId === label.id && (
                       <div className="absolute left-0 top-full z-50 mt-1 grid w-40 grid-cols-4 gap-2 rounded-md border border-border bg-card p-3 shadow-xl">
@@ -732,7 +724,7 @@ function InlineLabelPicker({
                   </div>
                 ))}
               </div>
-              <Button type="button" variant="ghost" onClick={addDraftLabel} className="mt-2 h-8 w-full gap-2 text-xs text-disabled-foreground hover:text-muted-foreground">
+              <Button type="button" variant="ghost" onClick={addDraftLabel} className="mt-2 h-8 w-full gap-2 text-xs text-subtle-foreground hover:text-muted-foreground">
                 <Plus className="h-3.5 w-3.5" />
                 Nueva etiqueta
               </Button>
@@ -746,7 +738,7 @@ function InlineLabelPicker({
         ) : (
           <>
             <div className="p-3 pb-2">
-              <p className="mb-2 px-1 text-xs font-medium text-disabled-foreground">Estado</p>
+              <p className="mb-2 px-1 text-xs font-medium text-subtle-foreground">Estado</p>
               <div className="space-y-0.5">
                 {labels.map((label) => (
                   <button
@@ -765,7 +757,7 @@ function InlineLabelPicker({
               </div>
             </div>
             <div className="border-t border-border p-2">
-              <Button type="button" variant="ghost" onClick={() => setEditing(true)} className="h-8 w-full gap-2 text-xs text-disabled-foreground hover:text-muted-foreground">
+              <Button type="button" variant="ghost" onClick={() => setEditing(true)} className="h-8 w-full gap-2 text-xs text-subtle-foreground hover:text-muted-foreground">
                 <Pencil className="h-3.5 w-3.5" />
                 Editar etiquetas
               </Button>
@@ -844,7 +836,7 @@ function InlinePriorityPicker({
           variant="ghost"
           disabled={disabled}
           className={cn(
-            "h-9 w-full min-w-0 justify-start gap-2 rounded-md border border-transparent bg-transparent px-2 text-sm font-normal text-disabled-foreground shadow-none hover:border-border hover:bg-card hover:text-muted-foreground min-[1440px]:h-8",
+            "h-9 w-full min-w-0 justify-start gap-2 rounded-md border border-transparent bg-transparent px-2 text-sm font-normal text-subtle-foreground shadow-none hover:border-border hover:bg-card hover:text-muted-foreground min-[1440px]:h-8",
             open && "border-border bg-card text-muted-foreground ring-1 ring-ring"
           )}
         >
@@ -860,13 +852,14 @@ function InlinePriorityPicker({
         {editing ? (
           <>
             <div className="p-3 pb-2">
-              <p className="mb-2 px-1 text-xs font-medium text-disabled-foreground">Prioridad</p>
+              <p className="mb-2 px-1 text-xs font-medium text-subtle-foreground">Prioridad</p>
               <div className="space-y-0.5">
                 {draftLabels.map((label) => (
                   <div key={label.id} className="relative flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setColorTargetId(colorTargetId === label.id ? null : label.id)}
+                      aria-label={`Cambiar color de ${label.label || "prioridad"}`}
                       className="shrink-0 rounded p-1 hover:bg-muted"
                     >
                       <span
@@ -884,9 +877,10 @@ function InlinePriorityPicker({
                       variant="ghost"
                       size="icon"
                       onClick={() => setDraftLabels((current) => current.filter((item) => item.id !== label.id))}
-                      className="h-7 w-7 shrink-0 text-disabled-foreground hover:text-[#E75F79]"
+                      aria-label={`Eliminar ${label.label || "prioridad"}`}
+                      className="h-7 w-7 shrink-0 text-subtle-foreground hover:text-destructive"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                     {colorTargetId === label.id && (
                       <div className="absolute left-0 top-full z-50 mt-1 grid w-40 grid-cols-4 gap-2 rounded-md border border-border bg-card p-3 shadow-xl">
@@ -908,7 +902,7 @@ function InlinePriorityPicker({
                   </div>
                 ))}
               </div>
-              <Button type="button" variant="ghost" onClick={addDraftLabel} className="mt-2 h-8 w-full gap-2 text-xs text-disabled-foreground hover:text-muted-foreground">
+              <Button type="button" variant="ghost" onClick={addDraftLabel} className="mt-2 h-8 w-full gap-2 text-xs text-subtle-foreground hover:text-muted-foreground">
                 <Plus className="h-3.5 w-3.5" />
                 Nueva prioridad
               </Button>
@@ -922,7 +916,7 @@ function InlinePriorityPicker({
         ) : (
           <>
             <div className="p-3 pb-2">
-              <p className="mb-2 px-1 text-xs font-medium text-disabled-foreground">Prioridad</p>
+              <p className="mb-2 px-1 text-xs font-medium text-subtle-foreground">Prioridad</p>
               <div className="space-y-0.5">
                 {labels.map((label) => (
                   <button
@@ -944,7 +938,7 @@ function InlinePriorityPicker({
                 <button
                   type="button"
                   onClick={() => handleSelect("")}
-                  className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-sm text-disabled-foreground hover:bg-muted"
+                  className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-sm text-subtle-foreground hover:bg-muted"
                 >
                   <Ban className="h-4 w-4 shrink-0" />
                   <span>Limpiar</span>
@@ -952,7 +946,7 @@ function InlinePriorityPicker({
               </div>
             </div>
             <div className="border-t border-border p-2">
-              <Button type="button" variant="ghost" onClick={() => setEditing(true)} className="h-8 w-full gap-2 text-xs text-disabled-foreground hover:text-muted-foreground">
+              <Button type="button" variant="ghost" onClick={() => setEditing(true)} className="h-8 w-full gap-2 text-xs text-subtle-foreground hover:text-muted-foreground">
                 <Pencil className="h-3.5 w-3.5" />
                 Editar etiquetas
               </Button>
@@ -1001,7 +995,7 @@ function InlineSingleSelectPicker({
           variant="ghost"
           disabled={disabled}
           className={cn(
-            "h-9 w-full min-w-0 justify-start gap-2 rounded-md border border-transparent bg-transparent px-2 text-sm font-normal text-disabled-foreground shadow-none hover:border-border hover:bg-card hover:text-muted-foreground min-[1440px]:h-8",
+            "h-9 w-full min-w-0 justify-start gap-2 rounded-md border border-transparent bg-transparent px-2 text-sm font-normal text-subtle-foreground shadow-none hover:border-border hover:bg-card hover:text-muted-foreground min-[1440px]:h-8",
             open && "border-border bg-card text-muted-foreground ring-1 ring-ring"
           )}
         >
@@ -1011,7 +1005,7 @@ function InlineSingleSelectPicker({
       <DropdownMenuContent align="start" sideOffset={6} className="w-72 overflow-hidden border-border bg-card p-0 text-foreground shadow-xl">
         <div className="border-b border-border p-3">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
@@ -1039,7 +1033,7 @@ function InlineSingleSelectPicker({
             </button>
           ))}
           {filteredOptions.length === 0 && (
-            <p className="px-3 py-6 text-center text-sm text-disabled-foreground">Sin resultados</p>
+            <p className="px-3 py-6 text-center text-sm text-subtle-foreground">Sin resultados</p>
           )}
         </div>
       </DropdownMenuContent>
@@ -1103,7 +1097,7 @@ function InlineAssigneePicker({
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-disabled text-xs font-medium text-muted-foreground">
                 {userInitials(assignedUsers[0])}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm leading-4 text-disabled-foreground">
+              <span className="min-w-0 flex-1 truncate text-sm leading-4 text-subtle-foreground">
                 {assignedUsers.map((user) => user.name || user.email).join(", ")}
               </span>
             </>
@@ -1112,7 +1106,7 @@ function InlineAssigneePicker({
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-disabled text-xs font-medium text-muted-foreground">
                 -
               </span>
-              <span className="text-sm text-disabled-foreground">Sin asignar</span>
+              <span className="text-sm text-subtle-foreground">Sin asignar</span>
             </>
           )}
         </button>
@@ -1127,31 +1121,31 @@ function InlineAssigneePicker({
                 onClick={() => toggleUser(user._id)}
                 className="inline-flex h-7 items-center gap-1.5 rounded-md bg-muted px-2 text-xs text-foreground hover:bg-disabled"
               >
-                <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card text-[10px] font-medium text-muted-foreground">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card text-2xs font-medium text-muted-foreground">
                   {userInitials(user)}
                 </span>
                 <span className="max-w-36 truncate">{user.name || user.email}</span>
                 <X className="h-3 w-3" />
               </button>
             )) : (
-              <span className="text-sm text-disabled-foreground">Selecciona responsables</span>
+              <span className="text-sm text-subtle-foreground">Selecciona responsables</span>
             )}
           </div>
           <div className="relative mt-3">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Buscar nombres, roles o equipos"
               className="h-9 pl-9 pr-9"
             />
-            <CircleAlert className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-disabled-foreground" />
+            <CircleAlert className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle-foreground" />
           </div>
         </div>
         <div className="max-h-72 overflow-y-auto p-2">
           <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">Personas sugeridas</p>
           {!assignableUsers && (
-            <div className="flex h-24 items-center justify-center text-disabled-foreground">
+            <div className="flex h-24 items-center justify-center text-subtle-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
             </div>
           )}
@@ -1249,7 +1243,7 @@ function InlinePartidaPicker({
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-xs font-medium text-muted-foreground">
                 {selectedPartidas.length}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm leading-4 text-disabled-foreground">
+              <span className="min-w-0 flex-1 truncate text-sm leading-4 text-subtle-foreground">
                 {selectedPartidas.map(partidaDisplayName).join(", ")}
               </span>
             </>
@@ -1258,7 +1252,7 @@ function InlinePartidaPicker({
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-disabled text-xs font-medium text-muted-foreground">
                 -
               </span>
-              <span className="text-sm text-disabled-foreground">Sin partidas</span>
+              <span className="text-sm text-subtle-foreground">Sin partidas</span>
             </>
           )}
         </button>
@@ -1277,24 +1271,24 @@ function InlinePartidaPicker({
                 <X className="h-3 w-3" />
               </button>
             )) : (
-              <span className="text-sm text-disabled-foreground">Selecciona partidas</span>
+              <span className="text-sm text-subtle-foreground">Selecciona partidas</span>
             )}
           </div>
           <div className="relative mt-3">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Buscar partidas"
               className="h-9 pl-9 pr-9"
             />
-            <CircleAlert className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-disabled-foreground" />
+            <CircleAlert className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle-foreground" />
           </div>
         </div>
         <div className="max-h-72 overflow-y-auto p-2">
           <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">Partidas del proyecto</p>
           {!projectPartidas && (
-            <div className="flex h-24 items-center justify-center text-disabled-foreground">
+            <div className="flex h-24 items-center justify-center text-subtle-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
             </div>
           )}
@@ -1395,7 +1389,7 @@ const InlineAssigneePickerForCreate = React.memo(function InlineAssigneePickerFo
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-disabled text-xs font-medium text-muted-foreground">
                 {userInitials(assignedUsers[0])}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm leading-4 text-disabled-foreground">
+              <span className="min-w-0 flex-1 truncate text-sm leading-4 text-subtle-foreground">
                 {assignedUsers.map((user) => user.name || user.email).join(", ")}
               </span>
             </>
@@ -1404,7 +1398,7 @@ const InlineAssigneePickerForCreate = React.memo(function InlineAssigneePickerFo
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-disabled text-xs font-medium text-muted-foreground">
                 -
               </span>
-              <span className="text-sm text-disabled-foreground">Sin asignar</span>
+              <span className="text-sm text-subtle-foreground">Sin asignar</span>
             </>
           )}
         </button>
@@ -1419,31 +1413,31 @@ const InlineAssigneePickerForCreate = React.memo(function InlineAssigneePickerFo
                 onClick={() => toggleUser(user._id)}
                 className="inline-flex h-7 items-center gap-1.5 rounded-md bg-muted px-2 text-xs text-foreground hover:bg-disabled"
               >
-                <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card text-[10px] font-medium text-muted-foreground">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border bg-card text-2xs font-medium text-muted-foreground">
                   {userInitials(user)}
                 </span>
                 <span className="max-w-36 truncate">{user.name || user.email}</span>
                 <X className="h-3 w-3" />
               </button>
             )) : (
-              <span className="text-sm text-disabled-foreground">Selecciona responsables</span>
+              <span className="text-sm text-subtle-foreground">Selecciona responsables</span>
             )}
           </div>
           <div className="relative mt-3">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Buscar nombres, roles o equipos"
               className="h-9 pl-9 pr-9"
             />
-            <CircleAlert className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-disabled-foreground" />
+            <CircleAlert className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle-foreground" />
           </div>
         </div>
         <div className="max-h-72 overflow-y-auto p-2">
           <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">Personas sugeridas</p>
           {!assignableUsers && (
-            <div className="flex h-24 items-center justify-center text-disabled-foreground">
+            <div className="flex h-24 items-center justify-center text-subtle-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
             </div>
           )}
@@ -1540,7 +1534,7 @@ const InlinePartidaPickerForCreate = React.memo(function InlinePartidaPickerForC
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-xs font-medium text-muted-foreground">
                 {selectedPartidas.length}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm leading-4 text-disabled-foreground">
+              <span className="min-w-0 flex-1 truncate text-sm leading-4 text-subtle-foreground">
                 {selectedPartidas.map(partidaDisplayName).join(", ")}
               </span>
             </>
@@ -1549,7 +1543,7 @@ const InlinePartidaPickerForCreate = React.memo(function InlinePartidaPickerForC
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-disabled text-xs font-medium text-muted-foreground">
                 -
               </span>
-              <span className="text-sm text-disabled-foreground">Sin partidas</span>
+              <span className="text-sm text-subtle-foreground">Sin partidas</span>
             </>
           )}
         </button>
@@ -1568,24 +1562,24 @@ const InlinePartidaPickerForCreate = React.memo(function InlinePartidaPickerForC
                 <X className="h-3 w-3" />
               </button>
             )) : (
-              <span className="text-sm text-disabled-foreground">Selecciona partidas</span>
+              <span className="text-sm text-subtle-foreground">Selecciona partidas</span>
             )}
           </div>
           <div className="relative mt-3">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Buscar partidas"
               className="h-9 pl-9 pr-9"
             />
-            <CircleAlert className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-disabled-foreground" />
+            <CircleAlert className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle-foreground" />
           </div>
         </div>
         <div className="max-h-72 overflow-y-auto p-2">
           <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">Partidas del proyecto</p>
           {!projectPartidas && (
-            <div className="flex h-24 items-center justify-center text-disabled-foreground">
+            <div className="flex h-24 items-center justify-center text-subtle-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
             </div>
           )}
@@ -2725,7 +2719,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
             onDragStart={(event) => beginTaskDrag(event, task)}
             onDragEnd={endTaskDrag}
             className={cn(
-              "flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-disabled-foreground transition active:cursor-grabbing min-[1440px]:h-5 min-[1440px]:w-4",
+              "flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-subtle-foreground transition active:cursor-grabbing min-[1440px]:h-5 min-[1440px]:w-4",
               draggingTaskId === task._id ? "opacity-100" : "opacity-40 group-hover:opacity-100"
             )}
             aria-label="Reordenar tarea"
@@ -2752,8 +2746,8 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   level > 0 && "text-muted-foreground"
                 )}
               />
-              {overdue && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-500" />}
-              {isSaving && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-disabled-foreground" />}
+              {overdue && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-destructive" />}
+              {isSaving && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-subtle-foreground" />}
             </div>
           </div>
         </div>
@@ -2828,8 +2822,8 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
           />
         </div>
         <div className={TASK_ACTION_CELL}>
-          <Button variant="ghost" size="icon" onClick={(event) => { event.stopPropagation(); setContextMenu({ task, x: event.clientX, y: event.clientY }); }} className="h-9 w-9 text-disabled-foreground hover:text-muted-foreground min-[1440px]:h-6 min-[1440px]:w-6">
-            <MoreHorizontal className="h-3.5 w-3.5" />
+          <Button variant="ghost" size="icon" aria-label={`Acciones de ${task.titulo}`} onClick={(event) => { event.stopPropagation(); setContextMenu({ task, x: event.clientX, y: event.clientY }); }} className="h-9 w-9 text-subtle-foreground hover:text-muted-foreground min-[1440px]:h-6 min-[1440px]:w-6">
+            <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -2887,7 +2881,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   onDragStart={(event) => beginTaskDrag(event, task)}
                   onDragEnd={endTaskDrag}
                   className={cn(
-                    "flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-disabled-foreground transition active:cursor-grabbing min-[1440px]:h-5 min-[1440px]:w-4",
+                    "flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-subtle-foreground transition active:cursor-grabbing min-[1440px]:h-5 min-[1440px]:w-4",
                     draggingTaskId === task._id ? "opacity-100" : "opacity-40 group-hover:opacity-100"
                   )}
                   aria-label="Reordenar tarea"
@@ -2901,6 +2895,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                       type="button"
                       onClick={() => toggleTaskCollapse(task._id)}
                       className="flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted min-[1440px]:h-5 min-[1440px]:w-5"
+                      aria-label={`${isTaskCollapsed ? "Expandir" : "Contraer"} subtareas de ${task.titulo}`}
                       aria-expanded={!isTaskCollapsed}
                     >
                       <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", isTaskCollapsed && "-rotate-90")} />
@@ -2932,7 +2927,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                           });
                         }
                       }}
-                      className="flex h-9 w-9 items-center justify-center rounded-sm text-disabled-foreground hover:bg-muted hover:text-muted-foreground min-[1440px]:h-5 min-[1440px]:w-5"
+                      className="flex h-9 w-9 items-center justify-center rounded-sm text-subtle-foreground hover:bg-muted hover:text-muted-foreground min-[1440px]:h-5 min-[1440px]:w-5"
                       aria-label="Agregar subtarea"
                     >
                       <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", addingSubtaskFor !== task._id && "-rotate-90")} />
@@ -2956,8 +2951,8 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                         task.parent_task && "text-muted-foreground"
                       )}
                     />
-                    {isOverdue(task) && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-red-500" />}
-                    {(inlineSavingId === task._id || updatingStatusId === task._id) && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-disabled-foreground" />}
+                    {isOverdue(task) && <CircleAlert className="h-3.5 w-3.5 shrink-0 text-destructive" />}
+                    {(inlineSavingId === task._id || updatingStatusId === task._id) && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-subtle-foreground" />}
                   </div>
                 </div>
               </div>
@@ -3032,8 +3027,8 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 />
               </div>
               <div className={TASK_ACTION_CELL}>
-                <Button variant="ghost" size="icon" onClick={(event) => { event.stopPropagation(); setContextMenu({ task, x: event.clientX, y: event.clientY }); }} className="h-9 w-9 text-disabled-foreground hover:text-muted-foreground min-[1440px]:h-6 min-[1440px]:w-6">
-                  <MoreHorizontal className="h-3.5 w-3.5" />
+                <Button variant="ghost" size="icon" aria-label={`Acciones de ${task.titulo}`} onClick={(event) => { event.stopPropagation(); setContextMenu({ task, x: event.clientX, y: event.clientY }); }} className="h-9 w-9 text-subtle-foreground hover:text-muted-foreground min-[1440px]:h-6 min-[1440px]:w-6">
+                  <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -3190,7 +3185,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                         </Select>
                       </div>
                       <div className={cn(TASK_ACTION_CELL, "items-center")}>
-                        {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin text-disabled-foreground" />}
+                        {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin text-subtle-foreground" />}
                       </div>
                     </div>
                   ) : (
@@ -3206,7 +3201,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                         setSubtaskPriority("Media");
                         setSubtaskPartidas([]);
                       }}
-                      className="flex h-6 items-center gap-2 text-xs text-disabled-foreground hover:text-disabled-foreground"
+                      className="flex h-6 items-center gap-2 text-xs text-subtle-foreground hover:text-foreground"
                       style={{ paddingLeft: 26 }}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -3224,7 +3219,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   if ((isProjectScoped && !proyecto) || !tareas || !proyectos) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-card">
-        <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
+        <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" />
       </div>
     );
   }
@@ -3253,10 +3248,10 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
               size="action"
               className="relative flex-1 rounded-sm border-border bg-card font-normal text-muted-foreground shadow-none hover:bg-card hover:text-muted-foreground sm:flex-none"
             >
-              <span className="h-3 w-3 rounded-full bg-[#50AC66]" />
+              <span className="h-3 w-3 rounded-full bg-success" />
               Notificaciones
               {unreadNotificationCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#50AC66] px-1.5 text-[11px] font-medium text-on-color">
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-success px-1.5 text-xs font-medium text-on-color">
                   {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
                 </span>
               )}
@@ -3440,7 +3435,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", isCollapsed && "-rotate-90")} />
                         <span className="min-w-0 flex-1 truncate font-medium text-muted-foreground">{group.projectName}</span>
                         <MoreHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <span className="ml-auto shrink-0 rounded-sm bg-muted px-3 py-2 text-xs text-disabled-foreground sm:px-4 min-[1440px]:px-6">
+                        <span className="ml-auto shrink-0 rounded-sm bg-muted px-3 py-2 text-xs text-subtle-foreground sm:px-4 min-[1440px]:px-6">
                           {group.tasks.reduce((count, task) => count + 1 + (projectedChildrenByGroup.get(`${group.projectId}:${task._id}`)?.length || 0), 0)} tareas
                         </span>
                       </button>
@@ -3462,13 +3457,13 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                                     <button
                                       type="button"
                                       onClick={() => toggleStatusCollapse(sectionKey)}
-                                      className="flex min-w-0 items-center gap-2 text-left text-[14px] text-muted-foreground hover:text-muted-foreground"
+                                      className="flex min-w-0 items-center gap-2 text-left text-sm text-muted-foreground hover:text-foreground"
                                       aria-expanded={!isStatusCollapsed}
                                     >
                                       <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", isStatusCollapsed && "-rotate-90")} />
                                       <StatusSectionIcon status={section.label.label} color={section.label.color} />
                                       <span>{section.label.label}</span>
-                                      <span className="text-xs text-disabled-foreground">{section.tasks.length}</span>
+                                      <span className="text-xs text-subtle-foreground">{section.tasks.length}</span>
                                     </button>
                                 </div>
                                 {!isStatusCollapsed && (
@@ -3604,7 +3599,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                                               <span className={TASK_VALUE_TEXT}>{group.projectName}</span>
                                             </div>
                                             <div className={cn(TASK_ACTION_CELL, "items-center")}>
-                                              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin text-disabled-foreground" />}
+                                              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin text-subtle-foreground" />}
                                             </div>
                                           </div>
                                         ) : (
@@ -3628,7 +3623,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                                               setNewTaskPriority("Media");
                                               setNewTaskPartidas([]);
                                             }}
-                                            className="flex h-6 items-center gap-2 text-xs text-disabled-foreground hover:text-disabled-foreground"
+                                            className="flex h-6 items-center gap-2 text-xs text-subtle-foreground hover:text-foreground"
                                           >
                                             <Plus className="h-3.5 w-3.5" />
                                             Agregar tarea
@@ -3739,7 +3734,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 <>
                   <CommandSeparator className="bg-disabled" />
                   <CommandGroup>
-                    <CommandItem onSelect={() => { setTaskToDelete(contextMenu.task); setContextMenu(null); }} className="text-red-600 data-[selected=true]:bg-red-50">
+                    <CommandItem onSelect={() => { setTaskToDelete(contextMenu.task); setContextMenu(null); }} className="text-destructive data-[selected=true]:bg-danger-muted">
                       <Trash2 className="h-4 w-4" />
                       Eliminar
                     </CommandItem>
@@ -3791,13 +3786,13 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
                 <Input
                   value={notificationSearch}
                   onChange={(event) => setNotificationSearch(event.target.value)}
                   aria-label="Buscar notificaciones por persona o tarea"
                   placeholder="Buscar notificaciones"
-                  className="min-h-11 border-border bg-card pl-9 text-foreground placeholder:text-disabled-foreground min-[480px]:min-h-0"
+                  className="min-h-11 border-border bg-card pl-9 text-foreground placeholder:text-subtle-foreground min-[480px]:min-h-0"
                 />
               </div>
               <button
@@ -3809,7 +3804,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 <span
                   className={cn(
                     "flex h-5 w-9 items-center rounded-full border border-border-strong p-0.5 transition",
-                    onlyUnreadNotifications ? "bg-blue-600" : "bg-disabled"
+                    onlyUnreadNotifications ? "bg-info" : "bg-disabled"
                   )}
                 >
                   <span
@@ -3825,7 +3820,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
 
             <div className="rounded-none border border-border bg-background p-4">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-blue-50 text-blue-600">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-info-muted text-info">
                   <Bell className="h-5 w-5" />
                 </div>
                 <div>
@@ -3841,7 +3836,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-medium text-foreground">Ultimos movimientos</h3>
                 {unreadNotificationCount > 0 && (
-                  <span className="rounded-full bg-blue-50 px-2 py-1 text-xs text-blue-700">
+                  <span className="rounded-full bg-info-muted px-2 py-1 text-xs text-info">
                     {unreadNotificationCount} sin leer
                   </span>
                 )}
@@ -3861,7 +3856,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                       className={cn(
                         "flex w-full gap-3 rounded-none border p-3 text-left transition hover:bg-background",
                         item.is_unread
-                          ? "border-blue-200 bg-blue-50"
+                          ? "border-info-border bg-info-muted"
                           : "border-border bg-card"
                       )}
                     >
@@ -3881,7 +3876,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                             {notificationLabel(item).toLowerCase()}{" "}
                             <span className="font-medium text-foreground">"{item.task.titulo}"</span>
                           </p>
-                          <span className="shrink-0 text-xs text-disabled-foreground">{relativeTime(item.created_at)}</span>
+                          <span className="shrink-0 text-xs text-subtle-foreground">{relativeTime(item.created_at)}</span>
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           {!isProjectScoped && item.proyecto_nombre && <span>{item.proyecto_nombre}</span>}
@@ -3890,7 +3885,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                           {item.task.fecha_limite && <span>Límite {formatDate(item.task.fecha_limite)}</span>}
                         </div>
                       </div>
-                      {item.is_unread && <span className="mt-3 h-2 w-2 shrink-0 rounded-full bg-blue-400" />}
+                      {item.is_unread && <span className="mt-3 h-2 w-2 shrink-0 rounded-full bg-info" />}
                     </button>
                   ))
                 ) : (
@@ -3917,7 +3912,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                     {selectedTask.status}
                   </Badge>
                   {isOverdue(selectedTask) && (
-                    <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">
+                    <Badge variant="outline" className="border-danger-border bg-danger-muted text-danger">
                       Vencida
                     </Badge>
                   )}
@@ -3939,7 +3934,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                       variant="outline"
                       size="sm"
                       onClick={() => setTaskToDelete(selectedTask)}
-                      className="gap-2 text-red-600 hover:text-red-700"
+                      className="gap-2 text-destructive hover:text-destructive/80"
                     >
                       <Trash2 className="h-4 w-4" />
                       Eliminar
@@ -3978,7 +3973,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                       >
                         {user.name || user.email}
                       </span>
-                    )) : <span className="text-sm text-disabled-foreground">Sin asignar</span>}
+                    )) : <span className="text-sm text-subtle-foreground">Sin asignar</span>}
                   </div>
                 </div>
 
@@ -4027,9 +4022,10 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                                   variant="ghost"
                                   size="icon"
                                   onClick={() => handleRemoveComment(comment._id)}
-                                  className="h-8 w-8 text-disabled-foreground hover:text-red-600"
+                                  aria-label="Eliminar comentario"
+                                  className="h-8 w-8 text-subtle-foreground hover:text-destructive"
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                                 </Button>
                               )}
                             </div>
@@ -4070,7 +4066,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
             </>
           ) : (
             <div className="flex h-full items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
+              <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" />
             </div>
           )}
         </SheetContent>
@@ -4195,10 +4191,10 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
       </Dialog>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-4xl w-[90vw] max-h-[90vh] overflow-y-auto text-disabled-foreground [&_label]:font-normal [&_label]:text-muted-foreground">
+        <DialogContent className="max-w-4xl w-[90vw] max-h-[90vh] overflow-y-auto text-foreground [&_label]:font-normal [&_label]:text-muted-foreground">
           <DialogHeader>
-            <DialogTitle className="font-normal text-muted-foreground">{editingTask ? `Editar ${form.tipo}` : `Nueva ${form.tipo}`}</DialogTitle>
-            <DialogDescription className="font-normal text-disabled-foreground">
+            <DialogTitle className="font-normal text-foreground">{editingTask ? `Editar ${form.tipo}` : `Nueva ${form.tipo}`}</DialogTitle>
+            <DialogDescription className="font-normal text-muted-foreground">
               Define el alcance, responsables y fechas para dar seguimiento desde la vista global.
             </DialogDescription>
           </DialogHeader>
@@ -4206,7 +4202,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
           <div className="grid gap-5">
             {!editingTask && (
               <div className="space-y-2">
-                <Label>Tipo</Label>
+                <Label htmlFor="task-form-type">Tipo</Label>
                 <Select
                   value={form.tipo}
                   onValueChange={(value: "tarea" | "minuta") => setForm((current) => ({
@@ -4215,7 +4211,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                     titulo: value === "minuta" && !current.titulo.trim() ? suggestedMinuteTitle() : current.titulo,
                   }))}
                 >
-                  <SelectTrigger className="font-normal text-disabled-foreground"><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="task-form-type" className="font-normal text-foreground"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="tarea">Tarea independiente</SelectItem>
                     <SelectItem value="minuta">Minuta de obra</SelectItem>
@@ -4225,7 +4221,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
             )}
 
             <div className="space-y-2">
-              <Label>Alcance</Label>
+              <Label htmlFor="task-form-scope">Alcance</Label>
               <Select
                 value={selectedFormProjectId || GENERAL_SCOPE}
                 onValueChange={(value) =>
@@ -4240,7 +4236,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   }))
                 }
               >
-                <SelectTrigger className="font-normal text-disabled-foreground">
+                <SelectTrigger id="task-form-scope" className="font-normal text-foreground">
                   <SelectValue placeholder="Selecciona el proyecto" />
                 </SelectTrigger>
                 <SelectContent>
@@ -4261,7 +4257,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 value={form.titulo}
                 onChange={(event) => setForm((current) => ({ ...current, titulo: event.target.value }))}
                 placeholder="Ej. Revisar estimacion de instalaciones"
-                className="font-normal text-disabled-foreground placeholder:text-disabled-foreground"
+                className="font-normal text-foreground placeholder:text-subtle-foreground"
               />
             </div>
 
@@ -4273,18 +4269,18 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 onChange={(event) => setForm((current) => ({ ...current, descripcion: event.target.value }))}
                 placeholder="Notas, contexto o resultado esperado"
                 rows={4}
-                className="font-normal text-disabled-foreground placeholder:text-disabled-foreground"
+                className="font-normal text-foreground placeholder:text-subtle-foreground"
               />
             </div>
 
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
-                <Label>Prioridad</Label>
+                <Label htmlFor="task-form-priority">Prioridad</Label>
                 <Select
                   value={form.prioridad}
                   onValueChange={(value) => setForm((current) => ({ ...current, prioridad: value }))}
                 >
-                  <SelectTrigger className="font-normal text-disabled-foreground">
+                  <SelectTrigger id="task-form-priority" className="font-normal text-foreground">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -4297,12 +4293,12 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Especialidad</Label>
+                <Label htmlFor="task-form-category">Especialidad</Label>
                 <Select
                   value={form.categoria}
                   onValueChange={(value) => setForm((current) => ({ ...current, categoria: value }))}
                 >
-                  <SelectTrigger className="font-normal text-disabled-foreground">
+                  <SelectTrigger id="task-form-category" className="font-normal text-foreground">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -4321,19 +4317,19 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   type="date"
                   value={form.fecha_limite}
                   onChange={(event) => setForm((current) => ({ ...current, fecha_limite: event.target.value }))}
-                  className="font-normal text-disabled-foreground"
+                  className="font-normal text-foreground"
                 />
               </div>
             </div>
 
             {editingTask && (
               <div className="space-y-2">
-                <Label>Estado</Label>
+                <Label htmlFor="task-form-status">Estado</Label>
                 <Select
                   value={form.status}
                   onValueChange={(value) => setForm((current) => ({ ...current, status: value }))}
                 >
-                  <SelectTrigger className="font-normal text-disabled-foreground">
+                  <SelectTrigger id="task-form-status" className="font-normal text-foreground">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -4348,15 +4344,15 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
             )}
 
             <div className="space-y-2 min-w-0">
-              <Label>Responsables (opcional)</Label>
+              <p className="text-sm font-medium leading-none text-muted-foreground">Responsables (opcional)</p>
               <div className="max-h-52 overflow-y-auto overflow-x-hidden border border-border p-3">
                 {!selectedFormProjectId && !selectedFormOrganizationId && (
-                  <div className="py-4 text-center text-sm text-disabled-foreground">
+                  <div className="py-4 text-center text-sm text-subtle-foreground">
                     No se encontraron usuarios disponibles para el alcance General.
                   </div>
                 )}
                 {(selectedFormProjectId || selectedFormOrganizationId) && !assignableUsers && (
-                  <div className="flex h-20 items-center justify-center text-disabled-foreground">
+                  <div className="flex h-20 items-center justify-center text-subtle-foreground">
                     <Loader2 className="h-5 w-5 animate-spin" />
                   </div>
                 )}
@@ -4371,24 +4367,24 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                     />
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-sm font-normal text-muted-foreground">{user.name || user.email}</span>
-                      <span className="truncate text-xs text-disabled-foreground">{user.email}</span>
+                      <span className="truncate text-xs text-subtle-foreground">{user.email}</span>
                     </span>
-                    <span className="ml-auto text-xs text-disabled-foreground">{user.role}</span>
+                    <span className="ml-auto text-xs text-subtle-foreground">{user.role}</span>
                   </label>
                 ))}
               </div>
             </div>
 
             {selectedFormProjectId && <div className="space-y-2 min-w-0">
-              <Label>Partidas</Label>
+              <p className="text-sm font-medium leading-none text-muted-foreground">Partidas</p>
               <div className="max-h-52 overflow-y-auto overflow-x-hidden border border-border p-3">
                 {!selectedFormProjectId && (
-                  <div className="py-4 text-center text-sm text-disabled-foreground">
+                  <div className="py-4 text-center text-sm text-subtle-foreground">
                     Selecciona un proyecto para ver partidas disponibles.
                   </div>
                 )}
                 {selectedFormProjectId && !formPartidas && (
-                  <div className="flex h-20 items-center justify-center text-disabled-foreground">
+                  <div className="flex h-20 items-center justify-center text-subtle-foreground">
                     <Loader2 className="h-5 w-5 animate-spin" />
                   </div>
                 )}
@@ -4403,9 +4399,9 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                     />
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-sm font-normal text-muted-foreground">{partidaDisplayName(partida)}</span>
-                      <span className="truncate text-xs text-disabled-foreground">{partidaContext(partida)}</span>
+                      <span className="truncate text-xs text-subtle-foreground">{partidaContext(partida)}</span>
                     </span>
-                    <span className="ml-auto text-xs text-disabled-foreground">N{partida.nivel}</span>
+                    <span className="ml-auto text-xs text-subtle-foreground">N{partida.nivel}</span>
                   </label>
                 ))}
               </div>
@@ -4436,7 +4432,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setTaskToDelete(null)}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-red-600  hover:bg-red-700">
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
               Eliminar
             </AlertDialogAction>
           </AlertDialogFooter>

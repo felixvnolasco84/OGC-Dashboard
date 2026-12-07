@@ -13,7 +13,7 @@ export default function WhatsappNotificationHistory({ event }: { event: Doc<"not
         <p className="break-words text-sm font-medium">{event.subject}</p>
         <p className="mt-1 text-xs text-muted-foreground">WhatsApp · {event.actor_name} · {new Date(event.created_at).toLocaleString("es-MX")}</p>
       </div>
-      <Badge variant="secondary" className="rounded-none text-[10px]">{labels[event.status] || event.status}</Badge>
+      <Badge variant="secondary" className="rounded-none text-2xs">{labels[event.status] || event.status}</Badge>
     </div>
     <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span>Entregados: {event.deliveries.filter(d => d.delivered_at).length}</span>

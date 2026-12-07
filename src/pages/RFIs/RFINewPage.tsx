@@ -427,7 +427,7 @@ export default function RFINewPage({
   if (options === undefined || (editId && detail === undefined)) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" aria-label="Cargando formulario" />
+        <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" aria-label="Cargando formulario" />
       </div>
     );
   }
@@ -576,9 +576,9 @@ export default function RFINewPage({
             />
           </Field>
           <div className="md:col-span-2">
-            <Label className="text-sm font-medium text-foreground">
+            <p className="text-sm font-medium text-foreground">
               Personas asignadas
-            </Label>
+            </p>
             <p className="mt-1 text-xs text-muted-foreground">
               Marca quién puede responder y cuáles respuestas son obligatorias.
             </p>
@@ -610,9 +610,11 @@ export default function RFINewPage({
                   {selectedAssignees.map((user) => (
                     <label
                       key={user._id}
+                      htmlFor={`rfi-required-assignee-${user._id}`}
                       className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"
                     >
                       <Checkbox
+                        id={`rfi-required-assignee-${user._id}`}
                         checked={form.requiredAssigneeIds.has(user._id)}
                         onCheckedChange={(checked) =>
                           toggleUser(
@@ -629,22 +631,24 @@ export default function RFINewPage({
               </div>
             )}
             {selectedAssignees.length === 0 && (
-              <p className="mt-2 text-xs text-amber-700">
+              <p className="mt-2 text-xs text-warning">
                 Puedes guardar el borrador sin asignados; deberán definirse antes de abrirlo.
               </p>
             )}
           </div>
           <div className="md:col-span-2">
-            <Label className="text-sm font-medium text-foreground">
+            <p className="text-sm font-medium text-foreground">
               Lista de distribución
-            </Label>
+            </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {projectUsers.map((user) => (
                 <label
                   key={user._id}
+                  htmlFor={`rfi-dist-user-${user._id}`}
                   className="flex cursor-pointer items-center gap-3 rounded-sm border border-border p-3"
                 >
                   <Checkbox
+                    id={`rfi-dist-user-${user._id}`}
                     checked={form.distributionUserIds.has(user._id)}
                     onCheckedChange={(checked) =>
                       toggleUser(
@@ -872,8 +876,9 @@ export default function RFINewPage({
               </div>
             )}
           </div>
-          <label className="md:col-span-2 flex cursor-pointer items-start gap-3 rounded-sm border border-border bg-background p-4">
+          <label htmlFor="rfi-is-private" className="md:col-span-2 flex cursor-pointer items-start gap-3 rounded-sm border border-border bg-background p-4">
             <Checkbox
+              id="rfi-is-private"
               checked={form.isPrivate}
               onCheckedChange={(checked) =>
                 setForm((current) => ({
@@ -1019,7 +1024,7 @@ function Field({
     <div className={className}>
       <Label htmlFor={htmlFor} className="mb-2 block text-sm font-medium text-foreground">
         {label}
-        {required && <span className="ml-1 text-red-600">*</span>}
+        {required && <span className="ml-1 text-destructive">*</span>}
       </Label>
       {children}
     </div>
@@ -1118,7 +1123,7 @@ function ExistingAttachmentPreview({
         variant="ghost"
         size="icon"
         onClick={onRemove}
-        className="h-8 w-8 shrink-0 rounded-[4px] text-muted-foreground hover:bg-red-50 hover:text-red-700"
+        className="h-8 w-8 shrink-0 rounded-[4px] text-muted-foreground hover:bg-danger-muted hover:text-danger"
         aria-label={`Quitar ${attachment.nombre}`}
       >
         <X className="h-4 w-4" aria-hidden="true" />

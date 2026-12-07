@@ -46,7 +46,7 @@ export function RfiDatePicker({
           disabled={disabled}
           className={cn(
             "h-10 w-full min-w-0 justify-start rounded-sm border border-border bg-card px-3 text-left text-sm font-normal text-foreground shadow-none hover:bg-background",
-            !value && "text-disabled-foreground",
+            !value && "text-subtle-foreground",
             className,
           )}
         >

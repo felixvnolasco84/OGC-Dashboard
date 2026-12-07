@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/lib/money";
 import { Loader2, Layers } from "lucide-react";
 import { Id } from "../../../convex/_generated/dataModel";
 
@@ -41,15 +42,6 @@ export default function SaleTransactionConceptosModal() {
     transactionId ? { id: transactionId } : "skip"
   );
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency: "MXN",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  };
-
   // Group line items by partida
   const groupedItems = transaction?.lineItems?.reduce((acc: GroupedItems, item: LineItem) => {
     const partidaId = item.sales_partida_id;
@@ -78,7 +70,7 @@ export default function SaleTransactionConceptosModal() {
 
         {!transaction ? (
           <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
+            <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" />
           </div>
         ) : (
           <div className="space-y-6">
@@ -147,7 +139,7 @@ export default function SaleTransactionConceptosModal() {
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
-                            <Layers className="h-4 w-4 text-disabled-foreground" />
+                            <Layers className="h-4 w-4 text-subtle-foreground" />
                             <span className="text-sm font-medium text-foreground">
                               {item.partida?.nombre || "N/A"}
                             </span>

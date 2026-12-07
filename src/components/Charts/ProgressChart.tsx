@@ -8,6 +8,7 @@ import {
     parseProjectDate,
     toIsoDate,
 } from "../../../convex/reportingUtils";
+import { formatCurrencyCompact } from "@/lib/format";
 // import { Settings } from "lucide-react";
 // import { Button } from "@/components/ui/button";
 // import { useWeeklyAvanceModal } from "@/hooks/weekly-avance-modal";
@@ -503,7 +504,7 @@ export default function ProgressChart({
 
             {/* Info message when no projected data */}
             {proyectoId && (!projectedData || projectedData.length === 0) && (
-                <div className="absolute top-12 left-1/2 transform -translate-x-1/2 z-40 px-4 py-2 bg-yellow-50 border border-yellow-200 rounded-md text-xs text-yellow-800">
+                <div className="absolute top-12 left-1/2 transform -translate-x-1/2 z-40 px-4 py-2 bg-warning-muted border border-warning-border rounded-md text-xs text-warning">
                     ℹ️ No hay totales semanales proyectados cargados. Carga los datos desde la página de Admin.
                 </div>
             )}
@@ -511,7 +512,7 @@ export default function ProgressChart({
             {/* Show empty state if no data */}
             {transformedData.length === 0 ? (
                 <div className="w-full flex items-center justify-center" style={{ height: `${height}px` }}>
-                    <div className="text-center text-disabled-foreground">
+                    <div className="text-center text-subtle-foreground">
                         <p className="text-sm">No hay datos disponibles para mostrar</p>
                     </div>
                 </div>
@@ -605,15 +606,6 @@ export default function ProgressChart({
                                             year: 'numeric'
                                         });
 
-                                        const formatCurrency = (val: number) => {
-                                            return new Intl.NumberFormat('es-MX', {
-                                                style: 'currency',
-                                                currency: 'MXN',
-                                                minimumFractionDigits: 0,
-                                                maximumFractionDigits: 0,
-                                            }).format(val);
-                                        };
-
                                         const cutoff = toIsoDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
                                         const seriesData: Array<{ label: string; value: number | null; color: string }> = [];
                                         let total = 0;
@@ -669,8 +661,8 @@ export default function ProgressChart({
                                                     <time dateTime={cutoff ?? undefined} style={{
                                                         padding: '8px',
                                                         borderRadius: '2px',
-                                                        background: '#AFAEA2',
-                                                        color: '#F7F7F5',
+                                                        background: 'hsl(var(--muted-foreground))',
+                                                        color: 'hsl(var(--on-color))',
                                                         width: 'fit-content',
                                                     }}>
                                                         {dateStr}
@@ -678,11 +670,11 @@ export default function ProgressChart({
                                                     <div style={{
                                                         padding: '8px',
                                                         borderRadius: '2px',
-                                                        background: '#F2F2F2',
-                                                        color: '#616158',
+                                                        background: 'hsl(var(--muted))',
+                                                        color: 'hsl(var(--foreground))',
                                                         width: 'fit-content',
                                                     }}>
-                                                        {formatCurrency(total)}
+                                                        {formatCurrencyCompact(total)}
                                                     </div>
                                                 </div>
 
@@ -693,9 +685,10 @@ export default function ProgressChart({
                                                     gap: '6px',
                                                     padding: '8px',
                                                     borderRadius: '2px',
-                                                    background: '#F5F5F5 0% 0% no-repeat padding-box',
-                                                    boxShadow: '0px 3px 6px #0000001A',
-                                                    color: '#8A8A8A',
+                                                    background: 'hsl(var(--card))',
+                                                    border: '1px solid hsl(var(--border))',
+                                                    boxShadow: '0px 3px 6px hsl(var(--overlay) / 0.1)',
+                                                    color: 'hsl(var(--muted-foreground))',
                                                 }}>
                                                     {seriesData.map((item) => (
                                                         <div key={item.label} style={{
@@ -704,7 +697,6 @@ export default function ProgressChart({
                                                             justifyContent: 'space-between',
                                                             gap: '12px',
                                                             fontSize: '12px',
-                                                            color: '#8A8A8A',
                                                         }}>
                                                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                                 <span aria-hidden="true" style={{
@@ -717,7 +709,7 @@ export default function ProgressChart({
                                                                 <span>{item.label}</span>
                                                             </div>
                                                             <span style={{ fontWeight: '500' }}>
-                                                                {item.value === null ? 'Sin datos' : formatCurrency(item.value)}
+                                                                {item.value === null ? 'Sin datos' : formatCurrencyCompact(item.value)}
                                                             </span>
                                                         </div>
                                                     ))}

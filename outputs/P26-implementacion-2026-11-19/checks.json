@@ -11,6 +11,7 @@
     "390: search, ownership distinction, all advanced intersections and chips, focus restored",
     "390: root/general/project and wrapper/prop scopes, summary includes minute parent, cleanup retains URL",
     "390: keyboard, viewer permissions, empty/loading, no overflow, no JS errors or mutations",
-    "1024: rendered compact toolbar, no horizontal overflow"
+    "1024: rendered compact toolbar, no horizontal overflow",
+    "320: notification labels fit, all tabs select, header actions don't overlap, keyboard focus returns"
   ]
 }

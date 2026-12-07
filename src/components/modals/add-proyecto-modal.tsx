@@ -299,9 +299,9 @@ export default function AddProyectoModal() {
 
             <div
               className={`border-2 border-dashed rounded-none p-8 text-center transition-colors ${dragActive
-                  ? 'border-blue-500 bg-blue-50'
+                  ? 'border-info-border bg-info-muted'
                   : file
-                    ? 'border-green-500 bg-green-50'
+                    ? 'border-success-border bg-success-muted'
                     : 'border-border-strong hover:border-border-strong'
                 }`}
               onDragEnter={handleDrag}
@@ -312,7 +312,7 @@ export default function AddProyectoModal() {
               {file ? (
                 <div className="space-y-4">
                   <div className="flex items-center justify-center gap-3">
-                    <FileSpreadsheet className="h-8 w-8 text-green-600" />
+                    <FileSpreadsheet className="h-8 w-8 text-success" />
                     <div className="text-left">
                       <p className="font-medium text-foreground">{file.name}</p>
                       <p className="text-sm text-muted-foreground">{formatFileSize(file.size)}</p>
@@ -347,7 +347,7 @@ export default function AddProyectoModal() {
               ) : (
                 <div className="space-y-4">
                   <div className="flex justify-center">
-                    <Upload className="h-12 w-12 text-disabled-foreground" />
+                    <Upload className="h-12 w-12 text-subtle-foreground" />
                   </div>
                   <div>
                     <p className="text-lg font-medium text-foreground">
@@ -372,7 +372,7 @@ export default function AddProyectoModal() {
                       className="hidden"
                     />
                   </div>
-                  <p className="text-xs text-disabled-foreground">Archivos soportados: .xlsx, .xls (máx. 10MB)</p>
+                  <p className="text-xs text-subtle-foreground">Archivos soportados: .xlsx, .xls (máx. 10MB)</p>
                 </div>
               )}
             </div>
@@ -383,13 +383,12 @@ export default function AddProyectoModal() {
           {creation.attemptId && <div ref={progressRef}><BudgetAttemptCard attemptId={creation.attemptId} /></div>}
           {/* Form Actions */}
             <div className="sticky bottom-0 flex flex-col-reverse justify-end gap-2 bg-background py-4 border-t sm:flex-row sm:flex-wrap">
-              <Button type="button" variant="outline" size="field" className="h-11 sm:h-9" onClick={handleClose}>
+              <Button type="button" variant="outline" size="field" onClick={handleClose}>
               {creation.attemptId ? "Cerrar y conservar intento" : "Cancelar"}
               </Button>
             {!confirmedAttempt?.proyecto && <Button
                 type="submit"
                 size="field"
-                className="h-11 sm:h-9"
                 disabled={!isFormValid() || isSubmitting}
               >
                 {isSubmitting ? 'Guardando y creando…' : 'Crear proyecto y guardar Excel'}
@@ -399,7 +398,7 @@ export default function AddProyectoModal() {
         ) : (
           <div className="mt-6">
             <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 bg-background py-4 border-t mt-6">
-              <Button variant="outline" size="field" className="h-11 sm:h-9" onClick={handleClose}>
+              <Button variant="outline" size="field" onClick={handleClose}>
                 Finalizar
               </Button>
             </div>

@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatCurrencyCompact as formatCurrency, formatDateTime as formatDisplayDateTime } from "@/lib/format";
 import { es } from "date-fns/locale";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -29,6 +30,16 @@ import {
 } from "../../../convex/reportTypes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Calendar } from "@/components/ui/calendar";
 import { DatePickerPopup } from "@/components/ui/date-picker-popup";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -75,12 +86,12 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_DOT_COLORS: Record<string, string> = {
-  queued: "hsl(var(--disabled-foreground))",
-  generating: "#76AFD9",
-  completed: "#50AC66",
-  warning: "hsl(var(--disabled-foreground))",
-  partial: "#76AFD9",
-  failed: "#E75F79",
+  queued: "hsl(var(--subtle-foreground))",
+  generating: "hsl(var(--status-info))",
+  completed: "hsl(var(--status-success))",
+  warning: "hsl(var(--warning, var(--status-warning)))",
+  partial: "hsl(var(--status-info))",
+  failed: "hsl(var(--status-danger))",
 };
 
 const SECTION_DESCRIPTIONS: Record<ReportSection, string> = {
@@ -321,7 +332,7 @@ function StatusBadge({ status }: { status: string }) {
     >
       <span
         className="h-2.5 w-2.5 rounded-sm"
-        style={{ backgroundColor: STATUS_DOT_COLORS[status] || "hsl(var(--disabled-foreground))" }}
+        style={{ backgroundColor: STATUS_DOT_COLORS[status] || "hsl(var(--subtle-foreground))" }}
       />
       {STATUS_LABELS[status] || status}
     </Badge>
@@ -343,20 +354,12 @@ function defaultPeriod() {
   };
 }
 
-function formatCurrency(amount: number, currency = "MXN") {
-  return new Intl.NumberFormat("es-MX", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(Number.isFinite(amount) ? amount : 0);
-}
-
 function formatDateTime(timestamp: number, timezone = "America/Mexico_City") {
-  return new Intl.DateTimeFormat("es-MX", {
+  return formatDisplayDateTime(timestamp, {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: timezone,
-  }).format(new Date(timestamp));
+  });
 }
 
 function SectionSelector({
@@ -438,6 +441,7 @@ export default function ReportesPage() {
   const [recipientIds, setRecipientIds] = useState<Id<"users">[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [pendingDeleteSubscriptionId, setPendingDeleteSubscriptionId] = useState<Id<"report_subscriptions"> | null>(null);
 
   useEffect(() => {
     if (sections.length || !availableSections.length) return;
@@ -565,7 +569,7 @@ export default function ReportesPage() {
                   variant="outline"
                   className="w-fit cursor-help rounded-sm border-border bg-card font-normal text-muted-foreground shadow-none hover:bg-card focus-visible:ring-2"
                 >
-                  <span className="h-3 w-3 rounded-sm bg-[#50AC66]" />
+                  <span className="h-3 w-3 rounded-sm bg-success" aria-hidden="true" />
                   Perfil: {profileDetails.label}
                   <Info className="h-4 w-4" />
                 </Button>
@@ -577,10 +581,10 @@ export default function ReportesPage() {
                 className="max-w-sm bg-inverse px-4 py-3 text-left text-on-color"
               >
                 <p className="font-medium">Alcance de este perfil</p>
-                <p className="mt-1 leading-5 text-disabled-foreground">
+                <p className="mt-1 leading-5 text-inverse-foreground/80">
                   {profileDetails.description}
                 </p>
-                <p className="mt-2 leading-5 text-disabled-foreground">
+                <p className="mt-2 leading-5 text-inverse-foreground/80">
                   {canManageAccount
                     ? "Puedes crear reportes y programarlos para otros miembros activos del proyecto."
                     : "Puedes crear reportes y suscripciones para ti; sólo un administrador puede agregar otros destinatarios."}
@@ -693,8 +697,8 @@ export default function ReportesPage() {
                 className={OUTLINE_BUTTON_CLASS}
               >
                 {isGenerating
-                  ? <LoaderCircle className="h-4 w-4 animate-spin text-[#50AC66]" />
-                  : <FileText className="h-4 w-4 text-[#50AC66]" />}
+                  ? <LoaderCircle className="h-4 w-4 animate-spin text-success" aria-hidden="true" />
+                  : <FileText className="h-4 w-4 text-success" aria-hidden="true" />}
                 Generar PDF
               </Button>
               <Button
@@ -832,8 +836,8 @@ export default function ReportesPage() {
                 </div>
 
                 <div className="space-y-3">
-                  <Label>Destinatarios permitidos</Label>
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <span id="report-recipients-label" className="block text-sm font-medium leading-none">Destinatarios permitidos</span>
+                  <div role="group" aria-labelledby="report-recipients-label" className="grid gap-2 sm:grid-cols-2">
                     {(recipients || []).map((recipient) => (
                       <label
                         key={recipient.user_id}
@@ -876,8 +880,8 @@ export default function ReportesPage() {
                   className={OUTLINE_BUTTON_CLASS}
                 >
                   {isSaving
-                    ? <LoaderCircle className="h-4 w-4 animate-spin text-[#50AC66]" />
-                    : <Send className="h-4 w-4 text-[#50AC66]" />}
+                    ? <LoaderCircle className="h-4 w-4 animate-spin text-success" aria-hidden="true" />
+                    : <Send className="h-4 w-4 text-success" aria-hidden="true" />}
                   Guardar programación
                 </Button>
               </CardContent>
@@ -896,7 +900,7 @@ export default function ReportesPage() {
                         >
                           <span
                             className={`h-2.5 w-2.5 rounded-sm ${
-                              subscription.active ? "bg-[#50AC66]" : "bg-disabled"
+                              subscription.active ? "bg-success" : "bg-disabled"
                             }`}
                           />
                           {subscription.active ? "Activa" : "Pausada"}
@@ -930,12 +934,7 @@ export default function ReportesPage() {
                         size="icon"
                         className={OUTLINE_BUTTON_CLASS}
                         aria-label="Eliminar programación"
-                        onClick={() => {
-                          if (!window.confirm("¿Eliminar esta programación? El historial se conservará.")) return;
-                          void deleteSubscription({ subscription_id: subscription._id })
-                            .then(() => toast.success("Programación eliminada"))
-                            .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "No se pudo eliminar"));
-                        }}
+                        onClick={() => setPendingDeleteSubscriptionId(subscription._id)}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -974,7 +973,7 @@ export default function ReportesPage() {
                       {run.delivery_summary.failed ? ` · ${run.delivery_summary.failed} fallidos` : ""}
                     </p>
                     {run.warning || run.error ? (
-                      <p className="mt-2 max-w-3xl text-xs text-[#E75F79]">
+                      <p className="mt-2 max-w-3xl text-xs text-danger">
                         {run.warning || run.error}
                       </p>
                     ) : null}
@@ -1044,6 +1043,35 @@ export default function ReportesPage() {
           </TabsContent>
         </Tabs>
       </div>
+      <AlertDialog
+        open={pendingDeleteSubscriptionId !== null}
+        onOpenChange={(open) => { if (!open) setPendingDeleteSubscriptionId(null); }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar programación</AlertDialogTitle>
+            <AlertDialogDescription>
+              ¿Eliminar esta programación? El historial se conservará.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!pendingDeleteSubscriptionId) return;
+                const subscriptionId = pendingDeleteSubscriptionId;
+                setPendingDeleteSubscriptionId(null);
+                void deleteSubscription({ subscription_id: subscriptionId })
+                  .then(() => toast.success("Programación eliminada"))
+                  .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "No se pudo eliminar"));
+              }}
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

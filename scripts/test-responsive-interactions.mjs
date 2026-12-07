@@ -60,7 +60,7 @@ async function calendar(path, field, name, viewport) {
     if (verify) {
       assert(result.inside, `${name} fuera de la ventana`);
       assert(result.keyboardStartsOnDay, `${name} debe abrir con el foco en el día activo`);
-      if (viewport.height < 300) await expect(panel.getByRole("button", { name: "Close" })).toBeInViewport();
+      if (viewport.height < 300) await expect(panel.getByRole("button", { name: "Cerrar" })).toBeInViewport();
       const initialDay = await page.evaluate(() => document.activeElement?.getAttribute("data-day"));
       await page.keyboard.press("ArrowRight");
       await expect.poll(() => panel.evaluate((element, previous) =>

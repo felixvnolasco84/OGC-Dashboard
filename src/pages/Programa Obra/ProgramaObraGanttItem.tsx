@@ -61,11 +61,11 @@ type Props = {
 };
 
 function markerClasses(status: ProgramaMilestoneSummary["status"]) {
-  if (status === "completed") return "border-green-700 bg-green-700 text-on-color";
-  if (status === "scheduled") return "border-blue-600 bg-card text-blue-700";
-  if (status === "upcoming") return "border-blue-700 bg-blue-50 text-blue-800";
-  if (status === "review_required" || status === "partial") return "border-amber-700 bg-amber-50 text-amber-900";
-  return "border-red-700 bg-red-50 text-red-800";
+  if (status === "completed") return "border-success bg-success text-on-color";
+  if (status === "scheduled") return "border-info bg-card text-info";
+  if (status === "upcoming") return "border-info-border bg-info-muted text-info";
+  if (status === "review_required" || status === "partial") return "border-warning-border bg-warning-muted text-warning";
+  return "border-danger-border bg-danger-muted text-danger";
 }
 
 function MilestoneMarker({
@@ -108,11 +108,11 @@ function MilestoneMarker({
             <StateIcon className="h-3.5 w-3.5" />
             <span>{label} · {statusLabel}</span>
           </div>
-          <p className="mt-0.5 text-[11px] opacity-80">{milestone.plannedDate}</p>
+          <p className="mt-0.5 text-xs opacity-80">{milestone.plannedDate}</p>
         </TooltipContent>
       </Tooltip>
       {forceLabel && (
-        <div className={cn("absolute left-3 top-0 flex h-6 items-center whitespace-nowrap border px-1.5 text-[9px]", markerClasses(milestone.status))}>
+        <div className={cn("absolute left-3 top-0 flex h-6 items-center whitespace-nowrap border px-1.5 text-2xs", markerClasses(milestone.status))}>
           {label} · {statusLabel}
         </div>
       )}
@@ -267,16 +267,16 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
         {item.level === 0 && (
           <div className="relative z-[2] flex flex-col gap-0 h-full">
             {/* Dark green - Avance Real */}
-            <div className="h-[6.5px] shrink-0 w-full bg-[#bacabb] rounded-t-none overflow-hidden relative">
+            <div className="h-[6.5px] shrink-0 w-full bg-success-border rounded-t-none overflow-hidden relative">
               <div
-                className="h-full rounded-t-none transition-all bg-green-700"
+                className="h-full rounded-t-none transition-all bg-success"
                 style={{ width: `${Math.min(avanceReal, 100)}%` }}
               />
             </div>
             {/* Light green - Financiero */}
-            <div className="h-[5px] shrink-0 w-full bg-[#bee3cf] rounded-b-none overflow-hidden relative">
+            <div className="h-[5px] shrink-0 w-full bg-success-muted rounded-b-none overflow-hidden relative">
               <div
-                className="h-full bg-green-400/70 rounded-b-none transition-all"
+                className="h-full bg-success/60 rounded-b-none transition-all"
                 style={{ width: `${Math.min(financiero, 100)}%` }}
               />
             </div>
@@ -291,19 +291,20 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
         {item.level === 0 && level0ExtensionWidth > 0 && (
           <>
             <div
-              data-delay-kind="extension" className="absolute top-0 bottom-0 bg-[#EFE5E4] z-[1]"
+              data-delay-kind="extension" className="absolute top-0 bottom-0 bg-danger-muted z-[1]"
               style={{ left: `${barWidth}px`, width: `${level0ExtensionWidth}px` }}
             />
             <div
+              data-delay-bar="true"
               className={cn(
-                "absolute top-0 h-[6.5px] bg-[#B17C7C] z-[5]",
+                "absolute top-0 h-[6.5px] bg-danger z-[5]",
                 item.hasReportedProgress === true && "opacity-60"
               )}
               style={{ left: `${barWidth}px`, width: `${level0ExtensionWidth}px` }}
             />
             <div
               className={cn(
-                "absolute top-[6.5px] h-[5px] bg-[#CCA7A9] z-[5]",
+                "absolute top-[6.5px] h-[5px] bg-danger-border z-[5]",
                 item.hasReportedProgress === true && "opacity-60"
               )}
               style={{ left: `${barWidth}px`, width: `${level0ExtensionWidth}px` }}
@@ -315,15 +316,16 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
         {item.level === 0 && delayWidth > 0 && (
           <>
             <div
-              data-delay-kind={hasFinishDelay ? "finish" : "start"} className="absolute top-0 bottom-0 bg-[#EFE5E4] z-[1]"
+              data-delay-kind={hasFinishDelay ? "finish" : "start"} className="absolute top-0 bottom-0 bg-danger-muted z-[1]"
               style={{ left: 0, width: `${delayWidth}px` }}
             />
             <div
-              className="absolute top-0 h-[6.5px] bg-[#B17C7C] z-[6]"
+              data-delay-bar="true"
+              className="absolute top-0 h-[6.5px] bg-danger z-[6]"
               style={{ left: 0, width: `${delayWidth}px` }}
             />
             <div
-              className="absolute top-[6.5px] h-[5px] bg-[#CCA7A9] z-[6]"
+              className="absolute top-[6.5px] h-[5px] bg-danger-border z-[6]"
               style={{ left: 0, width: `${delayWidth}px` }}
             />
           </>
@@ -332,15 +334,15 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
         {/* === Single bar for nivel 1 (familia) === */}
         {item.level === 1 && (
           <div className="relative z-[2] flex flex-col gap-2">
-            <div className="h-[3px] w-full bg-[#9eb9a1] rounded-none overflow-hidden relative">
+            <div className="h-[3px] w-full bg-success-border rounded-none overflow-hidden relative">
               <div
-                className="h-full bg-[#417847] rounded-none transition-all"
+                className="h-full bg-success rounded-none transition-all"
                 style={{ width: `${Math.min(avanceReal, 100)}%` }}
               />
             </div>
 
 
-            <span className="text-[11px] text-muted-foreground px-1 block text-left font-light whitespace-nowrap">
+            <span className="text-xs text-muted-foreground px-1 block text-left font-light whitespace-nowrap">
               {item.partida}
             </span>
 
@@ -352,12 +354,13 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
         {item.level === 1 && extensionWidth > 0 && (
           <>
             <div
-              data-delay-kind="extension" className="absolute top-0 bottom-0 bg-[#EFE5E4] z-[1]"
+              data-delay-kind="extension" className="absolute top-0 bottom-0 bg-danger-muted z-[1]"
               style={{ left: `${barWidth}px`, width: `${extensionWidth}px` }}
             />
             <div
+              data-delay-bar="true"
               className={cn(
-                "absolute top-0 h-[3px] bg-[#B17C7C] z-[5]",
+                "absolute top-0 h-[3px] bg-danger z-[5]",
                 item.hasReportedProgress === true && "opacity-60"
               )}
               style={{ left: `${barWidth}px`, width: `${extensionWidth}px` }}
@@ -369,11 +372,12 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
         {item.level === 1 && delayWidth > 0 && (
           <>
             <div
-              data-delay-kind={hasFinishDelay ? "finish" : "start"} className="absolute top-0 bottom-0 bg-[#EFE5E4] z-[1]"
+              data-delay-kind={hasFinishDelay ? "finish" : "start"} className="absolute top-0 bottom-0 bg-danger-muted z-[1]"
               style={{ left: 0, width: `${delayWidth}px` }}
             />
             <div
-              className="absolute top-0 h-[3px] bg-[#B17C7C] z-[6]"
+              data-delay-bar="true"
+              className="absolute top-0 h-[3px] bg-danger z-[6]"
               style={{ left: 0, width: `${delayWidth}px` }}
             />
           </>
@@ -383,14 +387,14 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
         {(item.level === 0 || item.level === 1) && avanceReal > 0 && (
           <span className={cn(
             "absolute z-10",
-            item.level === 0 ? "-right-10 top-0 text-[10px] text-muted-foreground" : "-right-8 top-[-3px] text-[9px] text-green-700",
+            item.level === 0 ? "-right-10 top-0 text-2xs text-muted-foreground" : "-right-8 top-[-3px] text-2xs text-success",
             "leading-[10px]",
           )}>
             {Math.round(avanceReal)}%
           </span>
         )}
         {item.level === 0 && financiero > 0 && (
-          <span className="absolute -right-10 top-[12px] z-10 text-[10px] text-disabled-foreground leading-[10px]">
+          <span className="absolute -right-10 top-[12px] z-10 text-2xs text-subtle-foreground leading-[10px]">
             {financiero}%
           </span>
         )}
@@ -407,7 +411,7 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
                 onClick={(event) => event.stopPropagation()}
               >
                 <span
-                  className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-[#B17C7C]"
+                  className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-danger"
                   style={{ boxShadow: "0 0 0 1px hsl(var(--on-color))" }}
                 />
               </button>
@@ -428,7 +432,7 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
               />
             </div>
 
-            <span className="text-[10px] text-muted-foreground px-1 block whitespace-nowrap">
+            <span className="text-2xs text-muted-foreground px-1 block whitespace-nowrap">
               {item.partida}
             </span>
 
@@ -482,18 +486,18 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
                   {/* BAR */}
                   <div className="flex space-x-0.5 h-full">
                     {/* BAR COLOR */}
-                    <div className="px-0.5 py-0.5 bg-[#3B82F6] h-full" />
+                    <div data-comment-bar="true" className="px-0.5 py-0.5 bg-info h-full" />
                     {/* BAR TEXT (SHOW ONLY ON CLICK) */}
                     {expandedComentarios.has(c._id) && (
                       <div className="flex flex-col">
                         <div
-                          className="bg-[#3B82F6] px-1.5 py-0.5 text-[10px] cursor-default whitespace-nowrap text-on-color flex items-center gap-0.5"
+                          className="bg-info px-1.5 py-0.5 text-2xs cursor-default whitespace-nowrap text-on-color flex items-center gap-0.5"
                           style={{ minWidth: `${cWidth}px` }}
                         >
                           <MessageSquare className="inline" size={10} />
                           <span className="truncate max-w-[120px]">{c.comentario}</span>
                         </div>
-                        <div className="text-[9px] bg-[#EFF6FF] px-1 py-0.5 text-[#3B82F6] whitespace-nowrap h-full flex items-center">
+                        <div className="text-2xs bg-info-muted px-1 py-0.5 text-info whitespace-nowrap h-full flex items-center">
                           {c.fecha_inicio} → {c.fecha_fin}
                         </div>
                       </div>
@@ -507,11 +511,11 @@ export default function ProgramaObraGanttItem({ item, columnWidth, timelineMonth
 
         {/* Hover tooltip */}
         {isHovered && item.level === 0 && (
-          <div className="absolute -bottom-8 left-0 flex gap-1.5 text-[10px] z-30 pointer-events-none">
-            <div className="bg-[#1A5D21] text-on-color px-1.5 py-0.5 rounded shadow whitespace-nowrap">
+          <div className="absolute -bottom-8 left-0 flex gap-1.5 text-2xs z-30 pointer-events-none">
+            <div className="bg-success text-on-color px-1.5 py-0.5 rounded shadow whitespace-nowrap">
               Avance: {Math.round(avanceReal)}%
             </div>
-            <div className="bg-[#1A5D21] text-on-color px-1.5 py-0.5 rounded shadow whitespace-nowrap">
+            <div className="bg-success text-on-color px-1.5 py-0.5 rounded shadow whitespace-nowrap">
               Financiero: {financiero}%
             </div>
           </div>

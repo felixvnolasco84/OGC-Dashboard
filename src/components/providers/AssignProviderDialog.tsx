@@ -107,7 +107,7 @@ export default function AssignProviderDialog({
           <div className="min-w-0 space-y-4 px-6 py-5">
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
               <div className="relative min-w-0">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
                 <Input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}

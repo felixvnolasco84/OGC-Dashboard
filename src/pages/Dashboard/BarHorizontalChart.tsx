@@ -2,6 +2,7 @@ import { Doc } from 'convex/_generated/dataModel'
 import { useMemo } from 'react'
 import { Chart } from 'react-charts'
 import styles from './material-analysis.module.css'
+import { formatCurrency } from '@/lib/money'
 
 interface DataPoint {
   primary: string
@@ -74,10 +75,7 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
         getValue: (datum: DataPoint) => datum.secondary,
         position: 'bottom' as const,
         formatters: {
-          scale: (value: number) => `$${(value || 0).toLocaleString('es-MX', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2
-          })}`
+          scale: (value: number) => formatCurrency(value || 0)
         }
       },
     ],
@@ -99,32 +97,22 @@ export default function BarHorizontalChart({ constructionData }: { constructionD
         <p className="border border-border bg-card p-4 text-sm text-muted-foreground">No hay materiales registrados en esta familia.</p>
       ) : <div className="rounded-lg bg-card p-4 shadow-lg sm:p-6">
         <div className="responsive-metrics mb-6">
-          <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
-            <h4 className="text-sm font-medium text-blue-700 mb-1">Valor Total</h4>
-            <p className="text-2xl font-bold text-blue-900">
-              {summaryTotals.total.toLocaleString('es-MX', {
-                style: 'currency',
-                currency: 'MXN',
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-              })}
+          <div className="bg-info-muted p-4 rounded-lg border border-info-border">
+            <h4 className="text-sm font-medium text-info mb-1">Valor Total</h4>
+            <p className="text-2xl font-bold text-foreground">
+              {formatCurrency(summaryTotals.total)}
             </p>
           </div>
-          <div className="bg-green-50 p-4 rounded-lg border border-green-100">
-            <h4 className="text-sm font-medium text-green-700 mb-1">Tipos de Materiales</h4>
-            <p className="text-2xl font-bold text-green-900">
+          <div className="bg-success-muted p-4 rounded-lg border border-success-border">
+            <h4 className="text-sm font-medium text-success mb-1">Tipos de Materiales</h4>
+            <p className="text-2xl font-bold text-foreground">
               {summaryTotals.items}
             </p>
           </div>
-          <div className="bg-orange-50 p-4 rounded-lg border border-orange-100">
-            <h4 className="text-sm font-medium text-orange-700 mb-1">Por Liquidar</h4>
-            <p className="text-2xl font-bold text-orange-900">
-              {summaryTotals.pending.toLocaleString('es-MX', {
-                style: 'currency',
-                currency: 'MXN',
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-              })}
+          <div className="bg-warning-muted p-4 rounded-lg border border-warning-border">
+            <h4 className="text-sm font-medium text-warning mb-1">Por Liquidar</h4>
+            <p className="text-2xl font-bold text-foreground">
+              {formatCurrency(summaryTotals.pending)}
             </p>
           </div>
         </div>

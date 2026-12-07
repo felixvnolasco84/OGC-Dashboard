@@ -1,4 +1,5 @@
-import { create } from "zustand";
+import { createPayloadModalStore } from "./create-modal-store";
+
 interface LogEntry {
   _id: string;
   client_id?: string;
@@ -13,46 +14,27 @@ interface LogEntry {
   status?: string;
 }
 
-interface BitacoraModalState {
-  isOpen: boolean;
+type BitacoraOpenData = {
+  proyectoId: string;
   mode: "create" | "edit" | "view";
-  proyectoId?: string;
   logEntry?: LogEntry;
-  categoria?: string; // Auto-populate category when creating from a specific group
-  fecha?: string; // Auto-populate date when creating from calendar
-  onOpen: (data: {
-    proyectoId: string;
-    mode: "create" | "edit" | "view";
-    logEntry?: LogEntry;
-    categoria?: string; // Optional category to pre-fill
-    fecha?: string; // Optional date to pre-fill (DD/MM/YYYY format)
-  }) => void;
-  onClose: () => void;
-}
+  categoria?: string; // Optional category to pre-fill
+  fecha?: string; // Optional date to pre-fill (DD/MM/YYYY format)
+};
 
-export const useBitacoraModal = create<BitacoraModalState>((set) => ({
-  isOpen: false,
-  mode: "create",
-  proyectoId: undefined,
-  logEntry: undefined,
-  categoria: undefined,
-  fecha: undefined,
-  onOpen: (data) =>
-    set({
-      isOpen: true,
-      mode: data.mode,
-      proyectoId: data.proyectoId,
-      logEntry: data.logEntry,
-      categoria: data.categoria,
-      fecha: data.fecha,
-    }),
-  onClose: () =>
-    set({
-      isOpen: false,
-      mode: "create",
-      proyectoId: undefined,
-      logEntry: undefined,
-      categoria: undefined,
-      fecha: undefined,
-    }),
-}));
+export const useBitacoraModal = createPayloadModalStore(
+  {
+    mode: "create" as "create" | "edit" | "view",
+    proyectoId: undefined as string | undefined,
+    logEntry: undefined as LogEntry | undefined,
+    categoria: undefined as string | undefined,
+    fecha: undefined as string | undefined,
+  },
+  (data: BitacoraOpenData) => ({
+    mode: data.mode,
+    proyectoId: data.proyectoId,
+    logEntry: data.logEntry,
+    categoria: data.categoria,
+    fecha: data.fecha,
+  }),
+);

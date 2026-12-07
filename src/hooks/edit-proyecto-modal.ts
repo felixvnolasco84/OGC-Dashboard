@@ -1,24 +1,8 @@
-import { create } from "zustand";
 import { Id } from "../../convex/_generated/dataModel";
+import { createIdModalStore } from "./create-modal-store";
 
-interface EditProyectoModalState {
-  isOpen: boolean;
-  proyectoId?: Id<"desarrollos">;
-  onOpen: (proyectoId: Id<"desarrollos">) => void;
-  onClose: () => void;
-}
-
-export const useEditProyectoModal = create<EditProyectoModalState>((set) => ({
-  isOpen: false,
-  proyectoId: undefined,
-  onOpen: (proyectoId) =>
-    set({
-      isOpen: true,
-      proyectoId,
-    }),
-  onClose: () =>
-    set({
-      isOpen: false,
-      proyectoId: undefined,
-    }),
-}));
+export const useEditProyectoModal = createIdModalStore<
+  "proyectoId",
+  Id<"desarrollos">,
+  undefined
+>("proyectoId", undefined);

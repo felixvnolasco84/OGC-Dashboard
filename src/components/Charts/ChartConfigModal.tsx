@@ -102,18 +102,21 @@ function FilterList({
 
   return (
     <div className="py-1">
-      {filtered.map((item) => {
+      {filtered.map((item, idx) => {
         const isSelected = selected.includes(item);
+        const checkboxId = `chart-filter-item-${idx}`;
 
         return (
           <label
             key={item}
+            htmlFor={checkboxId}
             className={cn(
               "flex cursor-pointer items-center gap-2.5 px-3 py-1.5 transition-colors",
               isSelected ? "bg-muted" : "hover:bg-muted/60"
             )}
           >
             <Checkbox
+              id={checkboxId}
               checked={isSelected}
               onCheckedChange={() => onToggle(item)}
               className="rounded-none shadow-none"
@@ -289,7 +292,7 @@ export default function ChartConfigModal({
 
           <div className="grid grid-cols-[1fr_auto] items-end gap-4">
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Color</Label>
+              <span className="block text-xs font-medium text-muted-foreground">Color</span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {CHART_COLORS.map((swatch) => {
                   const isActive = color.toUpperCase() === swatch.toUpperCase();
@@ -311,6 +314,7 @@ export default function ChartConfigModal({
                   );
                 })}
                 <label
+                  htmlFor="chart-custom-color"
                   className={cn(
                     "relative flex h-6 w-6 cursor-pointer items-center justify-center border",
                     isPresetColor
@@ -327,6 +331,7 @@ export default function ChartConfigModal({
                     </span>
                   )}
                   <input
+                    id="chart-custom-color"
                     type="color"
                     value={pickerColor}
                     onChange={(e) => setColor(e.target.value)}
@@ -360,8 +365,8 @@ export default function ChartConfigModal({
 
           <div className="space-y-2.5">
             <div className="flex items-baseline justify-between gap-3">
-              <Label className="text-xs text-muted-foreground">Filtros</Label>
-              <p className="text-[11px] text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">Filtros</span>
+              <p className="text-xs text-muted-foreground">
                 {totalSelected === 0
                   ? "Sin filtro se incluyen todas"
                   : `${totalSelected} seleccionada${totalSelected === 1 ? "" : "s"}`}
@@ -392,7 +397,7 @@ export default function ChartConfigModal({
                     {count > 0 && (
                       <span
                         className={cn(
-                          "min-w-4 px-1 text-[10px] tabular-nums",
+                          "min-w-4 px-1 text-2xs tabular-nums",
                           isActive ? "text-background/80" : "text-muted-foreground"
                         )}
                       >
@@ -418,11 +423,11 @@ export default function ChartConfigModal({
                   className="h-9 border-0 px-0 shadow-none focus-visible:ring-0"
                 />
                 {activeSelected.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedByTab[activeTab]([])}
-                    className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground"
-                  >
+                    <button
+                      type="button"
+                      onClick={() => setSelectedByTab[activeTab]([])}
+                      className="shrink-0 text-xs text-muted-foreground hover:text-foreground"
+                    >
                     Limpiar
                   </button>
                 )}

@@ -26,9 +26,9 @@ export function getMilestoneStatusLabel(status: ProgramaMilestoneStatus) {
 }
 
 export function getMilestoneStatusClasses(status: ProgramaMilestoneStatus) {
-  if (status === "completed") return "border-green-200 bg-green-50 text-green-800";
-  if (status === "upcoming" || status === "scheduled") return "border-blue-200 bg-blue-50 text-blue-800";
-  if (status === "review_required") return "border-amber-300 bg-amber-50 text-amber-900";
-  if (status === "partial") return "border-orange-300 bg-orange-50 text-orange-900";
-  return "border-red-200 bg-red-50 text-red-800";
+  if (status === "completed") return "border-success-border bg-success-muted text-success";
+  if (status === "upcoming" || status === "scheduled") return "border-info-border bg-info-muted text-info";
+  if (status === "review_required") return "border-warning-border bg-warning-muted text-warning";
+  if (status === "partial") return "border-warning-border bg-warning-muted text-warning";
+  return "border-danger-border bg-danger-muted text-danger";
 }

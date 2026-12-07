@@ -412,7 +412,7 @@ export default function SalesPresupuestoTable() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" collisionPadding={16} className="w-56 max-w-[calc(100vw-2rem)] rounded-none">
-                <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Mantenimiento</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-2xs uppercase text-muted-foreground">Mantenimiento</DropdownMenuLabel>
                 <DropdownMenuGroup aria-label="Mantenimiento">
                   <DropdownMenuItem className="min-h-11 sm:min-h-0" onSelect={() => { void handleSync(); }} disabled={isSyncing}>
                     <RefreshCw className={cn("h-4 w-4", isSyncing && "animate-spin")} aria-hidden="true" />
@@ -462,7 +462,7 @@ export default function SalesPresupuestoTable() {
                   </p>
                 </div>
                 <div className="text-lg text-muted-foreground">
-                  <Badge variant="secondary" className="ml-0 bg-green-100 text-green-800 rounded-xl border-green-800 text-[10px] font-normal py-1.5 leading-none">
+                  <Badge variant="secondary" className="ml-0 bg-success-muted text-success rounded-xl border-success-border text-2xs font-normal py-1.5 leading-none">
                     {presupuestoReduction < 0 ? 'Avance' : 'Aumento'} {Math.abs(presupuestoReduction)}%
                   </Badge>
                 </div>
@@ -480,7 +480,7 @@ export default function SalesPresupuestoTable() {
                     {formatCurrencyCompact(metrics.pagado, defaultCurrency)}
                   </p>
                 </div>
-                <Badge variant="secondary" className="ml-0 bg-green-100 text-green-800 rounded-xl border-green-800 text-[10px] font-normal py-1.5 leading-none">
+                <Badge variant="secondary" className="ml-0 bg-success-muted text-success rounded-xl border-success-border text-2xs font-normal py-1.5 leading-none">
                   Avance {avancePercentage}%
                 </Badge>
               </div>
@@ -497,7 +497,7 @@ export default function SalesPresupuestoTable() {
                     {formatCurrencyCompact(metrics.porGastar, defaultCurrency)}
                   </p>
                 </div>
-                <Badge variant="secondary" className="ml-0 bg-green-100 text-green-800 rounded-xl border-green-800 text-[10px] font-normal py-1.5 leading-none">
+                <Badge variant="secondary" className="ml-0 bg-success-muted text-success rounded-xl border-success-border text-2xs font-normal py-1.5 leading-none">
                   Pendiente {pendientePercentage}%
                 </Badge>
               </div>
@@ -593,10 +593,14 @@ export default function SalesPresupuestoTable() {
                       className="text-base py-0.5 px-2 gap-1"
                     >
                       {partida.length > 15 ? `${partida.slice(0, 15)}...` : partida}
-                      <X
-                        className="h-3 w-3 cursor-pointer"
+                      <button
+                        type="button"
                         onClick={() => setSelectedPartidas(selectedPartidas.filter(p => p !== partida))}
-                      />
+                        aria-label={`Quitar ${partida}`}
+                        className="inline-flex items-center rounded-sm hover:bg-muted"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
                     </Badge>
                   ))}
                 </div>
@@ -688,10 +692,14 @@ export default function SalesPresupuestoTable() {
                       className="text-base py-0.5 px-2 gap-1"
                     >
                       {familia.length > 15 ? `${familia.slice(0, 15)}...` : familia}
-                      <X
-                        className="h-3 w-3 cursor-pointer"
+                      <button
+                        type="button"
                         onClick={() => setSelectedFamilias(selectedFamilias.filter(f => f !== familia))}
-                      />
+                        aria-label={`Quitar ${familia}`}
+                        className="inline-flex items-center rounded-sm hover:bg-muted"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                      </button>
                     </Badge>
                   ))}
                 </div>
@@ -798,7 +806,7 @@ export default function SalesPresupuestoTable() {
                               "text-xs text-left w-fit font-normal py-1.5 leading-none rounded-full",
                               approvedDiff.isSavings
                                 ? 'bg-muted text-foreground hover:bg-disabled border border-border-strong'
-                                : 'bg-orange-100 text-orange-700 hover:bg-orange-200 border border-orange-400'
+                                : 'bg-warning-muted text-warning hover:bg-warning-muted border border-warning-border'
                             )}
                           >
                             {approvedDiff.isSavings ? 'Por vender' : 'Sobre vendido'}: +{formatCurrencyCompact(Math.abs(item.presupuestoAprobado - item.presupuestoOriginal), defaultCurrency)}
@@ -815,7 +823,7 @@ export default function SalesPresupuestoTable() {
                               "text-xs text-left w-fit font-normal py-1.5 leading-none rounded-full",
                               porGastarBadge.isRemaining
                                 ? 'bg-muted text-muted-foreground hover:bg-muted border border-border-strong'
-                                : 'bg-red-100 text-red-700 hover:bg-red-200 border border-red-400'
+                                : 'bg-danger-muted text-danger hover:bg-danger-muted border border-danger-border'
                             )}
                           >
                             {porGastarBadge.isRemaining ? 'Por pagar' : 'Sobre pagado'} - {formatCurrencyCompact(Math.abs(item.porGastar), defaultCurrency)}

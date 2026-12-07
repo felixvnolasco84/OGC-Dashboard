@@ -162,7 +162,7 @@ function FileCell({
               rel="noopener noreferrer"
               className="flex min-w-0 max-w-full items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
             >
-              <FileText className="w-4 h-4 text-disabled-foreground shrink-0" />
+              <FileText className="w-4 h-4 text-subtle-foreground shrink-0" />
               <span className="min-w-0 truncate font-medium">{nombre}</span>
             </a>
             <DocumentActions
@@ -195,11 +195,11 @@ function FileCell({
                   >
                     {h.documento_nombre}
                   </a>
-                  <span className="shrink-0 text-disabled-foreground">
+                  <span className="shrink-0 text-subtle-foreground">
                     {new Date(h.replaced_at).toLocaleDateString("es-MX")}
                   </span>
                   {h.replaced_by_name && (
-                    <span className="shrink-0 text-disabled-foreground">por {h.replaced_by_name}</span>
+                    <span className="shrink-0 text-subtle-foreground">por {h.replaced_by_name}</span>
                   )}
                 </div>
               ))}
@@ -273,7 +273,7 @@ function RowActionMenu({
         {(sub.presupuesto_url || sub.contrato_url) && <DropdownMenuSeparator />}
         <DropdownMenuItem
           disabled={!canManage}
-          className="text-red-600 focus:text-red-600 focus:bg-red-50 cursor-pointer"
+          className="text-destructive focus:text-destructive focus:bg-danger-muted cursor-pointer"
           onClick={onDelete}
         >
           <Trash2 className="w-3.5 h-3.5" />
@@ -835,18 +835,20 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
                   />
                   {/* Delete confirmation */}
                   {confirmDeleteId === sub._id && (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border border-red-100 bg-red-50 px-4 py-2 text-sm">
-                      <span className="text-red-700">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border border-danger-border bg-danger-muted px-4 py-2 text-sm">
+                      <span className="text-danger">
                         ¿Eliminar a {sub.nombre || "este subcontratista"}?
                       </span>
                       <button
+                        type="button"
                         disabled={!canManage}
-                        className="text-red-600 font-medium hover:text-red-800"
+                        className="text-danger font-medium hover:underline"
                         onClick={() => handleDeleteSubcontratista(sub._id)}
                       >
                         Confirmar
                       </button>
                       <button
+                        type="button"
                         className="text-muted-foreground hover:text-foreground"
                         onClick={() => setConfirmDeleteId(null)}
                       >
@@ -893,10 +895,11 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
           <div className="space-y-4 py-2">
             {/* Nombre */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">
+              <label htmlFor="new-subcontratista-nombre" className="text-sm font-medium text-foreground">
                 Nombre del subcontratista
               </label>
               <Input
+                id="new-subcontratista-nombre"
                 disabled={!canManage}
                 value={modalNombre}
                 onChange={(e) => setModalNombre(e.target.value)}
@@ -907,7 +910,7 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
 
             {/* Contratista General */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">
+              <label htmlFor="new-subcontratista-cg" className="text-sm font-medium text-foreground">
                 Contratista General
               </label>
               {!showNewCgInput ? (
@@ -917,7 +920,7 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
                     value={modalCgId}
                     onValueChange={(val) => setModalCgId(val)}
                   >
-                    <SelectTrigger className="text-sm">
+                    <SelectTrigger id="new-subcontratista-cg" className="text-sm">
                       <SelectValue placeholder="Seleccionar contratista general">
                         {cgs.find((c) => c._id === modalCgId)?.nombre || "Seleccionar contratista general"}
                       </SelectValue>
@@ -929,7 +932,7 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
                         </SelectItem>
                       ))}
                       {cgs.length === 0 && (
-                        <div className="px-2 py-1.5 text-xs text-disabled-foreground">
+                        <div className="px-2 py-1.5 text-xs text-subtle-foreground">
                           No hay contratistas generales
                         </div>
                       )}
@@ -951,6 +954,7 @@ export default function PresupuestosContratosTab({ proyectoId }: { proyectoId: s
               ) : (
                 <div className="space-y-2">
                   <Input
+                    id="new-subcontratista-cg"
                     disabled={!canManage}
                     value={modalNewCgName}
                     onChange={(e) => setModalNewCgName(e.target.value)}

@@ -132,14 +132,14 @@ export default function BitacoraGalleryModal({
           </DialogTitle>
           <DialogDescription className="sr-only">Visor de fotografías de Bitácora</DialogDescription>
           {canComment ? (
-            <Button type="button" size="sm" variant="secondary" className="[@media(max-height:420px)]:h-11 [@media(max-height:420px)]:min-w-11" onClick={() => requestExit(() => setCommentsOpen((value) => !value))} aria-expanded={commentsOpen} aria-label="Comentarios">
+            <Button type="button" size="galleryHeader" variant="secondary" onClick={() => requestExit(() => setCommentsOpen((value) => !value))} aria-expanded={commentsOpen} aria-label="Comentarios">
               <MessageSquareText /><span className="hidden sm:inline">Comentarios</span>
             </Button>
           ) : !online ? (
             <span className="hidden items-center gap-1.5 text-xs text-on-color/60 sm:inline-flex"><WifiOff className="h-3.5 w-3.5" />Comentarios al reconectar</span>
           ) : null}
           <span className="shrink-0 whitespace-nowrap bg-on-color/10 px-3 py-1 text-xs font-medium text-on-color">{current ? index + 1 : 0} / {photos.length}</span>
-          <Button type="button" size="sm" variant="secondary" className="[@media(max-height:420px)]:h-11 [@media(max-height:420px)]:min-w-11" onClick={() => requestExit(onClose)} aria-label="Cerrar galería"><X /></Button>
+          <Button type="button" size="galleryHeader" variant="secondary" onClick={() => requestExit(onClose)} aria-label="Cerrar galería"><X /></Button>
         </header>
 
         <div className="relative min-h-0 min-w-0 overflow-hidden bg-overlay">
@@ -152,8 +152,8 @@ export default function BitacoraGalleryModal({
           )}
           {photos.length > 1 && (
             <>
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 md:left-5"><Button type="button" onClick={previous} variant="overlay" size="iconLg" className="h-11 w-11" aria-label="Fotografía anterior"><ChevronLeft /></Button></span>
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 md:right-5"><Button type="button" onClick={next} variant="overlay" size="iconLg" className="h-11 w-11" aria-label="Fotografía siguiente"><ChevronRight /></Button></span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 md:left-5"><Button type="button" onClick={previous} variant="overlay" size="iconLg" aria-label="Fotografía anterior"><ChevronLeft /></Button></span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 md:right-5"><Button type="button" onClick={next} variant="overlay" size="iconLg" aria-label="Fotografía siguiente"><ChevronRight /></Button></span>
             </>
           )}
         </div>
@@ -176,7 +176,7 @@ export default function BitacoraGalleryModal({
             {photos.map((photo, photoIndex) => {
               const source = thumbnailSource(photo, online);
               return (
-                <Button key={photo.client_id} type="button" onClick={() => photo.client_id !== current?.client_id && requestExit(() => setSelectedPhoto(photo))} variant={photo.client_id === current?.client_id ? "mediaSelected" : "mediaUnselected"} size="filmstrip" className="[@media(max-height:420px)]:h-11 [@media(max-height:420px)]:w-16" aria-label={`Ver fotografía ${photoIndex + 1}`} aria-current={photo.client_id === current?.client_id ? "true" : undefined}>
+                <Button key={photo.client_id} type="button" onClick={() => photo.client_id !== current?.client_id && requestExit(() => setSelectedPhoto(photo))} variant="mediaDark" size="filmstrip" aria-label={`Ver fotografía ${photoIndex + 1}`} aria-current={photo.client_id === current?.client_id ? "true" : undefined}>
                   {source ? <img src={source} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center bg-on-color/10"><ImageOff className="h-5 w-5" /></span>}
                 </Button>
               );

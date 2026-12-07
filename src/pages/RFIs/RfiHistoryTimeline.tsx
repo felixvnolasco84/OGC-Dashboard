@@ -252,7 +252,7 @@ export function RfiHistoryTimeline({
   if (history.length === 0) {
     return (
       <div className="rounded-sm border border-dashed border-border p-8 text-center">
-        <Clock3 className="mx-auto h-5 w-5 text-disabled-foreground" />
+        <Clock3 className="mx-auto h-5 w-5 text-subtle-foreground" aria-hidden="true" />
         <p className="mt-3 text-sm text-muted-foreground">
           Aún no hay movimientos registrados.
         </p>
@@ -302,7 +302,7 @@ export function RfiHistoryTimeline({
                 <p className="text-sm font-medium text-foreground">
                   {historyLabel(item)}
                 </p>
-                <time className="shrink-0 text-xs text-disabled-foreground">
+                <time className="shrink-0 text-xs text-subtle-foreground">
                   {formatRfiDateTime(item.created_at)}
                 </time>
               </div>
@@ -311,14 +311,14 @@ export function RfiHistoryTimeline({
               {showValueChange && (
                 <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)] sm:items-start">
                   <div className="rounded-sm bg-card px-3 py-2">
-                    <span className="mb-1 block text-[10px] uppercase tracking-wide text-disabled-foreground">
+                    <span className="mb-1 block text-2xs uppercase tracking-wide text-subtle-foreground">
                       Antes
                     </span>
                     <HistoryValue value={oldValue} />
                   </div>
-                  <ArrowRight className="hidden h-4 w-4 text-disabled-foreground sm:mt-5 sm:block" />
+                  <ArrowRight className="hidden h-4 w-4 text-subtle-foreground sm:mt-5 sm:block" aria-hidden="true" />
                   <div className="rounded-sm bg-card px-3 py-2">
-                    <span className="mb-1 block text-[10px] uppercase tracking-wide text-disabled-foreground">
+                    <span className="mb-1 block text-2xs uppercase tracking-wide text-subtle-foreground">
                       Después
                     </span>
                     <HistoryValue value={newValue} />
@@ -344,7 +344,7 @@ export function RfiHistoryTimeline({
                         className="flex items-center justify-between gap-3 rounded-sm border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-background"
                       >
                         <span className="truncate">{attachment.nombre}</span>
-                        <span className="shrink-0 text-disabled-foreground">
+                        <span className="shrink-0 text-subtle-foreground">
                           {formatFileSize(attachment.size)}
                         </span>
                       </a>

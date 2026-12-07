@@ -1,13 +1,3 @@
-import { create } from "zustand";
+import { createSimpleModalStore } from "./create-modal-store";
 
-interface UploadTransactionsModalState {
-  isOpen: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-}
-
-export const useUploadTransactionsModal = create<UploadTransactionsModalState>((set) => ({
-  isOpen: false,
-  onOpen: () => set({ isOpen: true }),
-  onClose: () => set({ isOpen: false }),
-}));
+export const useUploadTransactionsModal = createSimpleModalStore();

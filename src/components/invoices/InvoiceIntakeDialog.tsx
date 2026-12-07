@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { formatCurrency } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,12 +87,7 @@ function fileKind(file: File) {
 }
 
 function formatMoney(amount: number | undefined, currency = "MXN") {
-  if (amount === undefined || !Number.isFinite(amount)) return "—";
-  try {
-    return new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(amount);
-  } catch {
-    return `${amount.toLocaleString("es-MX")} ${currency}`;
-  }
+  return formatCurrency(amount, currency, { fallback: "—" });
 }
 
 function allocateAmounts(total: number, weights: number[]) {
@@ -456,20 +452,20 @@ export function InvoiceIntakeDialog({
                 <section className="space-y-5">
                   {!fixedProjectId && (
                     <div className="space-y-2">
-                      <Label>Proyecto</Label>
+                      <Label htmlFor="invoice-project">Proyecto</Label>
                       <Select value={selectedProjectId || undefined} onValueChange={setSelectedProjectId}>
-                        <SelectTrigger><SelectValue placeholder="Selecciona el proyecto" /></SelectTrigger>
+                        <SelectTrigger id="invoice-project"><SelectValue placeholder="Selecciona el proyecto" /></SelectTrigger>
                         <SelectContent>{projects?.map((project) => <SelectItem key={project._id} value={project._id}>{project.nombre}</SelectItem>)}</SelectContent>
                       </Select>
                     </div>
                   )}
                   <div className="space-y-2">
-                    <Label>CFDI XML y respaldo opcional</Label>
-                    <label className="flex min-h-40 cursor-pointer flex-col items-center justify-center border border-dashed border-border-strong bg-muted/20 px-6 text-center hover:bg-muted/40">
-                      <Upload className="h-7 w-7 text-muted-foreground" />
+                    <Label htmlFor="invoice-files">CFDI XML y respaldo opcional</Label>
+                    <label htmlFor="invoice-files" className="flex min-h-40 cursor-pointer flex-col items-center justify-center border border-dashed border-border-strong bg-muted/20 px-6 text-center hover:bg-muted/40">
+                      <Upload className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
                       <span className="mt-3 text-sm font-medium">Seleccionar factura</span>
                       <span className="mt-1 text-xs text-muted-foreground">XML, PDF, PNG o JPEG. Máximo un XML y un respaldo visual.</span>
-                      <input type="file" className="sr-only" multiple accept=".xml,.pdf,.png,.jpg,.jpeg,application/xml,application/pdf,image/png,image/jpeg" onChange={(event) => handleFiles(Array.from(event.target.files || []))} />
+                      <input id="invoice-files" type="file" className="sr-only" multiple accept=".xml,.pdf,.png,.jpg,.jpeg,application/xml,application/pdf,image/png,image/jpeg" onChange={(event) => handleFiles(Array.from(event.target.files || []))} />
                     </label>
                     {files.map((file) => (
                       <div key={`${file.name}:${file.size}`} className="flex items-center gap-3 border border-border px-3 py-2 text-sm">
@@ -479,7 +475,7 @@ export function InvoiceIntakeDialog({
                       </div>
                     ))}
                   </div>
-                  <Button size="full" onClick={handleUpload} disabled={isUploading || !selectedProjectId || files.length === 0}>
+                  <Button fullWidth onClick={handleUpload} disabled={isUploading || !selectedProjectId || files.length === 0}>
                     {isUploading ? <Loader2 className="animate-spin" /> : <Bot />}
                     {isUploading ? "Subiendo…" : "Subir y analizar"}
                   </Button>
@@ -495,7 +491,7 @@ export function InvoiceIntakeDialog({
                   ) : (
                     <div className="mt-3 space-y-2">
                       {queue.map((row) => (
-                        <Button key={row._id} type="button" variant="queue" size="queue" onClick={() => { initializedRunId.current = null; setInvoiceId(row._id); }}>
+                        <Button key={row._id} type="button" variant="queue" size="bare" fullWidth onClick={() => { initializedRunId.current = null; setInvoiceId(row._id); }}>
                           <span className="block truncate text-sm font-medium">{row.folio || row.issuer_name || "Factura en análisis"}</span>
                           <span className="mt-1 block text-xs text-muted-foreground">{row.project_name} · {row.status}</span>
                         </Button>
@@ -550,10 +546,10 @@ export function InvoiceIntakeDialog({
                   <>
                     <section className="grid gap-4 border border-border p-4 md:grid-cols-2 lg:grid-cols-4">
                       <div className="space-y-2 lg:col-span-2">
-                        <Label>Proveedor confirmado</Label>
+                        <Label htmlFor="invoice-provider">Proveedor confirmado</Label>
                         <div className="flex gap-2">
                           <Select value={providerId || undefined} onValueChange={setProviderId}>
-                            <SelectTrigger className="flex-1"><SelectValue placeholder="Selecciona el proveedor" /></SelectTrigger>
+                            <SelectTrigger id="invoice-provider"><SelectValue placeholder="Selecciona el proveedor" /></SelectTrigger>
                             <SelectContent>{providers?.map((provider) => <SelectItem key={provider._id} value={provider._id}>{provider.razon_social}{provider.rfc ? ` · ${provider.rfc}` : ""}</SelectItem>)}</SelectContent>
                           </Select>
                           {canManageProviders && (
@@ -561,13 +557,13 @@ export function InvoiceIntakeDialog({
                           )}
                         </div>
                       </div>
-                      <div className="space-y-2"><Label>Estado</Label><Select value={status} onValueChange={(value) => { const next = value as typeof status; setStatus(next); if (next === "Por pagar") setPaymentType("Por definir"); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Por pagar">Por pagar</SelectItem><SelectItem value="Pagado">Pagado</SelectItem></SelectContent></Select></div>
-                      <div className="space-y-2"><Label>Fecha {status === "Pagado" ? "de pago" : "de registro"}</Label><Input type="date" value={transactionDate} onChange={(event) => setTransactionDate(event.target.value)} /></div>
-                      <div className="space-y-2"><Label>Método de pago</Label><Select disabled={status !== "Pagado"} value={paymentType} onValueChange={setPaymentType}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Por definir">Por definir</SelectItem><SelectItem value="transferencia">Transferencia</SelectItem><SelectItem value="efectivo">Efectivo</SelectItem><SelectItem value="tarjeta">Tarjeta</SelectItem><SelectItem value="cheque">Cheque</SelectItem></SelectContent></Select></div>
-                      <div className="space-y-2"><Label>Moneda</Label><Select value={currency} onValueChange={(value) => { setCurrency(value); if (value === "MXN") setExchangeRate("1"); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MXN">MXN</SelectItem><SelectItem value="USD">USD</SelectItem><SelectItem value="EUR">EUR</SelectItem></SelectContent></Select></div>
-                      <div className="space-y-2"><Label>Tipo de cambio</Label><Input type="number" min="0.000001" step="0.000001" disabled={currency === "MXN"} value={exchangeRate} onChange={(event) => setExchangeRate(event.target.value)} /></div>
-                      <div className="space-y-2"><Label>Total revisado</Label><Input type="number" step="0.01" value={transactionTotal} onChange={(event) => setTransactionTotal(event.target.value)} /></div>
-                      <div className="space-y-2 lg:col-span-2"><Label>Referencia opcional</Label><Input value={reference} onChange={(event) => setReference(event.target.value)} /></div>
+                      <div className="space-y-2"><Label htmlFor="invoice-status">Estado</Label><Select value={status} onValueChange={(value) => { const next = value as typeof status; setStatus(next); if (next === "Por pagar") setPaymentType("Por definir"); }}><SelectTrigger id="invoice-status"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Por pagar">Por pagar</SelectItem><SelectItem value="Pagado">Pagado</SelectItem></SelectContent></Select></div>
+                      <div className="space-y-2"><Label htmlFor="invoice-date">Fecha {status === "Pagado" ? "de pago" : "de registro"}</Label><Input id="invoice-date" type="date" value={transactionDate} onChange={(event) => setTransactionDate(event.target.value)} /></div>
+                      <div className="space-y-2"><Label htmlFor="invoice-payment-type">Método de pago</Label><Select disabled={status !== "Pagado"} value={paymentType} onValueChange={setPaymentType}><SelectTrigger id="invoice-payment-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Por definir">Por definir</SelectItem><SelectItem value="transferencia">Transferencia</SelectItem><SelectItem value="efectivo">Efectivo</SelectItem><SelectItem value="tarjeta">Tarjeta</SelectItem><SelectItem value="cheque">Cheque</SelectItem></SelectContent></Select></div>
+                      <div className="space-y-2"><Label htmlFor="invoice-currency">Moneda</Label><Select value={currency} onValueChange={(value) => { setCurrency(value); if (value === "MXN") setExchangeRate("1"); }}><SelectTrigger id="invoice-currency"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MXN">MXN</SelectItem><SelectItem value="USD">USD</SelectItem><SelectItem value="EUR">EUR</SelectItem></SelectContent></Select></div>
+                      <div className="space-y-2"><Label htmlFor="invoice-exchange-rate">Tipo de cambio</Label><Input id="invoice-exchange-rate" type="number" min="0.000001" step="0.000001" disabled={currency === "MXN"} value={exchangeRate} onChange={(event) => setExchangeRate(event.target.value)} /></div>
+                      <div className="space-y-2"><Label htmlFor="invoice-total">Total revisado</Label><Input id="invoice-total" type="number" step="0.01" value={transactionTotal} onChange={(event) => setTransactionTotal(event.target.value)} /></div>
+                      <div className="space-y-2 lg:col-span-2"><Label htmlFor="invoice-reference">Referencia opcional</Label><Input id="invoice-reference" value={reference} onChange={(event) => setReference(event.target.value)} /></div>
                     </section>
 
                     <section className="overflow-hidden border border-border">
@@ -578,6 +574,7 @@ export function InvoiceIntakeDialog({
                       <div className="max-h-[32rem] divide-y divide-border overflow-y-auto">
                         {analysis.items.map((item) => {
                           const draft = itemDrafts[String(item._id)] || { partidaId: "", amount: "" };
+                          const amountId = `invoice-item-amount-${item._id}`;
                           return (
                             <article key={item._id} className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_9rem]">
                               <div className="min-w-0">
@@ -587,7 +584,7 @@ export function InvoiceIntakeDialog({
                                 {item.budget_match_reason && <p className="mt-2 text-xs text-muted-foreground">{item.budget_match_reason}</p>}
                               </div>
                               <BudgetTargetPicker targets={budgetTargets} value={draft.partidaId} onChange={(value) => setItemDrafts((current) => ({ ...current, [String(item._id)]: { ...draft, partidaId: value } }))} />
-                              <div className="space-y-2"><Label>Importe</Label><Input type="number" step="0.01" value={draft.amount} onChange={(event) => setItemDrafts((current) => ({ ...current, [String(item._id)]: { ...draft, amount: event.target.value } }))} /></div>
+                              <div className="space-y-2"><Label htmlFor={amountId}>Importe</Label><Input id={amountId} type="number" step="0.01" value={draft.amount} onChange={(event) => setItemDrafts((current) => ({ ...current, [String(item._id)]: { ...draft, amount: event.target.value } }))} /></div>
                             </article>
                           );
                         })}
@@ -595,7 +592,7 @@ export function InvoiceIntakeDialog({
                     </section>
 
                     <section className="space-y-3 border border-border p-4">
-                      <div className="space-y-2"><Label>Justificación de excepción o rechazo</Label><Textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder={needsReason ? "Obligatoria porque el total o tipo difiere del documento" : "Opcional al aprobar; obligatoria para rechazar"} /></div>
+                      <div className="space-y-2"><Label htmlFor="invoice-reason">Justificación de excepción o rechazo</Label><Textarea id="invoice-reason" value={reason} onChange={(event) => setReason(event.target.value)} placeholder={needsReason ? "Obligatoria porque el total o tipo difiere del documento" : "Opcional al aprobar; obligatoria para rechazar"} /></div>
                       {!allItemsMapped && <p className="text-xs text-warning">Selecciona una ruta válida para todos los conceptos.</p>}
                       {!totalsMatch && <p className="text-xs text-warning">La suma de conceptos debe coincidir con el total revisado.</p>}
                       <div className="flex flex-wrap justify-end gap-2">

@@ -51,14 +51,14 @@ export default function SaleTransactionDocumentosModal() {
     const getDocumentTypeColor = (type?: string) => {
         switch (type?.toLowerCase()) {
             case "factura":
-                return "bg-blue-50 text-blue-700 border-blue-200";
+                return "bg-info-muted text-info border-info-border";
             case "comprobante":
-                return "bg-green-50 text-green-700 border-green-200";
+                return "bg-success-muted text-success border-success-border";
             case "cotización":
             case "cotizacion":
-                return "bg-purple-50 text-purple-700 border-purple-200";
+                return "bg-muted text-foreground border-border";
             case "contrato":
-                return "bg-orange-50 text-orange-700 border-orange-200";
+                return "bg-warning-muted text-warning border-warning-border";
             default:
                 return "bg-muted text-foreground border-border";
         }
@@ -76,7 +76,7 @@ export default function SaleTransactionDocumentosModal() {
 
                 {!transaction ? (
                     <div className="flex items-center justify-center py-12">
-                        <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
+                        <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" />
                     </div>
                 ) : (
                     <div className="space-y-6">
@@ -107,7 +107,7 @@ export default function SaleTransactionDocumentosModal() {
                         {/* Documents List */}
                         {!transaction.documents || transaction.documents.length === 0 ? (
                             <div className="text-center py-12">
-                                <FileText className="h-12 w-12 text-disabled-foreground mx-auto mb-4" />
+                                <FileText className="h-12 w-12 text-subtle-foreground mx-auto mb-4" />
                                 <p className="text-muted-foreground">No hay documentos registrados para esta transacción</p>
                             </div>
                         ) : (

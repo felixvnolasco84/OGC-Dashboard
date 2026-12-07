@@ -35,12 +35,12 @@ export default function ProgramaObraImportReview({ proyecto, rows, schedules, de
             </SelectContent>
           </Select>
         </label>
-        {row.issues.map((issue) => <p className="text-sm text-red-700" key={issue}>{issue}</p>)}
+        {row.issues.map((issue) => <p className="text-sm text-danger" key={issue}>{issue}</p>)}
       </div>)}</div>
-      {preview.warnings.map((warning) => <p className="text-sm text-amber-800" key={warning}>{warning}</p>)}
-      {preview.archiveProblems?.map((problem) => <p role="alert" className="text-sm text-red-700" key={problem}>{problem}</p>)}
+      {preview.warnings.map((warning) => <p className="text-sm text-warning" key={warning}>{warning}</p>)}
+      {preview.archiveProblems?.map((problem) => <p role="alert" className="text-sm text-danger" key={problem}>{problem}</p>)}
       {!!preview.absent.length && <details open className="border border-border p-3"><summary className="cursor-pointer text-sm">{preview.absent.length} {preview.absent.length === 1 ? "concepto ausente: se archivará" : "conceptos ausentes: se archivarán"}</summary><ul className="mt-2 list-disc pl-5 text-sm">{preview.absent.map((row) => <li key={row.id}>{row.name}</li>)}</ul><p className="mt-2 text-xs">Dejarán de aparecer en el programa vigente y en sus avances. Se conservarán sus registros e historial.</p></details>}
-      {preview.proposal && <div className="space-y-2"><h3 className="text-sm font-medium">Impacto en fechas</h3>{preview.proposal.changes.map((c) => <p className="text-sm" key={c.activity_id}>{c.name}: {c.old_start ?? "Sin inicio"} / {c.old_finish ?? "Sin fin"} → {c.start} / {c.finish}</p>)}{preview.proposal.problems.map((p, i) => <p className="text-sm text-red-700" key={i}>{p.message}</p>)}</div>}
+      {preview.proposal && <div className="space-y-2"><h3 className="text-sm font-medium">Impacto en fechas</h3>{preview.proposal.changes.map((c) => <p className="text-sm" key={c.activity_id}>{c.name}: {c.old_start ?? "Sin inicio"} / {c.old_finish ?? "Sin fin"} → {c.start} / {c.finish}</p>)}{preview.proposal.problems.map((p, i) => <p className="text-sm text-danger" key={i}>{p.message}</p>)}</div>}
     </>}
     {recoverPending && <p role="alert" className="text-sm">La confirmación quedó pendiente de respuesta. Comprueba el mismo intento para recuperar su resultado.</p>}
     <p className="text-xs text-muted-foreground">Al confirmar se guardará el Excel original, además de las decisiones revisadas. Máximo 10 MB.</p>

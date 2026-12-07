@@ -6,6 +6,16 @@ import { X, Check, XCircle, Loader2, CheckCircle, AlertTriangle, MessageSquare }
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { Id } from "../../../convex/_generated/dataModel";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface ItemDecision {
   item_id: Id<"requisicion_items">;
@@ -32,6 +42,7 @@ export default function ReviewRequisicionModal() {
 
   const [itemDecisions, setItemDecisions] = useState<ItemDecision[]>([]);
   const [notaRevision, setNotaRevision] = useState("");
+  const [expandedNotes, setExpandedNotes] = useState<Record<number, boolean>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Initialize item decisions when requisicion loads
@@ -51,10 +62,9 @@ export default function ReviewRequisicionModal() {
         }))
       );
       setNotaRevision("");
+      setExpandedNotes({});
     }
   }, [requisicion?.items]);
-
-  if (!isOpen || !requisicionId) return null;
 
   const approvedCount = itemDecisions.filter((d) => d.status_revision === "aprobado").length;
   const rejectedCount = itemDecisions.filter((d) => d.status_revision === "rechazado").length;
@@ -63,7 +73,7 @@ export default function ReviewRequisicionModal() {
     (d) => d.status_revision === "aprobado" && d.cantidad_aprobada !== d.cantidad_original
   );
   const isPartial = rejectedCount > 0 || hasModifiedQty;
-  const isAllRejected = rejectedCount === totalCount;
+  const isAllRejected = totalCount > 0 && rejectedCount === totalCount;
   const noteRequired = isPartial || isAllRejected;
 
   const toggleItem = (index: number) => {
@@ -73,7 +83,7 @@ export default function ReviewRequisicionModal() {
           ? {
               ...d,
               status_revision: d.status_revision === "aprobado" ? "rechazado" : "aprobado",
-              cantidad_aprobada: d.status_revision === "aprobado" ? d.cantidad_original : d.cantidad_original,
+              cantidad_aprobada: d.cantidad_original,
             }
           : d
       )
@@ -119,7 +129,7 @@ export default function ReviewRequisicionModal() {
     );
 
   const handleSubmit = async () => {
-    if (!currentUser || !canSubmit) return;
+    if (!currentUser || !canSubmit || !requisicionId) return;
 
     setIsSubmitting(true);
     try {
@@ -158,85 +168,85 @@ export default function ReviewRequisicionModal() {
   };
 
   return (
-    <div data-square-modal="" className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-overlay/50" onClick={close} />
-
-      {/* Modal */}
-      <div className="relative bg-card shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col mx-4">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-border">
-          <div className="text-left">
-            <h2 className="text-lg font-semibold text-foreground">Revisar Requisición</h2>
-            {requisicion && (
-              <div className="flex items-center gap-3 mt-1">
+    <Dialog open={isOpen && Boolean(requisicionId)} onOpenChange={(open) => { if (!open && !isSubmitting) close(); }}>
+      <DialogContent data-square-modal="" className="flex max-h-[90vh] w-full max-w-3xl flex-col gap-0 overflow-hidden bg-card p-0 shadow-xl">
+        <DialogHeader className="border-b border-border p-6 pr-14">
+          <DialogTitle className="text-lg font-semibold text-foreground">Revisar Requisición</DialogTitle>
+          <DialogDescription asChild>
+            {requisicion ? (
+              <div className="flex flex-wrap items-center gap-3 mt-1 text-sm text-muted-foreground">
                 <span
                   className={cn(
                     "px-2 py-0.5 text-xs font-medium capitalize",
                     requisicion.tipo === "material"
-                      ? "bg-blue-50 text-blue-700"
-                      : "bg-purple-50 text-purple-700"
+                      ? "bg-info-muted text-info"
+                      : "bg-secondary text-foreground"
                   )}
                 >
                   {requisicion.tipo}
                 </span>
-                <span className="text-sm text-muted-foreground">
-                  Solicitado por <span className="font-medium">{requisicion.solicitante_nombre}</span>
+                <span>
+                  Solicitado por <span className="font-medium text-foreground">{requisicion.solicitante_nombre}</span>
                 </span>
-                <span className="text-sm text-disabled-foreground">{requisicion.fecha_solicitud}</span>
+                <span className="text-subtle-foreground">{requisicion.fecha_solicitud}</span>
               </div>
+            ) : (
+              <span className="text-sm text-muted-foreground">Cargando detalles de la requisición...</span>
             )}
-          </div>
-          <button onClick={close} className="p-2 hover:bg-muted transition-colors">
-            <X className="w-5 h-5 text-muted-foreground" />
-          </button>
-        </div>
+          </DialogDescription>
+        </DialogHeader>
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
           {!requisicion ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-8 h-8 animate-spin text-disabled-foreground" />
+            <div className="flex items-center justify-center py-12" role="status" aria-label="Cargando requisición">
+              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" aria-hidden="true" />
             </div>
           ) : (
             <div className="space-y-6">
               {/* Summary bar */}
-              <div className="flex items-center justify-between p-3 bg-background border border-border">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-background border border-border">
                 <div className="flex items-center gap-4 text-sm">
                   <span className="text-muted-foreground">
                     {totalCount} item{totalCount !== 1 ? "s" : ""}
                   </span>
-                  <span className="text-green-600 font-medium">
-                    <CheckCircle className="w-3.5 h-3.5 inline mr-1" />
+                  <span className="text-success font-medium">
+                    <CheckCircle className="w-3.5 h-3.5 inline mr-1" aria-hidden="true" />
                     {approvedCount} aprobado{approvedCount !== 1 ? "s" : ""}
                   </span>
                   {rejectedCount > 0 && (
-                    <span className="text-red-600 font-medium">
-                      <XCircle className="w-3.5 h-3.5 inline mr-1" />
+                    <span className="text-danger font-medium">
+                      <XCircle className="w-3.5 h-3.5 inline mr-1" aria-hidden="true" />
                       {rejectedCount} rechazado{rejectedCount !== 1 ? "s" : ""}
                     </span>
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <button
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={approveAll}
-                    className="px-3 py-1 text-xs font-medium text-green-700 bg-green-50 border border-green-200 hover:bg-green-100 transition-colors"
+                    className="border-success-border bg-success-muted text-success hover:bg-success-muted/80"
                   >
                     Aprobar todos
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={rejectAll}
-                    className="px-3 py-1 text-xs font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 transition-colors"
+                    className="border-danger-border bg-danger-muted text-danger hover:bg-danger-muted/80"
                   >
                     Rechazar todos
-                  </button>
+                  </Button>
                 </div>
               </div>
 
               {/* Description if present */}
               {requisicion.descripcion && (
                 <div className="p-3 bg-background border border-border text-sm text-left">
-                  <span className="text-disabled-foreground text-xs uppercase tracking-wide">Descripción</span>
+                  <span className="text-subtle-foreground text-xs uppercase tracking-wide">Descripción</span>
                   <p className="text-foreground mt-1">{requisicion.descripcion}</p>
                 </div>
               )}
@@ -244,133 +254,152 @@ export default function ReviewRequisicionModal() {
               {/* Items list */}
               <div className="space-y-3">
                 <h3 className="text-sm font-medium text-foreground">Items de la requisición</h3>
-                {itemDecisions.map((decision, index) => (
-                  <div
-                    key={decision.item_id}
-                    className={cn(
-                      "border p-4 transition-colors",
-                      decision.status_revision === "aprobado"
-                        ? "border-green-200 bg-green-50/30"
-                        : "border-red-200 bg-red-50/30"
-                    )}
-                  >
-                    <div className="flex items-start gap-4">
-                      {/* Toggle button */}
-                      <button
-                        onClick={() => toggleItem(index)}
-                        className={cn(
-                          "mt-0.5 p-1.5 rounded-none transition-colors flex-shrink-0",
-                          decision.status_revision === "aprobado"
-                            ? "bg-green-600 text-on-color hover:bg-green-700"
-                            : "bg-red-500 text-on-color hover:bg-red-600"
-                        )}
-                      >
-                        {decision.status_revision === "aprobado" ? (
-                          <Check className="w-4 h-4" />
-                        ) : (
-                          <X className="w-4 h-4" />
-                        )}
-                      </button>
+                {itemDecisions.map((decision, index) => {
+                  const qtyId = `review-item-qty-${index}`;
+                  const noteId = `review-item-note-${index}`;
+                  const showNote = Boolean(decision.nota_item || expandedNotes[index]);
+                  return (
+                    <div
+                      key={decision.item_id}
+                      className={cn(
+                        "border p-4 transition-colors",
+                        decision.status_revision === "aprobado"
+                          ? "border-success-border bg-success-muted/40"
+                          : "border-danger-border bg-danger-muted/40"
+                      )}
+                    >
+                      <div className="flex items-start gap-4">
+                        <Button
+                          type="button"
+                          size="iconSm"
+                          variant="ghost"
+                          onClick={() => toggleItem(index)}
+                          aria-pressed={decision.status_revision === "aprobado"}
+                          aria-label={`${decision.status_revision === "aprobado" ? "Rechazar" : "Aprobar"} ${decision.familia}`}
+                          className={cn(
+                            "mt-0.5 flex-shrink-0 text-on-color",
+                            decision.status_revision === "aprobado"
+                              ? "bg-success hover:bg-success/90 hover:text-on-color"
+                              : "bg-danger hover:bg-danger/90 hover:text-on-color"
+                          )}
+                        >
+                          {decision.status_revision === "aprobado" ? (
+                            <Check className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <X className="w-4 h-4" aria-hidden="true" />
+                          )}
+                        </Button>
 
-                      {/* Item info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <div className="text-left">
-                            <p className="text-sm font-medium text-foreground">{decision.familia}</p>
-                            {decision.sub_partida && (
-                              <p className="text-xs text-muted-foreground">{decision.sub_partida}</p>
-                            )}
-                          </div>
-                          <span
-                            className={cn(
-                              "px-2 py-0.5 text-xs font-medium",
-                              decision.status_revision === "aprobado"
-                                ? "bg-green-100 text-green-700"
-                                : "bg-red-100 text-red-700"
-                            )}
-                          >
-                            {decision.status_revision === "aprobado" ? "Aprobado" : "Rechazado"}
-                          </span>
-                        </div>
-
-                        {/* Quantities */}
-                        <div className="mt-2 flex items-center gap-4 text-sm">
-                          <div className="text-muted-foreground">
-                            Solicitado:{" "}
-                            <span className="font-medium text-foreground">
-                              {decision.cantidad_original} {decision.unidad}
-                            </span>
-                          </div>
-                          {decision.status_revision === "aprobado" && (
-                            <div className="flex items-center gap-2">
-                              <span className="text-muted-foreground">Aprobado:</span>
-                              <input
-                                type="number"
-                                min={1}
-                                value={decision.cantidad_aprobada}
-                                onChange={(e) => updateQty(index, Number(e.target.value))}
-                                className={cn(
-                                  "w-20 px-2 py-1.5 text-sm border text-center bg-card",
-                                  decision.cantidad_aprobada !== decision.cantidad_original
-                                    ? "border-yellow-400 bg-yellow-50 text-yellow-800 font-medium"
-                                    : "border-border-strong text-foreground"
-                                )}
-                              />
-                              <span className="text-muted-foreground text-xs">{decision.unidad}</span>
-                              {decision.cantidad_aprobada !== decision.cantidad_original && (
-                                <span className="text-yellow-600 text-xs font-medium">
-                                  (modificado)
-                                </span>
+                        {/* Item info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between">
+                            <div className="text-left">
+                              <p className="text-sm font-medium text-foreground">{decision.familia}</p>
+                              {decision.sub_partida && (
+                                <p className="text-xs text-muted-foreground">{decision.sub_partida}</p>
                               )}
                             </div>
-                          )}
-                          {decision.monto !== undefined && decision.monto > 0 && (
-                            <div className="text-disabled-foreground text-xs ml-auto">
-                              ${decision.monto.toLocaleString("es-MX")}
-                            </div>
-                          )}
-                        </div>
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 text-xs font-medium",
+                                decision.status_revision === "aprobado"
+                                  ? "bg-success-muted text-success"
+                                  : "bg-danger-muted text-danger"
+                              )}
+                            >
+                              {decision.status_revision === "aprobado" ? "Aprobado" : "Rechazado"}
+                            </span>
+                          </div>
 
-                        {/* Per-item note */}
-                        <div className="mt-2">
-                          <button
-                            onClick={() => {
-                              const el = document.getElementById(`item-note-${index}`);
-                              if (el) el.classList.toggle("hidden");
-                            }}
-                            className="text-xs text-disabled-foreground hover:text-muted-foreground flex items-center gap-1"
-                          >
-                            <MessageSquare className="w-3 h-3" />
-                            {decision.nota_item ? "Editar nota" : "Agregar nota"}
-                          </button>
-                          <div id={`item-note-${index}`} className={decision.nota_item ? "" : "hidden"}>
-                            <input
-                              type="text"
-                              placeholder="Nota para este item..."
-                              value={decision.nota_item}
-                              onChange={(e) => updateItemNote(index, e.target.value)}
-                              className="mt-1 w-full px-2 py-1.5 text-xs border border-border text-foreground placeholder:text-disabled-foreground bg-card"
-                            />
+                          {/* Quantities */}
+                          <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
+                            <div className="text-muted-foreground">
+                              Solicitado:{" "}
+                              <span className="font-medium text-foreground">
+                                {decision.cantidad_original} {decision.unidad}
+                              </span>
+                            </div>
+                            {decision.status_revision === "aprobado" && (
+                              <div className="flex items-center gap-2">
+                                <Label htmlFor={qtyId} className="text-sm font-normal text-muted-foreground">
+                                  Aprobado:
+                                </Label>
+                                <input
+                                  id={qtyId}
+                                  type="number"
+                                  min={1}
+                                  value={decision.cantidad_aprobada}
+                                  onChange={(e) => updateQty(index, Number(e.target.value))}
+                                  className={cn(
+                                    "w-20 px-2 py-1.5 text-sm border text-center bg-card",
+                                    decision.cantidad_aprobada !== decision.cantidad_original
+                                      ? "border-warning-border bg-warning-muted text-warning font-medium"
+                                      : "border-border-strong text-foreground"
+                                  )}
+                                />
+                                <span className="text-muted-foreground text-xs">{decision.unidad}</span>
+                                {decision.cantidad_aprobada !== decision.cantidad_original && (
+                                  <span className="text-warning text-xs font-medium">
+                                    (modificado)
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {decision.monto !== undefined && decision.monto > 0 && (
+                              <div className="text-subtle-foreground text-xs ml-auto tabular-nums">
+                                ${decision.monto.toLocaleString("es-MX")}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Per-item note */}
+                          <div className="mt-2">
+                            <Button
+                              type="button"
+                              variant="quiet"
+                              size="compact"
+                              aria-expanded={showNote}
+                              onClick={() => setExpandedNotes((prev) => ({ ...prev, [index]: !prev[index] }))}
+                            >
+                              <MessageSquare className="w-3 h-3" aria-hidden="true" />
+                              {decision.nota_item ? "Editar nota" : "Agregar nota"}
+                            </Button>
+                            {showNote && (
+                              <div className="mt-1.5 space-y-1">
+                                <Label htmlFor={noteId} className="sr-only">
+                                  Nota para {decision.familia}
+                                </Label>
+                                <input
+                                  id={noteId}
+                                  type="text"
+                                  placeholder="Nota para este item..."
+                                  value={decision.nota_item}
+                                  onChange={(e) => updateItemNote(index, e.target.value)}
+                                  className="w-full px-2 py-1.5 text-xs border border-border text-foreground placeholder:text-subtle-foreground bg-card"
+                                />
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Revision note */}
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground flex items-center gap-2">
+                <Label htmlFor="review-requisicion-nota" className="text-sm font-medium text-foreground flex items-center gap-2">
                   Nota de revisión
                   {noteRequired && (
-                    <span className="text-xs text-red-500 flex items-center gap-1">
-                      <AlertTriangle className="w-3 h-3" />
+                    <span className="text-xs text-danger flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                       Requerida
                     </span>
                   )}
-                </label>
+                </Label>
                 <textarea
+                  id="review-requisicion-nota"
                   placeholder={
                     noteRequired
                       ? "Explica las razones de los cambios realizados..."
@@ -380,9 +409,9 @@ export default function ReviewRequisicionModal() {
                   onChange={(e) => setNotaRevision(e.target.value)}
                   rows={3}
                   className={cn(
-                    "w-full px-3 py-2 text-sm border resize-none bg-card",
+                    "w-full px-3 py-2 text-sm border resize-none bg-card placeholder:text-subtle-foreground",
                     noteRequired && !notaRevision.trim()
-                      ? "border-red-300 bg-red-50/50"
+                      ? "border-danger-border bg-danger-muted/50"
                       : "border-border"
                   )}
                 />
@@ -391,35 +420,32 @@ export default function ReviewRequisicionModal() {
           )}
         </div>
 
-        {/* Footer */}
-        <div className="border-t border-border p-4 flex items-center justify-between">
-          <button
-            onClick={close}
-            className="px-4 py-2 text-sm font-medium text-foreground bg-muted hover:bg-disabled transition-colors"
-          >
+        <DialogFooter className="border-t border-border p-4 sm:justify-between">
+          <Button type="button" variant="secondary" onClick={close} disabled={isSubmitting}>
             Cancelar
-          </button>
-          <button
+          </Button>
+          <Button
+            type="button"
             onClick={handleSubmit}
             disabled={!canSubmit || isSubmitting}
             className={cn(
-              "px-6 py-2 text-sm font-medium text-on-color transition-colors flex items-center gap-2",
+              "text-on-color",
               isAllRejected
-                ? "bg-red-600 hover:bg-red-700 disabled:bg-red-300"
+                ? "bg-danger hover:bg-danger/90"
                 : isPartial
-                  ? "bg-yellow-600 hover:bg-yellow-700 disabled:bg-yellow-300"
-                  : "bg-green-600 hover:bg-green-700 disabled:bg-green-300"
+                  ? "bg-warning hover:bg-warning/90"
+                  : "bg-success hover:bg-success/90"
             )}
           >
-            {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+            {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             {isAllRejected
               ? "Rechazar Requisición"
               : isPartial
                 ? "Aprobar Parcialmente"
                 : "Aprobar Requisición"}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

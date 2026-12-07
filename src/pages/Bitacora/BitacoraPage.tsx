@@ -170,7 +170,7 @@ function PhotoPreview({ file, online, fallback, downloading, onDownload, onOpen 
         <img src={file.thumbnail_url} alt="Vista previa borrosa" className="h-full w-full scale-125 object-cover blur-md" />
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-muted to-disabled">
-          <ImageOff className="h-6 w-6 text-disabled-foreground" />
+          <ImageOff className="h-6 w-6 text-subtle-foreground" />
         </div>
       )}
       <div className="absolute inset-0 bg-overlay/25" />
@@ -439,8 +439,8 @@ export default function BitacoraPage() {
                           {entry.sync_state === "error" && <p className="mt-2 break-words text-sm text-destructive">{entry.sync_error || "Este reporte requiere revisión antes de sincronizar."}</p>}
                           {entry.sync_state === "conflict" && (
                             <div className="mt-6 border border-destructive/30 bg-destructive/10 p-4">
-                              <p className=" text-destructive dark:text-foreground">Conflicto de sincronización</p>
-                              <p className="mt-1 text-sm text-destructive dark:text-foreground">{entry.sync_error} Tu versión local nunca se sobrescribirá automáticamente.</p>
+                              <p className="text-destructive">Conflicto de sincronización</p>
+                              <p className="mt-1 text-sm text-destructive">{entry.sync_error} Tu versión local nunca se sobrescribirá automáticamente.</p>
                               {entry.server_version && (
                                 <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3 text-sm">
                                   <div className="border border-destructive/30 bg-card p-3">

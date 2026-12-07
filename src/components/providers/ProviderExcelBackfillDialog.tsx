@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { formatCurrency } from "@/lib/money";
 import {
   Select,
   SelectContent,
@@ -151,22 +152,10 @@ function statusLabel(status: ExcelSyncStatus) {
 }
 
 function statusClassName(status: ExcelSyncStatus) {
-  if (status === "ready_existing_provider") return "border-green-200 bg-green-50 text-green-700";
-  if (status === "ready_new_provider") return "border-blue-200 bg-blue-50 text-blue-700";
+  if (status === "ready_existing_provider") return "border-success-border bg-success-muted text-success";
+  if (status === "ready_new_provider") return "border-info-border bg-info-muted text-info";
   if (status === "already_assigned") return "border-border bg-background text-muted-foreground";
-  return "border-amber-200 bg-amber-50 text-amber-800";
-}
-
-function formatCurrency(value: number, currency: string) {
-  try {
-    return new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${value.toFixed(2)} ${currency}`;
-  }
+  return "border-warning-border bg-warning-muted text-warning";
 }
 
 function formatSourceRows(sourceRows: readonly number[]) {
@@ -388,7 +377,7 @@ export default function ProviderExcelBackfillDialog({
 
           {!preview && !result && (
             <div
-              className={`border-2 border-dashed p-7 text-center transition-colors ${dragActive ? "border-blue-500 bg-blue-50" : file ? "border-green-500 bg-green-50" : "border-border-strong"}`}
+              className={`border-2 border-dashed p-7 text-center transition-colors ${dragActive ? "border-info bg-info-muted" : file ? "border-success bg-success-muted" : "border-border-strong"}`}
               onDragEnter={(event) => { event.preventDefault(); setDragActive(true); }}
               onDragOver={(event) => event.preventDefault()}
               onDragLeave={() => setDragActive(false)}
@@ -396,13 +385,13 @@ export default function ProviderExcelBackfillDialog({
             >
               {file ? (
                 <div className="space-y-3">
-                  <FileSpreadsheet className="mx-auto h-10 w-10 text-green-600" />
+                  <FileSpreadsheet className="mx-auto h-10 w-10 text-success" aria-hidden="true" />
                   <div><p className="font-medium">{file.name}</p><p className="text-xs text-muted-foreground">{(file.size / 1024).toFixed(1)} KB</p></div>
                   <Button type="button" variant="outline" onClick={() => document.getElementById("provider-backfill-file")?.click()} disabled={busy}>Cambiar archivo</Button>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <Upload className="mx-auto h-10 w-10 text-disabled-foreground" />
+                  <Upload className="mx-auto h-10 w-10 text-subtle-foreground" aria-hidden="true" />
                   <p className="font-medium">Arrastra aquí el Excel de transacciones</p>
                   <Button type="button" variant="outline" onClick={() => document.getElementById("provider-backfill-file")?.click()}>Explorar archivos</Button>
                 </div>
@@ -422,7 +411,7 @@ export default function ProviderExcelBackfillDialog({
           )}
 
           {errors.length > 0 && (
-            <div className="border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <div className="border border-danger-border bg-danger-muted p-4 text-sm text-danger">
               <div className="mb-2 flex items-center gap-2 font-medium"><AlertTriangle className="h-4 w-4" /> Revisión necesaria</div>
               <ul className="list-disc space-y-1 pl-5">{errors.map((error) => <li key={error}>{error}</li>)}</ul>
             </div>
@@ -443,9 +432,9 @@ export default function ProviderExcelBackfillDialog({
               <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
                 <div className="bg-background p-3 text-center"><strong className="text-2xl">{parsed.rowCount}</strong><p className="text-xs text-muted-foreground">Filas</p></div>
                 <div className="bg-background p-3 text-center"><strong className="text-2xl">{preview.counts.scanned}</strong><p className="text-xs text-muted-foreground">Transacciones</p></div>
-                <div className="bg-blue-50 p-3 text-center"><strong className="text-2xl text-blue-700">{newProviderCount}</strong><p className="text-xs text-blue-700">Proveedores nuevos</p></div>
-                <div className="bg-green-50 p-3 text-center"><strong className="text-2xl text-green-700">{readyTransactionCount(preview)}</strong><p className="text-xs text-green-700">Se actualizarán</p></div>
-                <div className="bg-amber-50 p-3 text-center"><strong className="text-2xl text-amber-800">{pendingCount(preview.counts)}</strong><p className="text-xs text-amber-800">Pendientes</p></div>
+                <div className="bg-info-muted p-3 text-center"><strong className="text-2xl text-info">{newProviderCount}</strong><p className="text-xs text-info">Proveedores nuevos</p></div>
+                <div className="bg-success-muted p-3 text-center"><strong className="text-2xl text-success">{readyTransactionCount(preview)}</strong><p className="text-xs text-success">Se actualizarán</p></div>
+                <div className="bg-warning-muted p-3 text-center"><strong className="text-2xl text-warning">{pendingCount(preview.counts)}</strong><p className="text-xs text-warning">Pendientes</p></div>
               </div>
 
               <div className="overflow-hidden border">
@@ -457,16 +446,16 @@ export default function ProviderExcelBackfillDialog({
                         <p className="truncate text-sm font-medium">{row.invoice} · {row.provider_name}</p>
                         <p className="text-xs text-muted-foreground">{row.project_name} · {row.date} · {formatCurrency(row.amount_total, row.currency)} · filas {formatSourceRows(row.source_rows)}</p>
                         {row.project_match_mode === "alias" && row.matched_project_name && (
-                          <p className="text-xs text-blue-700">Proyecto detectado: {row.matched_project_name}</p>
+                          <p className="text-xs text-info">Proyecto detectado: {row.matched_project_name}</p>
                         )}
                         {row.matched_provider_name && row.matched_provider_name !== row.provider_name && (
                           <p className="text-xs text-muted-foreground">Catálogo: {row.matched_provider_name}</p>
                         )}
                         {row.match_mode === "historical_tolerance" && row.matched_transaction_date && (
-                          <p className="text-xs text-blue-700">Coincidencia histórica: guardada el {row.matched_transaction_date} por {formatCurrency(row.matched_transaction_amount ?? row.amount_total, row.currency)}.</p>
+                          <p className="text-xs text-info">Coincidencia histórica: guardada el {row.matched_transaction_date} por {formatCurrency(row.matched_transaction_amount ?? row.amount_total, row.currency)}.</p>
                         )}
                         {(row.matched_transaction_count || 0) > 1 && (
-                          <p className="text-xs text-blue-700">Se vincularán {row.matched_transaction_count} transacciones duplicadas idénticas.</p>
+                          <p className="text-xs text-info">Se vincularán {row.matched_transaction_count} transacciones duplicadas idénticas.</p>
                         )}
                       </div>
                       <Badge variant="outline" className={statusClassName(row.status)}>{statusLabel(row.status)}</Badge>
@@ -491,13 +480,13 @@ export default function ProviderExcelBackfillDialog({
 
           {result && (
             <div className="space-y-4">
-              <div className="flex items-start gap-3 border border-green-200 bg-green-50 p-4 text-green-800">
+              <div className="flex items-start gap-3 border border-success-border bg-success-muted p-4 text-success">
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
                 <div><p className="font-medium">Actualización completada</p><p className="text-sm">No se creó ninguna transacción nueva.</p></div>
               </div>
               <div className="grid grid-cols-3 gap-3">
-                <div className="bg-blue-50 p-3 text-center"><strong className="text-2xl text-blue-700">{result.counts.providers_created}</strong><p className="text-xs text-blue-700">Proveedores creados</p></div>
-                <div className="bg-green-50 p-3 text-center"><strong className="text-2xl text-green-700">{result.counts.updated}</strong><p className="text-xs text-green-700">Transacciones vinculadas</p></div>
+                <div className="bg-info-muted p-3 text-center"><strong className="text-2xl text-info">{result.counts.providers_created}</strong><p className="text-xs text-info">Proveedores creados</p></div>
+                <div className="bg-success-muted p-3 text-center"><strong className="text-2xl text-success">{result.counts.updated}</strong><p className="text-xs text-success">Transacciones vinculadas</p></div>
                 <div className="bg-background p-3 text-center"><strong className="text-2xl">{result.counts.already_assigned}</strong><p className="text-xs text-muted-foreground">Ya asignadas</p></div>
               </div>
             </div>

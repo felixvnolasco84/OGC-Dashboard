@@ -60,7 +60,7 @@ export default function ProgramaObraProgressForm({ record, today, model, activit
       </fieldset>
       <p className="text-xs text-muted-foreground">Puedes guardar solo el porcentaje. Las fechas son opcionales: si las dejas vacías, se conservan las ya registradas y las desconocidas quedan sin fecha.</p>
       {blocked && <p className="text-sm" role="status">{blockers.map((b) => b.message).join(" ")}</p>}
-      {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+      {error && <p className="text-sm text-danger" role="alert">{error}</p>}
       <Button type="submit" disabled={disabled}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}{requestException ? "Solicitar excepción para este avance" : "Guardar avance"}</Button>
     </form>
   );

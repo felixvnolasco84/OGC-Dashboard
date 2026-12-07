@@ -229,7 +229,7 @@ export default function AcceptInvitationPage() {
         )}
 
         {status === "error" && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div className="rounded-lg border border-danger-border bg-danger-muted p-4 text-sm text-danger">
             {errorMessage}
           </div>
         )}
@@ -274,7 +274,7 @@ export default function AcceptInvitationPage() {
             )}
 
             {errorMessage && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div className="rounded-lg border border-danger-border bg-danger-muted p-3 text-sm text-danger">
                 {errorMessage}
               </div>
             )}

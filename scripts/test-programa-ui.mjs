@@ -21,7 +21,7 @@ async function ganttGeometry(page) {
     return [bar.dataset.programaItem, {
       left: rect.left - bar.parentElement.getBoundingClientRect().left, width: rect.width,
       delays: Array.from(bar.querySelectorAll("[data-delay-kind]")).map((el) => ({ kind: el.dataset.delayKind, ...relative(el) })),
-      redLines: Array.from(bar.querySelectorAll("div")).filter((el) => el.classList.contains("bg-[#B17C7C]")).map(relative),
+      redLines: Array.from(bar.querySelectorAll("div")).filter((el) => el.dataset.delayBar === "true").map(relative),
     }];
   })));
 }

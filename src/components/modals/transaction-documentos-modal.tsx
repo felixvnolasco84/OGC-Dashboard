@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { useTransactionDocumentosModal } from "@/hooks/transaction-documentos-modal";
 import { InvoiceAnalysisPanel } from "@/components/invoices/InvoiceAnalysisPanel";
+import { formatDate } from "@/lib/format";
 
 type Document = {
   _id: Id<"documentos">;
@@ -25,16 +26,6 @@ type Document = {
   uploaded_at?: number;
   url?: string | null;
 };
-
-function formatDate(value?: string) {
-  if (!value) return "—";
-
-  return new Date(value.split("/").reverse().join("-")).toLocaleDateString("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 function formatFileSize(bytes?: number) {
   if (!bytes) return null;
@@ -82,7 +73,7 @@ export default function TransactionDocumentosModal() {
 
             {!transaction.documents || transaction.documents.length === 0 ? (
               <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
-                <FileText className="h-7 w-7 text-disabled-foreground" />
+                <FileText className="h-7 w-7 text-subtle-foreground" />
                 <p className="mt-3 text-sm font-medium text-foreground">Sin documentos</p>
                 <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                   No hay archivos vinculados a esta transacción.
@@ -103,14 +94,14 @@ export default function TransactionDocumentosModal() {
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="truncate text-sm font-medium text-foreground">{doc.nombre}</p>
-                            <Badge variant="outline" className="border-border bg-card px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+                            <Badge variant="outline" className="border-border bg-card px-2 py-0.5 text-xs font-normal text-muted-foreground">
                               {doc.type || "Archivo"}
                             </Badge>
                           </div>
                           {doc.descripcion && (
                             <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{doc.descripcion}</p>
                           )}
-                          {fileSize && <p className="mt-1 text-xs text-disabled-foreground">{fileSize}</p>}
+                          {fileSize && <p className="mt-1 text-xs text-subtle-foreground">{fileSize}</p>}
                         </div>
                       </div>
 

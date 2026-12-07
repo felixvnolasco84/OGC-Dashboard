@@ -25,8 +25,8 @@ const observeExport = {
         leftRows: testRows.map(el => ({ top: el.offsetTop, height: el.offsetHeight })),
         timelineRows: Array.from(timelineEl.children).slice(1).map(el => ({ top: el.offsetTop, height: el.offsetHeight })),
         markers: Array.from(timelineEl.querySelectorAll('button[aria-label]')).filter(el => /^(Anticipo|Suministro|Finiquito) de /.test(el.getAttribute('aria-label'))).length,
-        commentBars: Array.from(timelineEl.querySelectorAll("div")).filter(el => el.classList.contains("bg-[#3B82F6]")).length,
-        delayBars: Array.from(timelineEl.querySelectorAll("div")).filter(el => el.classList.contains("bg-[#B17C7C]")).length,
+        commentBars: Array.from(timelineEl.querySelectorAll("div")).filter(el => el.dataset.commentBar === "true").length,
+        delayBars: Array.from(timelineEl.querySelectorAll("div")).filter(el => el.dataset.delayBar === "true").length,
         bars: Array.from(timelineEl.querySelectorAll("[data-programa-item]")).map(bar => ({
           id: bar.dataset.programaItem,
           width: bar.getBoundingClientRect().width,
@@ -35,7 +35,7 @@ const observeExport = {
             left: span.getBoundingClientRect().left - bar.getBoundingClientRect().left,
             width: span.getBoundingClientRect().width,
           })),
-          redEnds: Array.from(bar.querySelectorAll("div")).filter(el => el.classList.contains("bg-[#B17C7C]")).map(el => el.getBoundingClientRect().right - bar.getBoundingClientRect().left),
+          redEnds: Array.from(bar.querySelectorAll("div")).filter(el => el.dataset.delayBar === "true").map(el => el.getBoundingClientRect().right - bar.getBoundingClientRect().left),
         })),
       });
       if (window.__failCapture) throw new Error("Fallo de captura de prueba");
@@ -99,7 +99,7 @@ try {
       left: span.getBoundingClientRect().left - bar.getBoundingClientRect().left,
       width: span.getBoundingClientRect().width,
     })),
-    redEnds: Array.from(bar.querySelectorAll("div")).filter(el => el.classList.contains("bg-[#B17C7C]")).map(el => el.getBoundingClientRect().right - bar.getBoundingClientRect().left),
+    redEnds: Array.from(bar.querySelectorAll("div")).filter(el => el.dataset.delayBar === "true").map(el => el.getBoundingClientRect().right - bar.getBoundingClientRect().left),
   })));
   const originalScroll = await scrollState(page, true);
   await openExport(page);

@@ -4,6 +4,8 @@ import { api } from "../../../convex/_generated/api";
 import { Doc, Id } from "convex/_generated/dataModel";
 import { useParams, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { formatCurrency } from "@/lib/money";
 import { useAddPaymentModal } from "@/hooks/add-payment-modal";
 import { useEditPaymentModal } from "@/hooks/edit-payment-modal";
 import { EllipsisVerticalIcon, Edit, Trash2, X, Check, Lock, FileText, Download } from "lucide-react";
@@ -61,23 +63,8 @@ export default function PartidaDetails() {
     const editPaymentModal = useEditPaymentModal();
 
     if (!partida) {
-        return (
-            <div className="flex items-center justify-center min-h-screen">
-                <div className="text-center">
-                    <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500 mx-auto"></div>
-                    <p className="mt-4 text-muted-foreground">Cargando detalles...</p>
-                </div>
-            </div>
-        );
+        return <PageSkeleton variant="page" label="Cargando detalles..." className="max-w-2xl mx-auto p-4 sm:p-6" />;
     }
-
-    const formatCurrency = (amount: string) => {
-        const num = parseFloat(amount);
-        return new Intl.NumberFormat('es-MX', {
-            style: 'currency',
-            currency: 'MXN'
-        }).format(num);
-    };
 
     // Only count payments with status "Pagado" or legacy payments without status
     const totalPagado = partida.pagos?.reduce((sum, pago) => {
@@ -123,12 +110,14 @@ export default function PartidaDetails() {
                 {/* Header */}
                 <div className="bg-card  shadow-sm -6 mb-4 relative">
                     <Button
+                        type="button"
                         variant="ghost"
                         size="icon"
+                        aria-label="Cerrar"
                         className="absolute top-4 right-4"
                         onClick={() => navigate(-1)}
                     >
-                        <X className="h-5 w-5" />
+                        <X className="h-5 w-5" aria-hidden="true" />
                     </Button>
 
                     <div className="pr-12">
@@ -188,7 +177,7 @@ export default function PartidaDetails() {
                     {/* Progress Bar */}
                     <div className="w-full bg-disabled rounded-full h-2 mb-6">
                         <div
-                            className="h-2 rounded-full transition-all duration-300 bg-green-500"
+                            className="h-2 rounded-full transition-all duration-300 bg-success"
                             style={{ width: `${Math.min(porcentajePagado, 100)}%` }}
                         ></div>
                     </div>
@@ -201,11 +190,11 @@ export default function PartidaDetails() {
                         </div>
                         <div>
                             <p className="text-xs text-muted-foreground mb-1">Total Pagado</p>
-                            <p className="text-base  text-green-600">{formatCurrency(totalPagado.toString())}</p>
+                            <p className="text-base  text-success">{formatCurrency(totalPagado.toString())}</p>
                         </div>
                         <div>
                             <p className="text-xs text-muted-foreground mb-1">Por Ejercer</p>
-                            <p className="text-base  text-orange-600">{formatCurrency(porEjercer.toString())}</p>
+                            <p className="text-base  text-warning">{formatCurrency(porEjercer.toString())}</p>
                         </div>
                     </div>
                 </div>
@@ -223,12 +212,12 @@ export default function PartidaDetails() {
                                             const status = pago.status || pago.transaction?.status;
                                             const isPagado = status === 'Pagado' || (!status && pago.monto > 0);
                                             return (
-                                                <div className={`w-12 h-12 rounded-md flex items-center justify-center flex-shrink-0 ${isPagado ? 'bg-green-100' : 'bg-orange-100'
+                                                <div className={`w-12 h-12 rounded-md flex items-center justify-center flex-shrink-0 ${isPagado ? 'bg-success-muted' : 'bg-warning-muted'
                                                     }`}>
                                                     {isPagado ? (
-                                                        <Check className="h-6 w-6 text-green-600" />
+                                                        <Check className="h-6 w-6 text-success" aria-hidden="true" />
                                                     ) : (
-                                                        <Lock className="h-6 w-6 text-orange-600" />
+                                                        <Lock className="h-6 w-6 text-warning" aria-hidden="true" />
                                                     )}
                                                 </div>
                                             );
@@ -247,8 +236,14 @@ export default function PartidaDetails() {
                                         <AlertDialog>
                                             <DropdownMenu modal={false}>
                                                 <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                                                        <EllipsisVerticalIcon className="h-4 w-4" />
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        aria-label={`Acciones del pago ${index + 1}`}
+                                                        className="h-8 w-8"
+                                                    >
+                                                        <EllipsisVerticalIcon className="h-4 w-4" aria-hidden="true" />
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent className="w-40" align="end">
@@ -335,7 +330,7 @@ export default function PartidaDetails() {
                                     {/* Show warning if no transaction data */}
                                     {!pago.transaction && (
                                         <div className="flex justify-center pt-2">
-                                            <Badge variant="outline" className="text-xs text-orange-600 border-orange-300">
+                                            <Badge variant="outline" className="text-xs text-warning border-warning-border">
                                                 ⚠️ Sin datos de transacción
                                             </Badge>
                                         </div>
@@ -357,23 +352,23 @@ export default function PartidaDetails() {
                                         </Badge>
                                     )}
                                     {(pago.moneda || pago.transaction?.moneda) && (pago.moneda || pago.transaction?.moneda) !== 'MXN' && (
-                                        <Badge variant="outline" className="text-xs px-3 py-1 bg-blue-50">
+                                        <Badge variant="outline" className="text-xs px-3 py-1 bg-info-muted text-info">
                                             {pago.moneda || pago.transaction?.moneda} {(pago.tipo_cambio || pago.transaction?.tipo_cambio) && `(TC: ${pago.tipo_cambio || pago.transaction?.tipo_cambio})`}
                                         </Badge>
                                     )}
                                     {(pago.tarjeta || pago.transaction?.tarjeta) && (
-                                        <Badge variant="outline" className="text-xs px-3 py-1 bg-purple-50">
+                                        <Badge variant="outline" className="text-xs px-3 py-1 bg-secondary text-secondary-foreground">
                                             {pago.tarjeta || pago.transaction?.tarjeta}
                                         </Badge>
                                     )}
                                     {(pago.factura || pago.transaction?.factura) && (
                                         <Badge variant="outline" className="text-xs px-3 py-1 flex items-center gap-1">
                                             {(pago.factura || pago.transaction?.factura)?.includes('http') ? 'Factura' : (pago.factura || pago.transaction?.factura)}
-                                            <Check className="h-3 w-3 text-green-600" />
+                                            <Check className="h-3 w-3 text-success" aria-hidden="true" />
                                         </Badge>
                                     )}
                                     {(pago.transaction?.categoria) && (
-                                        <Badge variant="outline" className="text-xs px-3 py-1 bg-indigo-50">
+                                        <Badge variant="outline" className="text-xs px-3 py-1 bg-muted">
                                             {pago.transaction.categoria}
                                         </Badge>
                                     )}
@@ -390,7 +385,7 @@ export default function PartidaDetails() {
                                                     {pagoDocuments.map((doc) => (
                                                         <div key={doc._id} className="flex items-center justify-between p-2 bg-background rounded-md hover:bg-muted transition-colors">
                                                             <div className="flex items-center gap-2 flex-1 min-w-0">
-                                                                <FileText className="h-4 w-4 text-blue-600 flex-shrink-0" />
+                                                                <FileText className="h-4 w-4 text-info flex-shrink-0" aria-hidden="true" />
                                                                 <div className="min-w-0 flex-1">
                                                                     <p className="text-sm font-medium text-foreground truncate">{doc.nombre}</p>
                                                                     <div className="flex items-center gap-2 mt-0.5">
@@ -407,20 +402,24 @@ export default function PartidaDetails() {
                                                                 {doc.image && (
                                                                     <>
                                                                         <Button
+                                                                            type="button"
                                                                             variant="ghost"
                                                                             size="sm"
+                                                                            aria-label={`Ver ${doc.nombre}`}
                                                                             className="h-8 w-8 p-0"
                                                                             onClick={() => window.open(getFileUrl(doc.image!), '_blank')}
                                                                         >
-                                                                            <FileText className="h-4 w-4" />
+                                                                            <FileText className="h-4 w-4" aria-hidden="true" />
                                                                         </Button>
                                                                         <Button
+                                                                            type="button"
                                                                             variant="ghost"
                                                                             size="sm"
+                                                                            aria-label={`Descargar ${doc.nombre}`}
                                                                             className="h-8 w-8 p-0"
                                                                             onClick={() => window.open(getFileDownloadUrl(doc.image!), '_blank')}
                                                                         >
-                                                                            <Download className="h-4 w-4" />
+                                                                            <Download className="h-4 w-4" aria-hidden="true" />
                                                                         </Button>
                                                                     </>
                                                                 )}
@@ -442,11 +441,11 @@ export default function PartidaDetails() {
                             No hay pagos registrados para esta {partida.nivel === 3 ? 'sub-partida' : partida.nivel === 2 ? 'familia' : 'partida'}
                         </p>
                         {partida.pagado > 0 && (
-                            <div className="bg-orange-50 border border-orange-200 rounded p-4 mt-4">
-                                <p className="text-sm text-orange-800">
+                            <div className="bg-warning-muted border border-warning-border rounded p-4 mt-4">
+                                <p className="text-sm text-warning">
                                     ⚠️ Nota: El campo "pagado" muestra {formatCurrency(partida.pagado.toString())}, pero no hay transacciones registradas.
                                 </p>
-                                <p className="text-xs text-orange-600 mt-2">
+                                <p className="text-xs text-warning mt-2">
                                     Esto puede ser datos heredados del Excel. Usa "Nuevo Pago +" para crear transacciones.
                                 </p>
                             </div>

@@ -13,38 +13,38 @@ export const RFI_STATUS: Record<
 > = {
   draft: {
     label: "Borrador",
-    color: "hsl(var(--disabled-foreground))",
+    color: "hsl(var(--subtle-foreground))",
     className: "border-border bg-card text-muted-foreground",
   },
   pending_manager_review: {
     label: "Pendiente",
-    color: "hsl(var(--disabled-foreground))",
+    color: "hsl(var(--subtle-foreground))",
     className: "border-border bg-card text-muted-foreground",
   },
   open: {
     label: "Abierto",
-    color: "#50AC66",
-    className: "border-[#50AC66] bg-card text-[#50AC66]",
+    color: "hsl(var(--status-success))",
+    className: "border-success-border bg-card text-success",
   },
   closed: {
     label: "Resuelto",
-    color: "#50AC66",
-    className: "border-[#50AC66] bg-card text-[#50AC66]",
+    color: "hsl(var(--status-success))",
+    className: "border-success-border bg-card text-success",
   },
   overdue: {
     label: "Vencida",
-    color: "#E75F79",
-    className: "border-[#E75F79] bg-card text-[#E75F79]",
+    color: "hsl(var(--status-danger))",
+    className: "border-danger-border bg-card text-danger",
   },
   awaiting_response: {
     label: "Pendiente",
-    color: "hsl(var(--disabled-foreground))",
+    color: "hsl(var(--subtle-foreground))",
     className: "border-border bg-card text-muted-foreground",
   },
   awaiting_official_response: {
     label: "Abierto",
-    color: "#50AC66",
-    className: "border-[#50AC66] bg-card text-[#50AC66]",
+    color: "hsl(var(--status-success))",
+    className: "border-success-border bg-card text-success",
   },
 };
 

@@ -14,6 +14,7 @@ import {
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 import { Button } from "@/components/ui/button";
+import { formatDate as formatDisplayDate } from "@/lib/format";
 import {
   Dialog,
   DialogContent,
@@ -153,16 +154,21 @@ function FolderTreeItem<TId extends string = string>({
         onContextMenu={(event) => onFolderContextMenu?.(event, node.id)}
       >
         <button
+          type="button"
           className="flex min-w-0 flex-1 items-center gap-1 px-1 py-1 hover:text-foreground"
           onClick={() => onFolderSelect(node.id)}
         >
-          <Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <Folder className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           {!collapsed && <span className="truncate">{node.name}</span>}
         </button>
         {!collapsed && (
           <CollapsibleTrigger asChild>
-            <button className="mr-2 flex h-5 w-5 shrink-0 items-center justify-center rounded text-disabled-foreground hover:text-muted-foreground">
-              <ChevronDown className="h-3.5 w-3.5 transition-transform [[data-state=open]_&]:rotate-0 [[data-state=closed]_&]:-rotate-90" />
+            <button
+              type="button"
+              aria-label={`Alternar subcarpetas de ${node.name}`}
+              className="mr-2 flex h-5 w-5 shrink-0 items-center justify-center rounded text-subtle-foreground hover:text-muted-foreground"
+            >
+              <ChevronDown className="h-3.5 w-3.5 transition-transform [[data-state=open]_&]:rotate-0 [[data-state=closed]_&]:-rotate-90" aria-hidden="true" />
             </button>
           </CollapsibleTrigger>
         )}
@@ -252,7 +258,7 @@ export function DocumentFolderSidebar<TId extends string = string>({
                 {!collapsed && (
                   <>
                     <span className="truncate">{rootLabel}</span>
-                    <span className="ml-auto text-xs text-disabled-foreground">{folderItemCount.get("root") || 0}</span>
+                    <span className="ml-auto text-xs text-subtle-foreground">{folderItemCount.get("root") || 0}</span>
                   </>
                 )}
               </Button>
@@ -282,7 +288,7 @@ export function DocumentFolderSidebar<TId extends string = string>({
             <div className="space-y-4 text-sm">
               {metrics.map((metric) => (
                 <div key={metric.label}>
-                  <p className="text-xs uppercase tracking-wide text-disabled-foreground">{metric.label}</p>
+                  <p className="text-xs uppercase tracking-wide text-subtle-foreground">{metric.label}</p>
                   <p className="mt-1 text-base text-foreground">{metric.value}</p>
                 </div>
               ))}
@@ -291,7 +297,7 @@ export function DocumentFolderSidebar<TId extends string = string>({
         )}
 
         {!collapsed && metrics.length === 0 && (
-          <p className="mt-6 text-xs text-disabled-foreground">{foldersCount} carpeta(s)</p>
+          <p className="mt-6 text-xs text-subtle-foreground">{foldersCount} carpeta(s)</p>
         )}
       </div>
     </aside>
@@ -460,13 +466,14 @@ export function MoveLocationDialog<TId extends string = string>({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 border-b border-border-strong px-4 sm:px-8 pb-3 text-base text-muted-foreground">
-              <button className="hover:text-foreground" onClick={() => setBrowseFolderId(undefined)}>
+              <button type="button" className="hover:text-foreground" onClick={() => setBrowseFolderId(undefined)}>
                 {rootLabel}
               </button>
               {breadcrumbs.map((folder) => (
                 <span key={folder._id} className="flex min-w-0 items-center gap-2">
-                  <ChevronRight className="h-5 w-5 text-muted-foreground" />
+                  <ChevronRight className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
                   <button
+                    type="button"
                     className={cn(
                       "truncate hover:text-foreground",
                       folder._id === browseFolderId && "font-medium text-foreground"
@@ -481,11 +488,12 @@ export function MoveLocationDialog<TId extends string = string>({
 
             <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_auto] border-b border-border px-4 sm:px-8 py-3 text-sm font-medium text-muted-foreground">
               <button
+                type="button"
                 className="flex items-center gap-2 text-left"
                 onClick={() => onTargetFolderChange(browsedFolderTargetId)}
               >
                 Nombre
-                <span className="text-xs uppercase text-disabled-foreground">Asc</span>
+                <span className="text-xs uppercase text-subtle-foreground">Asc</span>
               </button>
               <span>Fecha de modificacion</span>
             </div>
@@ -504,24 +512,26 @@ export function MoveLocationDialog<TId extends string = string>({
                   className={cn(
                     "grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-full border px-3 py-1.5 text-foreground hover:bg-muted",
                     targetFolderId === folder._id
-                      ? "border-blue-600 bg-blue-100 text-blue-700"
+                      ? "border-info bg-info-muted text-info"
                       : "border-transparent"
                   )}
                 >
                   <button
+                    type="button"
                     className="flex min-w-0 items-center gap-4 text-left"
                     onClick={() => onTargetFolderChange(folder._id)}
                     onDoubleClick={() => setBrowseFolderId(folder._id)}
                   >
                     <Folder
                       className={cn(
-                        "h-5 w-5 shrink-0 fill-gray-800 text-foreground",
-                        targetFolderId === folder._id && "fill-blue-600 text-blue-600"
+                        "h-5 w-5 shrink-0 fill-foreground text-foreground",
+                        targetFolderId === folder._id && "fill-info text-info"
                       )}
+                      aria-hidden="true"
                     />
                     <span className="truncate">{folder.nombre}</span>
                   </button>
-                  <span className={cn("text-muted-foreground", targetFolderId === folder._id && "text-blue-700")}>
+                  <span className={cn("text-muted-foreground", targetFolderId === folder._id && "text-info")}>
                     {formatDate(folder.updated_at || folder.created_at)}
                   </span>
                   <div className="flex items-center gap-1">
@@ -537,12 +547,14 @@ export function MoveLocationDialog<TId extends string = string>({
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
+                          type="button"
                           size="icon"
                           variant="ghost"
+                          aria-label={`Ver contenido de ${folder.nombre}`}
                           className="h-9 w-9 rounded-full"
                           onClick={() => setBrowseFolderId(folder._id)}
                         >
-                          <ChevronRight className="h-6 w-6" />
+                          <ChevronRight className="h-6 w-6" aria-hidden="true" />
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>Ver contenido</TooltipContent>
@@ -555,7 +567,7 @@ export function MoveLocationDialog<TId extends string = string>({
           )}
 
           <div className="flex items-center gap-2 px-4 sm:px-8 py-2 text-sm font-medium text-foreground">
-            <TriangleAlert className="h-5 w-5" />
+            <TriangleAlert className="h-5 w-5" aria-hidden="true" />
             Selecciona una ubicacion para ver la ruta de la carpeta
           </div>
 
@@ -566,7 +578,7 @@ export function MoveLocationDialog<TId extends string = string>({
                 ref={newFolderInputRef}
                 value={newFolderName}
                 onChange={(event) => setNewFolderName(event.target.value)}
-                className="h-20 rounded-md border-2 border-blue-600 text-xl shadow-none focus-visible:ring-0"
+                className="h-20 rounded-md border-2 border-info text-xl shadow-none focus-visible:ring-0"
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
@@ -580,7 +592,7 @@ export function MoveLocationDialog<TId extends string = string>({
               <div className="mt-6 flex justify-end gap-5">
                 <Button
                   variant="ghost"
-                  className="h-12 rounded-full px-7 text-blue-600"
+                  className="h-12 rounded-full px-7 text-info"
                   onClick={() => setIsCreatingFolder(false)}
                 >
                   Cancelar
@@ -600,14 +612,14 @@ export function MoveLocationDialog<TId extends string = string>({
         <DialogFooter className={cn("shrink-0 flex-row items-center justify-between border-t border-border px-9 pb-8 pt-3 sm:justify-between", footerClassName)}>
           <Button
             variant="outline"
-            className="h-12 rounded-full px-7 text-blue-600"
+            className="h-12 rounded-full px-7 text-info"
             onClick={() => setIsCreatingFolder(true)}
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             Nueva carpeta
           </Button>
           <div className="flex items-center gap-5">
-            <Button variant="ghost" className="h-12 rounded-full px-7 text-blue-600" onClick={() => onOpenChange(false)}>
+            <Button variant="ghost" className="h-12 rounded-full px-7 text-info" onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
             <Button className="h-12 rounded-full px-9" disabled={!canMove} onClick={onMove}>
@@ -638,11 +650,11 @@ function MoveFolderRow({
     <div
       className={cn(
         "group flex h-12 items-center gap-4 rounded-full border px-4 text-foreground hover:bg-muted",
-        active ? "border-blue-600 bg-blue-100 text-blue-700" : "border-transparent"
+        active ? "border-info bg-info-muted text-info" : "border-transparent"
       )}
     >
-      <Folder className={cn("h-5 w-5 shrink-0 fill-gray-800 text-foreground", active && "fill-blue-600 text-blue-600")} />
-      <button className="min-w-0 flex-1 truncate text-left text-base" onClick={onSelect}>
+      <Folder className={cn("h-5 w-5 shrink-0 fill-foreground text-foreground", active && "fill-info text-info")} aria-hidden="true" />
+      <button type="button" className="min-w-0 flex-1 truncate text-left text-base" onClick={onSelect}>
         {name}
         {subtitle && <span className="ml-2 text-sm text-muted-foreground">{subtitle}</span>}
       </button>
@@ -652,8 +664,15 @@ function MoveFolderRow({
         </Button>
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full" onClick={onBrowse}>
-              <ChevronRight className="h-6 w-6" />
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={`Ver contenido de ${name}`}
+              className="h-9 w-9 rounded-full"
+              onClick={onBrowse}
+            >
+              <ChevronRight className="h-6 w-6" aria-hidden="true" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>Ver contenido</TooltipContent>
@@ -664,13 +683,7 @@ function MoveFolderRow({
 }
 
 function formatDate(timestamp?: number) {
-  if (!timestamp) return "--";
-
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(new Date(timestamp));
+  return formatDisplayDate(timestamp, { fallback: "--", month: "long" });
 }
 
 function normalize(value: string) {

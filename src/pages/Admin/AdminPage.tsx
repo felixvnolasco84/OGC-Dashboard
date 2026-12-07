@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Id } from "../../../convex/_generated/dataModel";
+import { PageHeader } from "@/components/ui/page-header";
 
 export default function AdminPage() {
   const [selectedProyectoId, setSelectedProyectoId] = useState<Id<"desarrollos"> | null>(null);
@@ -23,13 +24,11 @@ export default function AdminPage() {
   return (
     <div className="bg-card px-4 sm:px-6 xl:px-12 py-6 min-h-screen">
       <div className="max-w-4xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="rounded-lg py-6">
-          <h1 className="text-2xl text-foreground mb-2">Administración</h1>
-          <p className="text-sm text-muted-foreground">
-            Herramientas para cargar y gestionar datos del proyecto
-          </p>
-        </div>
+        <PageHeader
+          className="py-6"
+          title="Administración"
+          description="Herramientas para cargar y gestionar datos del proyecto"
+        />
 
         {/* Project Selector */}
         <div className="space-y-2">

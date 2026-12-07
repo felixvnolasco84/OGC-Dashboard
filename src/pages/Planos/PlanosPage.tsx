@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useMutation, useQuery } from "convex/react";
+import { formatDateTime } from "@/lib/format";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -93,17 +94,17 @@ import MentionText from "./MentionText";
 const PlanCanvas = lazy(() => import("./PlanCanvas"));
 
 const UI_COLORS = {
-  pending: "hsl(var(--disabled-foreground))",
-  blue: "#76AFD9",
-  green: "#50AC66",
+  pending: "hsl(var(--subtle-foreground))",
+  blue: "hsl(var(--status-info))",
+  green: "hsl(var(--status-success))",
   itemBg: "hsl(var(--card))",
   itemBorder: "hsl(var(--border))",
   borderStrong: "hsl(var(--border))",
   text: "hsl(var(--foreground))",
   textSoft: "hsl(var(--subtle-foreground))",
-  muted: "hsl(var(--disabled-foreground))",
-  label: "hsl(var(--disabled-foreground))",
-  danger: "#E75F79",
+  muted: "hsl(var(--subtle-foreground))",
+  label: "hsl(var(--subtle-foreground))",
+  danger: "hsl(var(--status-danger))",
 };
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const ACCEPTED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
@@ -113,16 +114,6 @@ const TOOL_OPTIONS: Array<{ id: AnnotationTool; label: string; icon: typeof Mous
   { id: "cloud", label: "Nube", icon: Cloud },
   { id: "freehand", label: "Trazo libre", icon: Pencil },
 ];
-
-function formatDateTime(timestamp: number) {
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(timestamp));
-}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -234,9 +225,9 @@ function PlanFormFields({
         <Input id={`${prefix}-revision`} value={form.revision} onChange={(event) => setForm((current) => ({ ...current, revision: event.target.value }))} placeholder="01" maxLength={40} />
       </div>
       <div className="space-y-2">
-        <Label>Estado</Label>
+        <Label htmlFor={`${prefix}-status`}>Estado</Label>
         <Select value={form.status} onValueChange={(value) => setForm((current) => ({ ...current, status: value }))}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectTrigger id={`${prefix}-status`}><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="Vigente">Vigente</SelectItem>
             <SelectItem value="Borrador">Borrador</SelectItem>
@@ -659,7 +650,7 @@ export default function PlanosPage() {
     return <div className="flex min-h-screen items-center justify-center bg-card text-sm text-muted-foreground">Proyecto no encontrado o sin acceso.</div>;
   }
   if (project === undefined || plans === undefined || planFolders === undefined || currentUser === undefined || (selectedPlanId && !planDetail)) {
-    return <div className="flex min-h-screen items-center justify-center bg-card"><Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" /></div>;
+    return <div className="flex min-h-screen items-center justify-center bg-card"><Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" /></div>;
   }
 
   const restorePlanActionFocus = (event: Event) => {
@@ -1054,8 +1045,8 @@ export default function PlanosPage() {
         <DialogContent className="max-w-2xl rounded-sm" onCloseAutoFocus={restoreUploadFocus}>
           <DialogHeader><DialogTitle>Cargar plano</DialogTitle><DialogDescription>{currentFolderId ? `Se cargará en ${currentLocationName}. Las carpetas admiten archivos PDF de hasta 50 MB.` : "PDF, JPG, PNG o WebP de hasta 50 MB. Las anotaciones conservarán su posición en cada página."}</DialogDescription></DialogHeader>
           <div className="space-y-2">
-            <Label>Archivo</Label>
-            <button type="button" onClick={() => fileInputRef.current?.click()} className="flex min-h-28 w-full items-center justify-center gap-3 border border-dashed bg-card p-5 text-sm" style={{ borderColor: UI_COLORS.borderStrong, color: UI_COLORS.textSoft }}>
+            <Label htmlFor="plan-upload-file-trigger">Archivo</Label>
+            <button id="plan-upload-file-trigger" type="button" onClick={() => fileInputRef.current?.click()} className="flex min-h-28 w-full items-center justify-center gap-3 border border-dashed bg-card p-5 text-sm" style={{ borderColor: UI_COLORS.borderStrong, color: UI_COLORS.textSoft }}>
               {uploadFile ? <>{uploadFile.type === "application/pdf" ? <FileText className="h-6 w-6" /> : <FileImage className="h-6 w-6" />}<span className="min-w-0 text-left"><span className="block truncate font-medium text-foreground">{uploadFile.name}</span><span className="block text-xs" style={{ color: UI_COLORS.muted }}>{formatBytes(uploadFile.size)} · Clic para reemplazar</span></span></> : <><Upload className="h-6 w-6" /><span>Seleccionar archivo</span></>}
             </button>
             <input ref={fileInputRef} type="file" accept={currentFolderId ? ".pdf,application/pdf" : ".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"} className="sr-only" onChange={(event) => handleFileSelection(event.target.files?.[0])} />

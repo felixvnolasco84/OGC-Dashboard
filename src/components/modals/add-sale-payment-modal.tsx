@@ -313,18 +313,19 @@ export default function AddSalePaymentModal() {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <button
                                 type="button"
+                                aria-pressed={status === 'Pagado'}
                                 onClick={() => setStatus('Pagado')}
                                 className={cn(
                                     "flex items-center gap-3 p-4 rounded-none border transition-all",
                                     status === 'Pagado'
-                                        ? "border-green-600 bg-card"
+                                        ? "border-success bg-card"
                                         : "border-border-strong bg-card hover:border-border-strong"
                                 )}
                             >
                                 <Check className={cn(
                                     "h-5 w-5",
-                                    status === 'Pagado' ? "text-green-600" : "text-disabled-foreground"
-                                )} />
+                                    status === 'Pagado' ? "text-success" : "text-subtle-foreground"
+                                )} aria-hidden="true" />
                                 <span className={cn(
                                     "text-base",
                                     status === 'Pagado' ? "text-foreground font-medium" : "text-muted-foreground"
@@ -332,6 +333,7 @@ export default function AddSalePaymentModal() {
                             </button>
                             <button
                                 type="button"
+                                aria-pressed={status === 'Por pagar'}
                                 onClick={() => setStatus('Por pagar')}
                                 className={cn(
                                     "flex items-center gap-3 p-4 rounded-none border transition-all",
@@ -342,8 +344,8 @@ export default function AddSalePaymentModal() {
                             >
                                 <Circle className={cn(
                                     "h-5 w-5",
-                                    status === 'Por pagar' ? "text-muted-foreground" : "text-disabled-foreground"
-                                )} />
+                                    status === 'Por pagar' ? "text-muted-foreground" : "text-subtle-foreground"
+                                )} aria-hidden="true" />
                                 <span className={cn(
                                     "text-base",
                                     status === 'Por pagar' ? "text-foreground font-medium" : "text-muted-foreground"
@@ -354,8 +356,9 @@ export default function AddSalePaymentModal() {
 
                     {/* Client Name */}
                     <div className="space-y-2">
-                        <label className="text-sm text-foreground">Nombre del cliente</label>
+                        <label htmlFor="sale-payment-client-name" className="text-sm text-foreground">Nombre del cliente</label>
                         <Input
+                            id="sale-payment-client-name"
                             placeholder="Nombre del cliente"
                             value={nombreCliente}
                             onChange={(e) => setNombreCliente(e.target.value)}
@@ -413,10 +416,11 @@ export default function AddSalePaymentModal() {
                                                 type="button"
                                                 variant="ghost"
                                                 size="sm"
+                                                aria-label="Eliminar partida"
                                                 onClick={() => removePartida(partida.id)}
                                                 className="h-8 w-8 p-0"
                                             >
-                                                <Trash2 className="h-4 w-4 text-red-600" />
+                                                <Trash2 className="h-4 w-4 text-destructive" aria-hidden="true" />
                                             </Button>
                                         )}
                                     </div>
@@ -430,13 +434,15 @@ export default function AddSalePaymentModal() {
                                                     <div className="flex items-center gap-2">
                                                         <button
                                                             type="button"
+                                                            aria-expanded={familia.isExpanded}
+                                                            aria-label={familia.isExpanded ? "Contraer familia" : "Expandir familia"}
                                                             onClick={() => toggleFamiliaExpanded(partida.id, familia.id)}
                                                             className="text-muted-foreground hover:text-foreground"
                                                         >
                                                             {familia.isExpanded ? (
-                                                                <ChevronDown className="h-3 w-3" />
+                                                                <ChevronDown className="h-3 w-3" aria-hidden="true" />
                                                             ) : (
-                                                                <ChevronRight className="h-3 w-3" />
+                                                                <ChevronRight className="h-3 w-3" aria-hidden="true" />
                                                             )}
                                                         </button>
                                                         <Select
@@ -459,10 +465,11 @@ export default function AddSalePaymentModal() {
                                                                 type="button"
                                                                 variant="ghost"
                                                                 size="sm"
+                                                                aria-label="Eliminar familia"
                                                                 onClick={() => removeFamilia(partida.id, familia.id)}
                                                                 className="h-7 w-7 p-0"
                                                             >
-                                                                <X className="h-3 w-3 text-red-600" />
+                                                                <X className="h-3 w-3 text-destructive" aria-hidden="true" />
                                                             </Button>
                                                         )}
                                                     </div>
@@ -546,10 +553,11 @@ export default function AddSalePaymentModal() {
                                                                                     type="button"
                                                                                     variant="ghost"
                                                                                     size="sm"
+                                                                                    aria-label="Eliminar sub-partida"
                                                                                     onClick={() => removeSubPartida(partida.id, familia.id, subPartida.id)}
                                                                                     className="h-7 w-7 p-0"
                                                                                 >
-                                                                                    <X className="h-3 w-3 text-disabled-foreground" />
+                                                                                    <X className="h-3 w-3 text-subtle-foreground" aria-hidden="true" />
                                                                                 </Button>
                                                                             )}
                                                                         </div>
@@ -686,9 +694,9 @@ export default function AddSalePaymentModal() {
                             <h3 className="text-sm font-medium text-foreground">Adjuntar documento (opcional)</h3>
 
                             <div className="space-y-2">
-                                <label className="text-sm text-foreground">Tipo de documento</label>
+                                <label htmlFor="sale-payment-doc-type" className="text-sm text-foreground">Tipo de documento</label>
                                 <Select value={documentType} onValueChange={setDocumentType}>
-                                    <SelectTrigger className="h-12">
+                                    <SelectTrigger id="sale-payment-doc-type" className="h-12">
                                         <SelectValue placeholder="Seleccionar tipo de documento" />
                                     </SelectTrigger>
                                     <SelectContent data-square-modal="">
@@ -702,8 +710,9 @@ export default function AddSalePaymentModal() {
                             {documentType && (
                                 <>
                                     <div className="space-y-2">
-                                        <label className="text-sm text-foreground">Nombre del documento</label>
+                                        <label htmlFor="sale-payment-doc-name" className="text-sm text-foreground">Nombre del documento</label>
                                         <Input
+                                            id="sale-payment-doc-name"
                                             placeholder="Ej: Factura #12345"
                                             value={documentName}
                                             onChange={(e) => setDocumentName(e.target.value)}
@@ -712,8 +721,9 @@ export default function AddSalePaymentModal() {
                                     </div>
 
                                     <div className="space-y-2">
-                                        <label className="text-sm text-foreground">Descripción (opcional)</label>
+                                        <label htmlFor="sale-payment-doc-description" className="text-sm text-foreground">Descripción (opcional)</label>
                                         <Input
+                                            id="sale-payment-doc-description"
                                             placeholder="Descripción del documento"
                                             value={documentDescription}
                                             onChange={(e) => setDocumentDescription(e.target.value)}
@@ -722,11 +732,11 @@ export default function AddSalePaymentModal() {
                                     </div>
 
                                     <div className="space-y-2">
-                                        <label className="text-sm text-foreground">Archivo</label>
+                                        <label htmlFor="sale-payment-doc-file" className="text-sm text-foreground">Archivo</label>
                                         <div className="border-2 border-dashed rounded-none p-4 text-center">
                                             {documentFile ? (
                                                 <div className="space-y-2">
-                                                    <File className="h-8 w-8 mx-auto text-green-600" />
+                                                    <File className="h-8 w-8 mx-auto text-success" aria-hidden="true" />
                                                     <p className="text-sm font-medium">{documentFile.name}</p>
                                                     <p className="text-xs text-muted-foreground">
                                                         {(documentFile.size / 1024).toFixed(2)} KB
@@ -742,9 +752,10 @@ export default function AddSalePaymentModal() {
                                                 </div>
                                             ) : (
                                                 <div className="space-y-2">
-                                                    <Upload className="h-8 w-8 mx-auto text-disabled-foreground" />
+                                                    <Upload className="h-8 w-8 mx-auto text-subtle-foreground" aria-hidden="true" />
                                                     <p className="text-sm text-muted-foreground">Arrastra un archivo o haz clic</p>
                                                     <Input
+                                                        id="sale-payment-doc-file"
                                                         type="file"
                                                         onChange={(e) => {
                                                             const file = e.target.files?.[0];

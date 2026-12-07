@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { formatCurrency } from "@/lib/money";
 
 type InvoiceDocument = {
   _id: Id<"documentos">;
@@ -47,12 +48,7 @@ function fileKind(document: InvoiceDocument) {
 }
 
 function formatMoney(amount: number | undefined, currency: string) {
-  if (amount === undefined) return "—";
-  try {
-    return new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(amount);
-  } catch {
-    return `${amount.toLocaleString("es-MX")} ${currency}`;
-  }
+  return formatCurrency(amount, currency, { fallback: "—" });
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -249,10 +245,10 @@ export function InvoiceAnalysisPanel({ transaction, invoiceId }: Props) {
                 onCheckedChange={(checked) => toggleSource(document, checked === true)}
               />
               <span className="truncate">{document.nombre}</span>
-              <Badge variant="outline" className="ml-auto text-[10px]">{fileKind(document)?.toUpperCase()}</Badge>
+              <Badge variant="outline" className="ml-auto text-2xs">{fileKind(document)?.toUpperCase()}</Badge>
             </label>
           ))}
-          <p className="text-[11px] text-muted-foreground">Máximo un XML y un PDF o imagen. El XML es la fuente contable prioritaria.</p>
+          <p className="text-xs text-muted-foreground">Máximo un XML y un PDF o imagen. El XML es la fuente contable prioritaria.</p>
         </div>
       )}
 
@@ -321,7 +317,7 @@ export function InvoiceAnalysisPanel({ transaction, invoiceId }: Props) {
                         <SelectTrigger><SelectValue placeholder="Sin clasificar" /></SelectTrigger>
                         <SelectContent>{analysis.categories.map((category) => <SelectItem key={category._id} value={category._id}>{category.label}</SelectItem>)}</SelectContent>
                       </Select>
-                      <p className="mt-2 text-[11px] text-muted-foreground">Confianza IA: {item.confidence}</p>
+                      <p className="mt-2 text-xs text-muted-foreground">Confianza IA: {item.confidence}</p>
                     </div>
                     <label className="flex items-center gap-2 self-start text-xs">
                       <Checkbox checked={draft?.assetCandidate ?? item.asset_candidate} onCheckedChange={(checked) => setItemDrafts((current) => ({ ...current, [String(item._id)]: { ...(current[String(item._id)] || { categoryId: "", canonicalLabel: item.description }), assetCandidate: checked === true } }))} disabled={!canReview} />
@@ -336,8 +332,8 @@ export function InvoiceAnalysisPanel({ transaction, invoiceId }: Props) {
           {canReview && (
             <div className="space-y-3 border border-border bg-card p-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <div><label className="text-xs font-medium">Importe asignado a esta transacción</label><Input type="number" step="0.01" value={allocationAmount} onChange={(event) => setAllocationAmount(event.target.value)} /></div>
-                <div><label className="text-xs font-medium">Motivo de excepción o rechazo</label><Textarea className="min-h-9" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Obligatorio si los importes no concilian o si rechazas" /></div>
+                <div><label htmlFor="invoice-allocation-amount" className="text-xs font-medium">Importe asignado a esta transacción</label><Input id="invoice-allocation-amount" type="number" step="0.01" value={allocationAmount} onChange={(event) => setAllocationAmount(event.target.value)} /></div>
+                <div><label htmlFor="invoice-decision-reason" className="text-xs font-medium">Motivo de excepción o rechazo</label><Textarea id="invoice-decision-reason" className="min-h-9" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Obligatorio si los importes no concilian o si rechazas" /></div>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" onClick={() => handleDecision("reject")} disabled={isSubmitting || !reason.trim()}><XCircle />Rechazar</Button>
@@ -348,11 +344,11 @@ export function InvoiceAnalysisPanel({ transaction, invoiceId }: Props) {
 
           {status === "approved" && (
             <div className="space-y-2">
-              <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
+              <div className="flex items-center gap-2 rounded-md border border-success-border bg-success-muted px-4 py-3 text-sm text-success">
                 <CheckCircle2 className="h-4 w-4" />Este desglose ya puede utilizarse en consultas agregadas del chatbot.
               </div>
               {analysis.invoice.reconciliation_status === "exception" && (
-                <p className="text-xs text-amber-700 dark:text-amber-300">
+                <p className="text-xs text-warning">
                   Aprobada con excepciones: {(analysis.invoice.reconciliation_exception_codes || []).map((code) => RECONCILIATION_LABELS[code] || code).join(", ")}.
                 </p>
               )}

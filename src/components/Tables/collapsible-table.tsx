@@ -75,10 +75,10 @@ export function CollapsibleTable({ data }: { data: PartidaItem }) {
                             {/* PARTIDA Row */}
                             <div className="grid grid-cols-5 gap-4 p-3 border-b border-border hover:bg-background transition-colors bg-card">
                                 <div className="flex items-center gap-2">
-                                    <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => togglePartida(partida.id)}>
-                                        {isPartidaExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                    <Button type="button" variant="ghost" size="sm" className="h-6 w-6 p-0" aria-expanded={isPartidaExpanded} aria-label={`${isPartidaExpanded ? "Contraer" : "Expandir"} ${partida.name}`} onClick={() => togglePartida(partida.id)}>
+                                        {isPartidaExpanded ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronRight className="h-4 w-4" aria-hidden="true" />}
                                     </Button>
-                                    <span className="text-sm font-medium text-green-700">{partida.id}</span>
+                                    <span className="text-sm font-medium text-success">{partida.id}</span>
                                 </div>
                                 <div className="font-bold text-foreground">{partida.name}</div>
                                 <div></div>
@@ -100,18 +100,21 @@ export function CollapsibleTable({ data }: { data: PartidaItem }) {
                                             >
                                                 <div className="flex items-center gap-2">
                                                     <Button
+                                                        type="button"
                                                         variant="ghost"
                                                         size="sm"
                                                         className="h-6 w-6 p-0"
+                                                        aria-expanded={isFamiliaExpanded}
+                                                        aria-label={`${isFamiliaExpanded ? "Contraer" : "Expandir"} ${familia.name}`}
                                                         onClick={() => toggleFamilia(familia.id)}
                                                     >
                                                         {isFamiliaExpanded ? (
-                                                            <ChevronDown className="h-4 w-4" />
+                                                            <ChevronDown className="h-4 w-4" aria-hidden="true" />
                                                         ) : (
-                                                            <ChevronRight className="h-4 w-4" />
+                                                            <ChevronRight className="h-4 w-4" aria-hidden="true" />
                                                         )}
                                                     </Button>
-                                                    <span className="text-sm font-medium text-blue-700">{familia.id}</span>
+                                                    <span className="text-sm font-medium text-info">{familia.id}</span>
                                                 </div>
                                                 <div></div>
                                                 <div className="font-semibold text-foreground">{familia.name}</div>
@@ -124,12 +127,12 @@ export function CollapsibleTable({ data }: { data: PartidaItem }) {
                                                 familia.subpartidas.map((subpartida) => (
                                                     <div
                                                         key={subpartida._id}
-                                                        className="grid grid-cols-5 gap-4 p-3 border-b border-border hover:bg-background transition-colors bg-blue-50"
+                                                        className="grid grid-cols-5 gap-4 p-3 border-b border-border hover:bg-background transition-colors bg-info-muted"
                                                         style={{ paddingLeft: "52px" }}
                                                     >
                                                         <div className="flex items-center gap-2">
                                                             <div className="w-6" />
-                                                            <span className="text-sm font-medium text-purple-700">{subpartida._id}</span>
+                                                            <span className="text-sm font-medium text-foreground">{subpartida._id}</span>
                                                         </div>
                                                         <div></div>
                                                         <div></div>

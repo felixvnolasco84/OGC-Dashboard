@@ -206,7 +206,7 @@ export default function AssistantComposer({
               previousType = suggestion.type;
               return (
                 <div key={`${suggestion.type}:${suggestion.id}:${suggestion.project_id || ""}`}>
-                  {showGroup && <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-disabled-foreground">{TYPE_LABELS[suggestion.type]}</p>}
+                  {showGroup && <p className="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-subtle-foreground">{TYPE_LABELS[suggestion.type]}</p>}
                   <button
                     type="button"
                     role="option"
@@ -243,7 +243,7 @@ export default function AssistantComposer({
         </div>
       )}
 
-      <div className="flex items-center justify-between text-[11px] text-disabled-foreground">
+      <div className="flex items-center justify-between text-xs text-subtle-foreground">
         <span>{references.length}/10 referencias · hasta 3 proyectos</span>
         <span>{value.length}/4000</span>
       </div>

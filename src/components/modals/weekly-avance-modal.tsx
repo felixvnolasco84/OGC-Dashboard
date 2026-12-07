@@ -145,7 +145,7 @@ export default function WeeklyAvanceModal() {
       <DialogContent data-square-modal="" className="max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-blue-600" />
+            <TrendingUp className="h-5 w-5 text-info" />
             Configurar Avance Real Semanal
           </DialogTitle>
           <DialogDescription>
@@ -156,25 +156,25 @@ export default function WeeklyAvanceModal() {
 
         {/* Summary Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-          <div className="bg-blue-50 border border-blue-200 rounded-none p-3">
-            <div className="text-xs text-blue-600 font-medium">Total Semanas</div>
-            <div className="text-2xl font-bold text-blue-700">
+          <div className="bg-info-muted border border-info-border rounded-none p-3">
+            <div className="text-xs text-info font-medium">Total Semanas</div>
+            <div className="text-2xl font-bold text-foreground">
               {weeklyData.length}
             </div>
           </div>
-          <div className="bg-green-50 border border-green-200 rounded-none p-3">
-            <div className="text-xs text-green-600 font-medium">
+          <div className="bg-success-muted border border-success-border rounded-none p-3">
+            <div className="text-xs text-success font-medium">
               Con Datos
             </div>
-            <div className="text-2xl font-bold text-green-700">
+            <div className="text-2xl font-bold text-foreground">
               {weeksWithData}
             </div>
           </div>
-          <div className="bg-purple-50 border border-purple-200 rounded-none p-3">
-            <div className="text-xs text-purple-600 font-medium">
+          <div className="bg-muted border border-border rounded-none p-3">
+            <div className="text-xs text-muted-foreground font-medium">
               Promedio
             </div>
-            <div className="text-2xl font-bold text-purple-700">
+            <div className="text-2xl font-bold text-foreground">
               {averageAvance.toFixed(1)}%
             </div>
           </div>
@@ -220,7 +220,7 @@ export default function WeeklyAvanceModal() {
                       <div className="flex-1 ml-2">
                         <div className="h-2 bg-disabled rounded-none overflow-hidden">
                           <div
-                            className="h-full bg-blue-500 transition-all"
+                            className="h-full bg-info transition-all"
                             style={{ width: `${week.avance_real}%` }}
                           />
                         </div>
@@ -234,7 +234,7 @@ export default function WeeklyAvanceModal() {
 
           {weeklyData.length === 0 && (
             <div className="text-center py-8 text-muted-foreground">
-              <Calendar className="h-12 w-12 mx-auto mb-2 text-disabled-foreground" />
+              <Calendar className="h-12 w-12 mx-auto mb-2 text-subtle-foreground" />
               <p className="text-sm">
                 No hay semanas proyectadas para este proyecto
               </p>

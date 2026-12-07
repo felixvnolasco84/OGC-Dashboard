@@ -10,8 +10,6 @@ import {
 import { useAggregatedDetailsModal } from "@/hooks/aggregated-details-modal";
 import { cn, formatCurrency, formatPercentage as formatPercent } from "@/lib/utils";
 
-const DANGER = "#802424";
-
 function percentOf(part: number, whole: number) {
   if (!Number.isFinite(part) || !Number.isFinite(whole) || whole === 0) return null;
   return (part / whole) * 100;
@@ -112,11 +110,8 @@ export default function AggregatedDetailsModal() {
               </div>
               <div className="h-1 w-full bg-muted">
                 <div
-                  className="h-full bg-foreground"
-                  style={{
-                    width: `${Math.min(Math.max(avance, 0), 100)}%`,
-                    backgroundColor: avance > 100 ? DANGER : undefined,
-                  }}
+                  className={cn("h-full", avance > 100 ? "bg-danger" : "bg-foreground")}
+                  style={{ width: `${Math.min(Math.max(avance, 0), 100)}%` }}
                 />
               </div>
             </div>

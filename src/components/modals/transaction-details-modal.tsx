@@ -17,6 +17,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { InvoiceAnalysisPanel } from "@/components/invoices/InvoiceAnalysisPanel";
 import { Badge } from "@/components/ui/badge";
+import { formatCurrency, formatDate as formatDisplayDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -82,29 +83,13 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
 }
 
 function formatDate(value?: string) {
-  if (!value) return "—";
-
-  return new Date(value.split("/").reverse().join("-")).toLocaleDateString("es-MX", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
+  return formatDisplayDate(value, { month: "long" });
 }
 
 function formatFileSize(bytes?: number) {
   if (!bytes) return null;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatCurrency(amount: number, currency?: string) {
-  const safeCurrency = /^[A-Z]{3}$/.test(currency || "") ? currency : "MXN";
-  return new Intl.NumberFormat("es-MX", {
-    style: "currency",
-    currency: safeCurrency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
 }
 
 export default function TransactionDetailsModal() {
@@ -152,9 +137,9 @@ export default function TransactionDetailsModal() {
   };
 
   const statusClass = transaction?.status === "Pagado"
-    ? "border-green-200 bg-green-50 text-green-700"
+    ? "border-success-border bg-success-muted text-success"
     : transaction?.status === "Por pagar"
-      ? "border-orange-200 bg-orange-50 text-orange-700"
+      ? "border-warning-border bg-warning-muted text-warning"
       : "border-border bg-muted text-muted-foreground";
   const lineItems = conceptsTransaction?.lineItems || [];
   const documents = documentsTransaction?.documents || [];
@@ -168,8 +153,7 @@ export default function TransactionDetailsModal() {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        data-square-modal=""
+      <DialogContent data-square-modal=""
         className="max-h-[92vh] w-[calc(100vw-2rem)] max-w-6xl gap-0 overflow-hidden border-border bg-card p-0 shadow-2xl"
       >
         <DialogHeader className="border-b border-border px-6 py-5 pr-12">
@@ -270,7 +254,7 @@ export default function TransactionDetailsModal() {
                     <SelectTrigger id="transaction-provider" className="h-10 w-full rounded-none border-border-strong">
                       <SelectValue placeholder="Seleccionar proveedor" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent data-square-modal="">
                       <SelectItem value="unassigned">Sin proveedor</SelectItem>
                       {providers?.map((provider) => (
                         <SelectItem key={provider._id} value={provider._id}>
@@ -320,7 +304,7 @@ export default function TransactionDetailsModal() {
                 </div>
               ) : lineItems.length === 0 ? (
                 <div className="flex min-h-40 flex-col items-center justify-center border-t border-border px-6 text-center">
-                  <ListChecks className="h-6 w-6 text-disabled-foreground" />
+                  <ListChecks className="h-6 w-6 text-subtle-foreground" />
                   <p className="mt-3 text-sm font-medium text-foreground">Sin conceptos</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Esta transacción todavía no tiene conceptos registrados.
@@ -399,7 +383,7 @@ export default function TransactionDetailsModal() {
                 </div>
               ) : documents.length === 0 ? (
                 <div className="flex min-h-40 flex-col items-center justify-center border-t border-border px-6 text-center">
-                  <FileText className="h-6 w-6 text-disabled-foreground" />
+                  <FileText className="h-6 w-6 text-subtle-foreground" />
                   <p className="mt-3 text-sm font-medium text-foreground">Sin documentos</p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     No hay archivos vinculados a esta transacción.
@@ -423,14 +407,14 @@ export default function TransactionDetailsModal() {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                               <p className="truncate text-sm font-medium text-foreground">{doc.nombre}</p>
-                              <Badge variant="outline" className="rounded-none border-border bg-card px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+                              <Badge variant="outline" className="rounded-none border-border bg-card px-2 py-0.5 text-xs font-normal text-muted-foreground">
                                 {doc.type || "Archivo"}
                               </Badge>
                             </div>
                             {doc.descripcion && (
                               <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{doc.descripcion}</p>
                             )}
-                            {fileSize && <p className="mt-1 text-xs text-disabled-foreground">{fileSize}</p>}
+                            {fileSize && <p className="mt-1 text-xs text-subtle-foreground">{fileSize}</p>}
                           </div>
                         </div>
 

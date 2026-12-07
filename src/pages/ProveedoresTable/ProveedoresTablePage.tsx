@@ -5,8 +5,10 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { Archive, ArrowDown, ArrowUp, ArrowUpDown, Edit2, FileSpreadsheet, Merge, MoreHorizontal, MoreVertical, Plus, ReceiptText, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/money";
 import {
   Dialog,
   DialogContent,
@@ -109,13 +111,6 @@ export default function ProveedoresTablePage() {
       : <ArrowDown className="h-3.5 w-3.5" />;
   };
 
-  const formatCurrency = (amount: number) =>
-    new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency: "MXN",
-      minimumFractionDigits: 2,
-    }).format(amount);
-
   const viewProviderTransactions = (provider: ProviderRow) => {
     navigate(`/transacciones?proveedor=${encodeURIComponent(provider._id)}`);
   };
@@ -198,7 +193,7 @@ export default function ProveedoresTablePage() {
             <RotateCcw className="mr-2 h-4 w-4" /> Reactivar
           </DropdownMenuItem>
         ) : (
-          <DropdownMenuItem className="text-red-600" onClick={() => handleArchive(provider)}>
+          <DropdownMenuItem variant="destructive" onClick={() => handleArchive(provider)}>
             <Archive className="mr-2 h-4 w-4" /> Archivar
           </DropdownMenuItem>
         )}
@@ -209,69 +204,69 @@ export default function ProveedoresTablePage() {
   return (
     <div className="min-h-screen bg-card">
       <div className="flex flex-col gap-5 px-4 py-6 sm:px-6 lg:px-12 lg:py-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="text-left">
-            <h1 className="mb-2 text-3xl font-normal text-foreground">Proveedores</h1>
-            <p className="text-sm text-muted-foreground">Catálogo global vinculado directamente a transacciones y requisiciones.</p>
-          </div>
-          <div className="flex w-full flex-col items-start gap-2 sm:flex-row sm:items-center lg:w-auto lg:shrink-0 lg:justify-end">
-            <Badge variant="outline" className="rounded-none px-4 py-2">
-              Mostrando: {providers.length}{canLoadMore ? "+" : ""}
-            </Badge>
-            <div className="flex items-center gap-2">
-              <Button
-                size="action"
-                onClick={() => {
-                  setEditingProvider(null);
-                  setFormOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4" /> Nuevo proveedor
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button ref={catalogTriggerRef} variant="outline" size="actionIcon" aria-label="Herramientas del catálogo de proveedores">
-                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  collisionPadding={16}
-                  className="w-72 max-w-[calc(100vw-2rem)]"
-                  aria-label="Herramientas del catálogo de proveedores"
-                  onCloseAutoFocus={(event) => {
-                    const action = pendingCatalogAction.current;
-                    pendingCatalogAction.current = null;
-                    if (!action) return;
-                    // Release the menu first and give the dialog a persistent focus return target.
-                    event.preventDefault();
-                    catalogTriggerRef.current?.focus();
-                    if (action === "excel") setExcelBackfillOpen(true);
-                    else setSyncOpen(true);
+        <PageHeader
+          title="Proveedores"
+          description="Catálogo global vinculado directamente a transacciones y requisiciones."
+          actions={
+            <div className="flex w-full flex-col items-start gap-2 sm:flex-row sm:items-center lg:w-auto lg:shrink-0 lg:justify-end">
+              <Badge variant="outline" className="rounded-none px-4 py-2">
+                Mostrando: {providers.length}{canLoadMore ? "+" : ""}
+              </Badge>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="action"
+                  onClick={() => {
+                    setEditingProvider(null);
+                    setFormOpen(true);
                   }}
                 >
-                  <DropdownMenuGroup aria-label="Importación">
-                    <DropdownMenuLabel>Importación</DropdownMenuLabel>
-                    <DropdownMenuItem className="min-h-11" onSelect={() => { pendingCatalogAction.current = "excel"; }}>
-                      <FileSpreadsheet aria-hidden="true" /> Actualizar desde Excel
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup aria-label="Mantenimiento">
-                    <DropdownMenuLabel>Mantenimiento</DropdownMenuLabel>
-                    <DropdownMenuItem className="min-h-11" onSelect={() => { pendingCatalogAction.current = "sync"; }}>
-                      <RefreshCw aria-hidden="true" /> Sincronizar transacciones
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                  <Plus className="h-4 w-4" /> Nuevo proveedor
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button ref={catalogTriggerRef} variant="outline" size="actionIcon" aria-label="Herramientas del catálogo de proveedores">
+                      <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    collisionPadding={16}
+                    className="w-72 max-w-[calc(100vw-2rem)]"
+                    aria-label="Herramientas del catálogo de proveedores"
+                    onCloseAutoFocus={(event) => {
+                      const action = pendingCatalogAction.current;
+                      pendingCatalogAction.current = null;
+                      if (!action) return;
+                      // Release the menu first and give the dialog a persistent focus return target.
+                      event.preventDefault();
+                      catalogTriggerRef.current?.focus();
+                      if (action === "excel") setExcelBackfillOpen(true);
+                      else setSyncOpen(true);
+                    }}
+                  >
+                    <DropdownMenuGroup aria-label="Importación">
+                      <DropdownMenuLabel>Importación</DropdownMenuLabel>
+                      <DropdownMenuItem className="min-h-11" onSelect={() => { pendingCatalogAction.current = "excel"; }}>
+                        <FileSpreadsheet aria-hidden="true" /> Actualizar desde Excel
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup aria-label="Mantenimiento">
+                      <DropdownMenuLabel>Mantenimiento</DropdownMenuLabel>
+                      <DropdownMenuItem className="min-h-11" onSelect={() => { pendingCatalogAction.current = "sync"; }}>
+                        <RefreshCw aria-hidden="true" /> Sincronizar transacciones
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
-          </div>
-        </div>
+          }
+        />
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           <div className="relative">
-            <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-disabled-foreground" />
+            <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-subtle-foreground" />
             <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} className="h-12 rounded-none pl-12" placeholder="Buscar proveedor" />
           </div>
           <Select value={selectedProyecto || "all"} onValueChange={(value) => setSelectedProyecto(value === "all" ? "" : value as Id<"desarrollos">)}>

@@ -216,7 +216,7 @@ export default function ProgramaObraFamiliaEditor({ item, parentSchedule, onClos
           <SheetDescription className="text-left">
             Configurar fechas de la familia
             {parentSchedule?.fecha_inicio && parentSchedule?.fecha_fin && (
-              <span className="block mt-1 text-xs text-disabled-foreground">
+              <span className="block mt-1 text-xs text-subtle-foreground">
                 Rango partida: {parentSchedule.fecha_inicio} — {parentSchedule.fecha_fin}
               </span>
             )}
@@ -263,7 +263,7 @@ export default function ProgramaObraFamiliaEditor({ item, parentSchedule, onClos
                 type="button"
                 onClick={() => setHasExtraTime(!hasExtraTime)}
                 className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                  hasExtraTime ? "bg-[#f0e4e4]" : "bg-disabled"
+                  hasExtraTime ? "bg-danger-muted border border-danger-border" : "bg-disabled"
                 }`}
                 aria-label="Activar tiempo extra"
                 aria-pressed={hasExtraTime}
@@ -307,7 +307,7 @@ export default function ProgramaObraFamiliaEditor({ item, parentSchedule, onClos
                 </div>
 
                 {extendedEndDate && (
-                  <div className="bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                  <div className="bg-danger-muted border border-danger-border px-3 py-2 text-xs text-danger">
                     Nueva fecha fin: <span className="font-medium">{extendedEndDate}</span>
                   </div>
                 )}
@@ -316,7 +316,7 @@ export default function ProgramaObraFamiliaEditor({ item, parentSchedule, onClos
           </div>
 
           {error && (
-            <p className="text-sm text-red-500">{error}</p>
+            <p role="alert" className="text-sm text-destructive">{error}</p>
           )}
 
           <div className="flex justify-end gap-3 pt-2 pb-4">

@@ -362,9 +362,9 @@ export default function AddSalesProjectModal() {
           <div
             className={`border-2 border-dashed rounded-none p-8 text-center transition-colors ${
               dragActive
-                ? 'border-blue-500 bg-blue-50'
+                ? 'border-info-border bg-info-muted'
                 : file
-                ? 'border-green-500 bg-green-50'
+                ? 'border-success-border bg-success-muted'
                 : 'border-border-strong hover:border-border-strong'
             }`}
             onDragEnter={handleDrag}
@@ -375,7 +375,7 @@ export default function AddSalesProjectModal() {
             {file ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-center gap-3">
-                  <FileSpreadsheet className="h-8 w-8 text-green-600" />
+                  <FileSpreadsheet className="h-8 w-8 text-success" />
                   <div className="text-left">
                     <p className="font-medium text-foreground">{file.name}</p>
                     <p className="text-sm text-muted-foreground">{formatFileSize(file.size)}</p>
@@ -410,7 +410,7 @@ export default function AddSalesProjectModal() {
             ) : (
               <div className="space-y-4">
                 <div className="flex justify-center">
-                  <Upload className="h-12 w-12 text-disabled-foreground" />
+                  <Upload className="h-12 w-12 text-subtle-foreground" />
                 </div>
                 <div>
                   <p className="text-lg font-medium text-foreground">
@@ -435,7 +435,7 @@ export default function AddSalesProjectModal() {
                     className="hidden"
                   />
                 </div>
-                <p className="text-xs text-disabled-foreground">Archivos soportados: .xlsx, .xls (máx. 10MB)</p>
+                <p className="text-xs text-subtle-foreground">Archivos soportados: .xlsx, .xls (máx. 10MB)</p>
               </div>
             )}
           </div>

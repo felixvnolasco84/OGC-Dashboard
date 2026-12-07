@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Id } from "../../../convex/_generated/dataModel";
+import { formatDate } from "@/lib/format";
+import { getDocumentTypeBadgeClass } from "@/lib/document-badges";
 import {
   Select,
   SelectContent,
@@ -58,29 +60,6 @@ export default function SalesDocumentosPage() {
   const getTransactionForDoc = (transaccionId: Id<"sales_transacciones"> | undefined) => {
     if (!transaccionId) return undefined;
     return transacciones?.find(tx => tx._id === transaccionId);
-  };
-
-  // Get tipo badge color
-  const getTipoBadgeColor = (tipo: string) => {
-    switch (tipo.toLowerCase()) {
-      case "factura":
-        return "bg-blue-50 text-blue-700 border-blue-200";
-      case "comprobante":
-        return "bg-green-50 text-green-700 border-green-200";
-      case "presupuesto":
-        return "bg-purple-50 text-purple-700 border-purple-200";
-      default:
-        return "bg-muted text-foreground border-border";
-    }
-  };
-
-  // Format upload date
-  const formatUploadDate = (timestamp: number) => {
-    return new Date(timestamp).toLocaleDateString("es-MX", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
   };
 
   const handleDelete = async () => {
@@ -143,7 +122,7 @@ export default function SalesDocumentosPage() {
           {/* Search and Filter */}
           <div className="mb-6 grid grid-cols-1 gap-4 lg:mb-8 md:grid-cols-2">
             <div className="relative">
-              <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-disabled-foreground h-5 w-5" />
+              <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-subtle-foreground h-5 w-5" aria-hidden="true" />
               <Input
                 type="text"
                 placeholder="Buscar..."
@@ -231,19 +210,19 @@ export default function SalesDocumentosPage() {
                     >
                       <td className="block pb-4 md:table-cell md:border-r md:border-border md:px-4 md:py-4 lg:px-6">
                         <div className="flex min-w-0 items-start gap-3">
-                          <FileText className="mt-0.5 h-5 w-5 flex-none text-disabled-foreground" />
+                          <FileText className="mt-0.5 h-5 w-5 flex-none text-subtle-foreground" aria-hidden="true" />
                           <div className="min-w-0">
                             <div className="break-words text-sm font-medium text-foreground">
                               {doc.nombre}
                             </div>
-                            <div className="text-xs text-disabled-foreground">
-                              Subido el {formatUploadDate(doc._creationTime)}
+                            <div className="text-xs text-subtle-foreground">
+                              Subido el {formatDate(doc._creationTime, { day: "numeric", month: "long", fallback: "--" })}
                             </div>
                           </div>
                         </div>
                       </td>
                       <td className="flex items-start justify-between gap-4 py-2 text-sm text-foreground md:table-cell md:border-r md:border-border md:px-4 md:py-4 lg:px-6">
-                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground md:hidden">
+                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground md:hidden">
                           Cliente
                         </span>
                         <span className="min-w-0 break-words text-right md:text-left">
@@ -251,12 +230,12 @@ export default function SalesDocumentosPage() {
                         </span>
                       </td>
                       <td className="flex items-start justify-between gap-4 py-2 md:table-cell md:border-r md:border-border md:px-4 md:py-4 lg:px-6">
-                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground md:hidden">
+                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground md:hidden">
                           Tipo
                         </span>
                         <Badge
                           variant="outline"
-                          className={`${getTipoBadgeColor(
+                          className={`${getDocumentTypeBadgeClass(
                             doc.type
                           )} max-w-full break-words px-3 py-1 text-xs font-normal capitalize rounded-none whitespace-normal`}
                         >
@@ -264,7 +243,7 @@ export default function SalesDocumentosPage() {
                         </Badge>
                       </td>
                       <td className="flex items-start justify-between gap-4 pt-2 text-sm text-foreground md:table-cell md:px-4 md:py-4 lg:px-6">
-                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground md:hidden">
+                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground md:hidden">
                           Transacción
                         </span>
                         <span className="min-w-0 break-words text-right md:text-left">
@@ -296,7 +275,7 @@ export default function SalesDocumentosPage() {
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
-              className="bg-red-600 hover:bg-red-700"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Eliminar
             </AlertDialogAction>

@@ -18,6 +18,9 @@ import { inspectOfflinePreparation } from "./lib/bitacora-offline/db.ts";
 import { OfflineAccessBlocked, OfflineBitacoraApp } from "./pages/Bitacora/lazy-offline-app";
 import PwaUpdatePrompt from "./components/pwa/PwaUpdatePrompt.tsx";
 import BitacoraOnlineStartup from "./components/Bitacora/BitacoraOnlineStartup.tsx";
+import RouteErrorBoundary from "./components/ui/RouteErrorBoundary.tsx";
+import { DocumentTitleSync } from "./lib/document-title.ts";
+import { PageSkeleton } from "./components/ui/page-skeleton.tsx";
 
 const App = lazyWithPreload(() => import("./App.tsx"));
 const Legales = lazyWithPreload(() => import("./pages/Legales.tsx"));
@@ -119,8 +122,10 @@ const onlineApplication = (
       <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
 
           <BrowserRouter>
+            <DocumentTitleSync />
             <ScrollToTop />
-            <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-card text-muted-foreground">Cargando...</div>}>
+            <RouteErrorBoundary>
+            <Suspense fallback={<PageSkeleton />}>
             <Routes>
               {/* Public Authentication Routes - No Sidebar */}
               <Route path="/sign-in/*" element={<SignInPage />} />
@@ -349,6 +354,7 @@ const onlineApplication = (
               </Route>
             </Routes>
             </Suspense>
+            </RouteErrorBoundary>
           </BrowserRouter>
 
       </ConvexProviderWithClerk>

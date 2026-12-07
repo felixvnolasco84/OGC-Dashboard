@@ -53,7 +53,7 @@ const TAB_LABELS: Array<{ id: RfiTab; label: string }> = [
 const RFI_MAIN_CELL = cn("min-w-0", styles.mainCell);
 const RFI_FIELD_CELL = "min-w-0";
 const RFI_ACTION_CELL = cn("flex min-w-0 justify-end", styles.actions);
-const RFI_MOBILE_LABEL = cn("mb-1 block text-xs font-medium text-disabled-foreground", styles.fieldLabel);
+const RFI_MOBILE_LABEL = cn("mb-1 block text-xs font-medium text-subtle-foreground", styles.fieldLabel);
 
 export default function RFIListPage() {
   const { proyectoId } = useParams<{ proyectoId: string }>();
@@ -226,7 +226,7 @@ export default function RFIListPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-card">
         <Loader2
-          className="h-8 w-8 animate-spin text-disabled-foreground"
+          className="h-8 w-8 animate-spin text-subtle-foreground"
           aria-label="Cargando RFIs"
         />
       </div>
@@ -289,13 +289,14 @@ export default function RFIListPage() {
         </nav>
 
         <div className="rounded-sm border border-border bg-card p-4">
-          <label className="relative block">
+          <label htmlFor="rfi-list-search" className="relative block">
             <span className="sr-only">Buscar RFI</span>
             <Search
-              className="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-disabled-foreground"
+              className="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-subtle-foreground"
               aria-hidden="true"
             />
             <Input
+              id="rfi-list-search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Buscar RFI"
@@ -388,7 +389,7 @@ export default function RFIListPage() {
                 </div>
                 <div className={RFI_FIELD_CELL}>
                   <span className={RFI_MOBILE_LABEL}>Status</span>
-                  <RfiStatusBadge label="Borrador" color="hsl(var(--disabled-foreground))" muted />
+                  <RfiStatusBadge label="Borrador" color="hsl(var(--subtle-foreground))" muted />
                 </div>
                 <div className={cn(RFI_ACTION_CELL, "items-center gap-1")}>
                   <Button
@@ -397,10 +398,10 @@ export default function RFIListPage() {
                     size="icon"
                     onClick={resetQuickCreate}
                     disabled={isCreating}
-                    className="h-11 w-11 text-disabled-foreground hover:bg-muted hover:text-muted-foreground"
+                    className="h-11 w-11 text-subtle-foreground hover:bg-muted hover:text-muted-foreground"
                     aria-label="Cancelar nueva RFI"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
@@ -408,7 +409,7 @@ export default function RFIListPage() {
                     size="icon"
                     onClick={() => void handleQuickCreate()}
                     disabled={isCreating}
-                    className="h-11 w-11 text-disabled-foreground hover:bg-muted hover:text-muted-foreground"
+                    className="h-11 w-11 text-subtle-foreground hover:bg-muted hover:text-muted-foreground"
                     aria-label="Crear borrador y continuar"
                   >
                     {isCreating ? (
@@ -512,7 +513,7 @@ export default function RFIListPage() {
                       <p
                         className={cn(
                           "text-base text-muted-foreground",
-                          displayStatus === "overdue" && "text-[#E75F79]",
+                          displayStatus === "overdue" && "text-danger",
                         )}
                       >
                         {formatRfiCompactDate(rfi.due_date)}
@@ -526,7 +527,7 @@ export default function RFIListPage() {
                       <RfiStatusBadge
                         label={status.label}
                         color={status.color}
-                        muted={status.color === "hsl(var(--disabled-foreground))" || status.color === "hsl(var(--disabled-foreground))"}
+                        muted={status.color === "hsl(var(--subtle-foreground))"}
                       />
                     </div>
                     <div className={cn(RFI_ACTION_CELL, "items-center")}>
@@ -641,7 +642,7 @@ function RfiStatusBadge({
   color: string;
   muted?: boolean;
 }) {
-  const isPositive = color === "#50AC66";
+  const isPositive = color === "hsl(var(--status-success))";
   return (
     <span
       className="inline-flex h-12 min-w-[132px] items-center justify-center gap-2 rounded-[4px] border bg-card px-4 text-sm"
@@ -650,7 +651,7 @@ function RfiStatusBadge({
       {isPositive ? (
         <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
       ) : (
-        <CircleMinus className="h-5 w-5 text-disabled-foreground" aria-hidden="true" />
+        <CircleMinus className="h-5 w-5 text-subtle-foreground" aria-hidden="true" />
       )}
       {label}
     </span>
@@ -662,7 +663,7 @@ function RfiError({ message }: { message: string }) {
     <div className="flex min-h-screen items-center justify-center bg-card px-4">
       <div className="max-w-md text-center">
         <CircleAlert
-          className="mx-auto h-10 w-10 text-red-500"
+          className="mx-auto h-10 w-10 text-destructive"
           aria-hidden="true"
         />
         <h1 className="mt-4 text-xl font-medium text-foreground">

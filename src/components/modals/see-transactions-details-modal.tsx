@@ -16,20 +16,13 @@ import { Button } from "../ui/button";
 import { Plus } from "lucide-react";
 import { useAddPaymentModal } from "@/hooks/add-payment-modal";
 import { Doc } from "convex/_generated/dataModel";
+import { formatCurrency } from "@/lib/money";
 
 export default function SeeTransactionsDetailsModal() {
     const paymentContext = useSeePaymentDetailsModal((state) => state.paymentContext);
     const isOpen = useSeePaymentDetailsModal((state) => state.isOpen);
     const onClose = useSeePaymentDetailsModal((state) => state.onClose);
     const addPaymentModal = useAddPaymentModal();
-
-    const formatCurrency = (amount: string | number) => {
-        const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-        return new Intl.NumberFormat('es-MX', {
-            style: 'currency',
-            currency: 'MXN'
-        }).format(numAmount);
-    };
 
     const getTotalPaidAmount = () => {
         if (!paymentContext?.payments) return 0;

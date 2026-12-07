@@ -10,6 +10,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 import {
   Select,
   SelectContent,
@@ -85,33 +87,28 @@ export default function NewUserPage() {
   };
 
   if (!desarrollos) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
-      </div>
-    );
+    return <PageSkeleton variant="page" label="Cargando proyectos..." className="max-w-4xl mx-auto" />;
   }
 
   return (
     <div className="min-h-screen bg-card">
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-8 flex items-center justify-between gap-4">
-          <div>
-            <Button variant="ghost" size="sm" asChild className="mb-4 gap-2 px-0">
-              <Link to="/usuarios">
-                <ArrowLeft className="h-4 w-4" />
-                Usuarios
-              </Link>
-            </Button>
-            <h1 className="text-3xl font-normal text-foreground">Agregar Usuario</h1>
-            <p className="mt-2 text-muted-foreground">
-              Crea el acceso, asigna proyectos y envía el correo de bienvenida.
-            </p>
-          </div>
-          <div className="hidden rounded-lg border border-border px-4 py-3 text-sm text-muted-foreground sm:block">
-            {selectedCount} proyecto(s) seleccionado(s)
-          </div>
-        </div>
+        <Button variant="ghost" size="sm" asChild className="mb-4 gap-2 px-0">
+          <Link to="/usuarios">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Usuarios
+          </Link>
+        </Button>
+        <PageHeader
+          className="mb-8"
+          title="Agregar Usuario"
+          description="Crea el acceso, asigna proyectos y envía el correo de bienvenida."
+          actions={
+            <div className="hidden rounded-lg border border-border px-4 py-3 text-sm text-muted-foreground sm:block">
+              {selectedCount} proyecto(s) seleccionado(s)
+            </div>
+          }
+        />
 
         <form onSubmit={handleSubmit}>
           <Card>
@@ -159,19 +156,19 @@ export default function NewUserPage() {
                     </SelectItem>
                     <SelectItem value="user">
                       <div className="flex items-center gap-2">
-                        <User className="h-4 w-4 text-blue-600" />
+                        <User className="h-4 w-4 text-info" aria-hidden="true" />
                         Usuario
                       </div>
                     </SelectItem>
                     <SelectItem value="almacenista">
                       <div className="flex items-center gap-2">
-                        <Package className="h-4 w-4 text-amber-600" />
+                        <Package className="h-4 w-4 text-warning" aria-hidden="true" />
                         Almacenista
                       </div>
                     </SelectItem>
                     <SelectItem value="admin">
                       <div className="flex items-center gap-2">
-                        <Shield className="h-4 w-4 text-purple-600" />
+                        <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
                         Administrador
                       </div>
                     </SelectItem>
@@ -182,7 +179,7 @@ export default function NewUserPage() {
 
               {role !== "admin" && (
                 <div className="space-y-2">
-                  <Label>Proyectos asignados</Label>
+                  <p className="text-sm font-medium leading-none">Proyectos asignados</p>
                   <div className="max-h-80 space-y-3 overflow-y-auto rounded-lg border p-4">
                     {desarrollos.length === 0 ? (
                       <p className="text-sm text-muted-foreground">No hay proyectos disponibles</p>

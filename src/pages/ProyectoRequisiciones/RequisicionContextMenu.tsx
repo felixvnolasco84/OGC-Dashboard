@@ -86,7 +86,7 @@ export default function RequisicionContextMenu({ position, groups, ariaLabel, re
                                 onSelect={() => { onClose(); action.onSelect(); }}>
                                 {action.busy ? <Loader2 className="animate-spin" /> : <action.icon />}
                                 <span className="min-w-0 flex-1">{action.label}</span>
-                                {action.complete && <span className="h-2 w-2 shrink-0 rounded-full bg-[#50AC66]" />}
+                                {action.complete && <span className="h-2 w-2 shrink-0 rounded-full bg-success" />}
                             </CommandItem>)}
                         </CommandGroup>
                     </div>)}

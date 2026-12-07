@@ -129,23 +129,25 @@ export function StatusDot({
 }) {
   const canManage = useWorkAccess();
   const isActive = status === "activo";
+  const label = canManage ? (isActive ? "Activo — clic para desactivar" : "Inactivo — clic para activar") : (isActive ? "Activo" : "Inactivo");
   return (
     <button
       type="button"
       disabled={!canManage}
       onClick={onToggle}
       aria-pressed={isActive}
+      aria-label={label}
       className={cn(
         "w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors border-2",
         isActive
-          ? "bg-[#1A5D21] border-[#1A5D21] text-on-color"
-          : "bg-card border-border-strong text-disabled-foreground hover:border-border-strong",
+          ? "bg-success border-success text-on-color"
+          : "bg-card border-border-strong text-subtle-foreground hover:border-border-strong",
         className
       )}
-      title={canManage ? (isActive ? "Activo — clic para desactivar" : "Inactivo — clic para activar") : (isActive ? "Activo" : "Inactivo")}
+      title={label}
     >
       {isActive && (
-        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+        <svg aria-hidden="true" className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
         </svg>
       )}
@@ -195,7 +197,7 @@ export function ResponsableSelector({
           {currentId && (
             <DropdownMenuItem
               disabled={!canManage}
-              className="w-full text-left px-2 py-1.5 text-sm text-red-500 hover:bg-red-50 rounded"
+              className="w-full text-left px-2 py-1.5 text-sm text-destructive hover:bg-danger-muted rounded"
               onSelect={() => onSelect(undefined)}
             >
               Quitar responsable
@@ -241,11 +243,11 @@ function DatePickerField({
       <span className="text-xs text-muted-foreground">{label}</span>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <button disabled={!canManage} className="flex items-center h-9 w-full border border-border px-3 text-sm text-left hover:border-border-strong">
-            <span className={cn("flex-1", !value && "text-disabled-foreground")}>
+          <button type="button" disabled={!canManage} className="flex items-center h-9 w-full border border-border px-3 text-sm text-left hover:border-border-strong">
+            <span className={cn("flex-1", !value && "text-subtle-foreground")}>
               {value ? formatDateDisplay(value) : "Fecha"}
             </span>
-            <ChevronDown className="w-4 h-4 text-disabled-foreground ml-2" />
+            <ChevronDown className="w-4 h-4 text-subtle-foreground ml-2" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-auto p-0" align="start">
@@ -310,7 +312,7 @@ function DocumentAttachment({
             if (fileInputRef.current) fileInputRef.current.value = "";
           }}
         />
-        {!canUpload && <span className="text-sm text-disabled-foreground">Sin documento</span>}
+        {!canUpload && <span className="text-sm text-subtle-foreground">Sin documento</span>}
         <DocumentActions
           context={documentLabel}
           uploading={uploading}
@@ -330,7 +332,7 @@ function DocumentAttachment({
           rel="noopener noreferrer"
           className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
         >
-          <FileText className="w-4 h-4 text-disabled-foreground shrink-0" />
+          <FileText className="w-4 h-4 text-subtle-foreground shrink-0" aria-hidden="true" />
           <span className="font-medium break-all">{nombre}</span>
         </a>
         <input
@@ -355,14 +357,14 @@ function DocumentAttachment({
         />
       </div>
       {uploadedAt && (
-        <span className="text-xs text-disabled-foreground font-light">{formatFileDate(uploadedAt)}</span>
+        <span className="text-xs text-subtle-foreground font-light">{formatFileDate(uploadedAt)}</span>
       )}
       {showHistory && historial && historial.length > 0 && (
         <div className="mt-2 border border-border rounded p-2 bg-background">
           <div className="text-xs font-medium text-muted-foreground mb-1">Historial de archivos</div>
           {historial.map((h: HistorialEntry) => (
             <div key={h._id} className="flex flex-wrap items-center gap-2 py-1 text-xs text-muted-foreground">
-              <FileText className="w-3 h-3 shrink-0" />
+              <FileText className="w-3 h-3 shrink-0" aria-hidden="true" />
               <a
                 href={h.url || "#"}
                 target="_blank"
@@ -371,11 +373,11 @@ function DocumentAttachment({
               >
                 {h.documento_nombre}
               </a>
-              <span className="shrink-0 text-disabled-foreground">
+              <span className="shrink-0 text-subtle-foreground">
                 {new Date(h.replaced_at).toLocaleDateString("es-MX")}
               </span>
               {h.replaced_by_name && (
-                <span className="shrink-0 text-disabled-foreground">por {h.replaced_by_name}</span>
+                <span className="shrink-0 text-subtle-foreground">por {h.replaced_by_name}</span>
               )}
             </div>
           ))}
@@ -388,6 +390,66 @@ function DocumentAttachment({
 // ============================================================
 // Section Components
 // ============================================================
+
+function SectionHeaderRow({
+  title,
+  status,
+  onToggleStatus,
+  responsableId,
+  responsableName,
+  users,
+  onSelectResponsable,
+  expanded,
+  onToggleExpand,
+  extraActions,
+}: {
+  title: string;
+  status?: string;
+  onToggleStatus: () => void;
+  responsableId?: Id<"users">;
+  responsableName?: string;
+  users: { _id: Id<"users">; name: string; email: string }[];
+  onSelectResponsable: (userId: Id<"users"> | undefined) => void;
+  expanded: boolean;
+  onToggleExpand: () => void;
+  extraActions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-6 border-b">
+      <div className="flex items-center gap-3">
+        <StatusDot status={status} onToggle={onToggleStatus} />
+        <h3 className="text-base text-foreground">
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            aria-expanded={expanded}
+            className="text-left hover:text-muted-foreground transition-colors"
+          >
+            {title}
+          </button>
+        </h3>
+      </div>
+      <div className="flex items-center gap-3">
+        <ResponsableSelector
+          currentId={responsableId}
+          currentName={responsableName}
+          users={users}
+          onSelect={onSelectResponsable}
+        />
+        {extraActions}
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          aria-expanded={expanded}
+          aria-label={expanded ? `Contraer ${title}` : `Expandir ${title}`}
+          className="text-subtle-foreground hover:text-muted-foreground p-1"
+        >
+          {expanded ? <ChevronUp className="w-5 h-5" aria-hidden="true" /> : <ChevronDown className="w-5 h-5" aria-hidden="true" />}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Licencia de construcción vigente */
 function LicenciaSection({
@@ -412,33 +474,19 @@ function LicenciaSection({
   return (
     <div className="border border-border rounded-sm bg-card">
       {/* Header */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 px-6 py-6 cursor-pointer border-b"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <div className="flex items-center gap-3">
-          <StatusDot
-            status={section?.status_manual}
-            onToggle={() => {
-              onUpdateStatus("licencia", section?._id);
-            }}
-          />
-          <h3 className="text-base  text-foreground">
-            Licencia de construcción vigente
-          </h3>
-        </div>
-        <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
-          <ResponsableSelector
-            currentId={section?.responsable_id}
-            currentName={section?.responsable?.name}
-            users={users}
-            onSelect={(userId) => onUpdateResponsable("licencia", userId, section?._id)}
-          />
-          <button onClick={() => setExpanded(!expanded)} className="text-disabled-foreground hover:text-muted-foreground">
-            {expanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+      <SectionHeaderRow
+        title="Licencia de construcción vigente"
+        status={section?.status_manual}
+        onToggleStatus={() => {
+          onUpdateStatus("licencia", section?._id);
+        }}
+        responsableId={section?.responsable_id}
+        responsableName={section?.responsable?.name}
+        users={users}
+        onSelectResponsable={(userId) => onUpdateResponsable("licencia", userId, section?._id)}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded(!expanded)}
+      />
 
       {/* Content */}
       {expanded && (
@@ -512,31 +560,17 @@ function PolizaSection({
 
   return (
     <div className="border border-border rounded-sm bg-card">
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 px-6 py-6 cursor-pointer border-b"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <div className="flex items-center gap-3">
-          <StatusDot
-            status={section?.status_manual}
-            onToggle={() => onUpdateStatus("poliza", section?._id)}
-          />
-          <h3 className="text-base  text-foreground">
-            Poliza de seguro de obra activa
-          </h3>
-        </div>
-        <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
-          <ResponsableSelector
-            currentId={section?.responsable_id}
-            currentName={section?.responsable?.name}
-            users={users}
-            onSelect={(userId) => onUpdateResponsable("poliza", userId, section?._id)}
-          />
-          <button onClick={() => setExpanded(!expanded)} className="text-disabled-foreground hover:text-muted-foreground">
-            {expanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+      <SectionHeaderRow
+        title="Poliza de seguro de obra activa"
+        status={section?.status_manual}
+        onToggleStatus={() => onUpdateStatus("poliza", section?._id)}
+        responsableId={section?.responsable_id}
+        responsableName={section?.responsable?.name}
+        users={users}
+        onSelectResponsable={(userId) => onUpdateResponsable("poliza", userId, section?._id)}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded(!expanded)}
+      />
 
       {expanded && (
         <div className="px-6 pb-6 pt-6 responsive-metrics gap-6 text-left">
@@ -615,41 +649,28 @@ function TramitesSection({
 
   return (
     <div className="border border-border rounded-sm bg-card">
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 px-6 py-6 border-b cursor-pointer"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <div className="flex items-center gap-3">
-          <StatusDot
-            status={section?.status_manual}
-            onToggle={() => onUpdateStatus("tramites", section?._id)}
-          />
-          <h3 className="text-base  text-foreground">
-            Trámites de conexión CFE y agua potable
-          </h3>
-        </div>
-        <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
-          <ResponsableSelector
-            currentId={section?.responsable_id}
-            currentName={section?.responsable?.name}
-            users={users}
-            onSelect={(userId) => onUpdateResponsable("tramites", userId, section?._id)}
-          />
+      <SectionHeaderRow
+        title="Trámites de conexión CFE y agua potable"
+        status={section?.status_manual}
+        onToggleStatus={() => onUpdateStatus("tramites", section?._id)}
+        responsableId={section?.responsable_id}
+        responsableName={section?.responsable?.name}
+        users={users}
+        onSelectResponsable={(userId) => onUpdateResponsable("tramites", userId, section?._id)}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded(!expanded)}
+        extraActions={
           <button
+            type="button"
             disabled={!canManage}
+            aria-label="Agregar servicio"
             className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground border border-border bg-disabled px-2 py-2 rounded-full"
-            onClick={(e) => {
-              e.stopPropagation();
-              onCreateTramite();
-            }}
+            onClick={onCreateTramite}
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
-          <button onClick={() => setExpanded(!expanded)} className="text-disabled-foreground hover:text-muted-foreground">
-            {expanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {expanded && (
         <div className="px-6 pb-6 pt-6">
@@ -675,18 +696,19 @@ function TramitesSection({
           ))}
 
           {tramites.length === 0 && (
-            <div className="py-6 text-center text-sm text-disabled-foreground">
+            <div className="py-6 text-center text-sm text-subtle-foreground">
               No hay trámites registrados
             </div>
           )}
 
           {/* Add button */}
           <button
+            type="button"
             disabled={!canManage}
-            className="mt-3 w-full flex items-center justify-center gap-2 text-sm text-disabled-foreground hover:text-muted-foreground border border-dashed border-border-strong px-3 py-2 hover:border-border-strong transition-colors"
+            className="mt-3 w-full flex items-center justify-center gap-2 text-sm text-subtle-foreground hover:text-muted-foreground border border-dashed border-border-strong px-3 py-2 hover:border-border-strong transition-colors"
             onClick={onCreateTramite}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4" aria-hidden="true" />
             Agregar servicio
           </button>
         </div>
@@ -784,7 +806,7 @@ function TramiteRow({
               rel="noopener noreferrer"
               className="flex items-center gap-1 text-sm text-foreground hover:text-muted-foreground"
             >
-              <FileText className="w-3.5 h-3.5 text-disabled-foreground" />
+              <FileText className="w-3.5 h-3.5 text-subtle-foreground" aria-hidden="true" />
               <span className="font-medium truncate max-w-[160px]">{tramite.documento_nombre}</span>
             </a>
             <DocumentActions
@@ -797,7 +819,7 @@ function TramiteRow({
           </div>
         ) : (
           <>
-            {!canUpload && <span className="text-sm text-disabled-foreground">Sin documento</span>}
+            {!canUpload && <span className="text-sm text-subtle-foreground">Sin documento</span>}
             <DocumentActions
               context={`Comprobante: ${tramite.tramite || tramite.servicio}`}
               uploading={uploading}
@@ -807,7 +829,7 @@ function TramiteRow({
           </>
         )}
         {tramite.documento_uploaded_at && (
-          <div className="text-xs text-disabled-foreground mt-0.5">
+          <div className="text-xs text-subtle-foreground mt-0.5">
             {formatFileDate(tramite.documento_uploaded_at)}
           </div>
         )}
@@ -815,12 +837,14 @@ function TramiteRow({
 
       {/* Delete */}
       <button
+        type="button"
         disabled={!canManage}
-        className="text-disabled-foreground hover:text-red-500 p-1"
+        aria-label="Eliminar trámite"
+        className="text-subtle-foreground hover:text-destructive p-1"
         onClick={onDelete}
         title="Eliminar trámite"
       >
-        <Trash2 className="w-4 h-4" />
+        <Trash2 className="w-4 h-4" aria-hidden="true" />
       </button>
     </ResponsiveFields>
   );
@@ -848,31 +872,17 @@ function PlanSeguridadSection({
 
   return (
     <div className="border border-border rounded-sm bg-card">
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 px-6 py-6 border-b cursor-pointer"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <div className="flex items-center gap-3">
-          <StatusDot
-            status={section?.status_manual}
-            onToggle={() => onUpdateStatus("plan_seguridad", section?._id)}
-          />
-          <h3 className="text-base  text-foreground">
-            Plan de seguridad e higiene en obra
-          </h3>
-        </div>
-        <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
-          <ResponsableSelector
-            currentId={section?.responsable_id}
-            currentName={section?.responsable?.name}
-            users={users}
-            onSelect={(userId) => onUpdateResponsable("plan_seguridad", userId, section?._id)}
-          />
-          <button onClick={() => setExpanded(!expanded)} className="text-disabled-foreground hover:text-muted-foreground">
-            {expanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+      <SectionHeaderRow
+        title="Plan de seguridad e higiene en obra"
+        status={section?.status_manual}
+        onToggleStatus={() => onUpdateStatus("plan_seguridad", section?._id)}
+        responsableId={section?.responsable_id}
+        responsableName={section?.responsable?.name}
+        users={users}
+        onSelectResponsable={(userId) => onUpdateResponsable("plan_seguridad", userId, section?._id)}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded(!expanded)}
+      />
 
       {expanded && (
         <div className="px-6 pb-6 pt-6 responsive-metrics gap-6 text-left">

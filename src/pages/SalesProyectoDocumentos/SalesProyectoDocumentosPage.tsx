@@ -22,6 +22,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useUploadSalesProyectoDocumentsModal } from "@/hooks/upload-sales-proyecto-documents-modal";
+import { formatDate } from "@/lib/format";
+import { getDocumentTypeBadgeClass } from "@/lib/document-badges";
 
 export default function SalesProyectoDocumentosPage() {
   const { salesProyectoId } = useParams<{ salesProyectoId: string }>();
@@ -52,29 +54,6 @@ export default function SalesProyectoDocumentosPage() {
   // Get transaction details for a document
   const getTransactionForDoc = (transaccionId: Id<"sales_transacciones">) => {
     return transacciones?.find((tx) => tx._id === transaccionId);
-  };
-
-  // Get tipo badge color
-  const getTipoBadgeColor = (tipo: string) => {
-    switch (tipo.toLowerCase()) {
-      case "factura":
-        return "bg-blue-50 text-blue-700 border-blue-200";
-      case "comprobante":
-        return "bg-green-50 text-green-700 border-green-200";
-      case "presupuesto":
-        return "bg-purple-50 text-purple-700 border-purple-200";
-      default:
-        return "bg-muted text-foreground border-border";
-    }
-  };
-
-  // Format upload date
-  const formatUploadDate = (timestamp: number) => {
-    return new Date(timestamp).toLocaleDateString("es-MX", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
   };
 
   const handleDelete = async () => {
@@ -155,7 +134,7 @@ export default function SalesProyectoDocumentosPage() {
 
           {/* Search Bar */}
           <div className="mb-8 relative">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-disabled-foreground h-5 w-5" />
+            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-subtle-foreground h-5 w-5" aria-hidden="true" />
             <Input
               type="text"
               placeholder="Buscar por nombre o tipo de documento..."
@@ -209,13 +188,13 @@ export default function SalesProyectoDocumentosPage() {
                     >
                       <td className="px-6 py-4 border-r border-border">
                         <div className="flex items-center gap-3">
-                          <FileText className="h-5 w-5 text-disabled-foreground" />
+                          <FileText className="h-5 w-5 text-subtle-foreground" aria-hidden="true" />
                           <div>
                             <div className="text-sm font-medium text-foreground">
                               {doc.nombre}
                             </div>
-                            <div className="text-xs text-disabled-foreground">
-                              Subido el {formatUploadDate(doc._creationTime)}
+                            <div className="text-xs text-subtle-foreground">
+                              Subido el {formatDate(doc._creationTime, { day: "numeric", month: "long", fallback: "--" })}
                             </div>
                           </div>
                         </div>
@@ -226,7 +205,7 @@ export default function SalesProyectoDocumentosPage() {
                       <td className="px-6 py-4 border-r border-border">
                         <Badge
                           variant="outline"
-                          className={`${getTipoBadgeColor(
+                          className={`${getDocumentTypeBadgeClass(
                             doc.type
                           )} px-3 py-1 text-xs font-normal capitalize rounded-none`}
                         >
@@ -239,33 +218,39 @@ export default function SalesProyectoDocumentosPage() {
                       <td className="px-6 py-4 border-r border-border">
                         <div className="flex items-center gap-2">
                           <Button
+                            type="button"
                             variant="ghost"
                             size="sm"
+                            aria-label={`Ver ${doc.nombre}`}
                             onClick={() => handleView(doc.image!)}
                             className="h-8 px-2 text-muted-foreground hover:text-foreground"
                             disabled={!doc.image}
                             title="Ver documento"
                           >
-                            <ExternalLink className="h-4 w-4" />
+                            <ExternalLink className="h-4 w-4" aria-hidden="true" />
                           </Button>
                           <Button
+                            type="button"
                             variant="ghost"
                             size="sm"
+                            aria-label={`Descargar ${doc.nombre}`}
                             onClick={() => handleDownload(doc.image!)}
                             className="h-8 px-2 text-muted-foreground hover:text-foreground"
                             disabled={!doc.image}
                             title="Descargar documento"
                           >
-                            <Download className="h-4 w-4" />
+                            <Download className="h-4 w-4" aria-hidden="true" />
                           </Button>
                           <Button
+                            type="button"
                             variant="ghost"
                             size="sm"
+                            aria-label={`Eliminar ${doc.nombre}`}
                             onClick={() => openDeleteDialog(doc._id)}
-                            className="h-8 px-2 text-red-600 hover:text-red-700 hover:bg-red-50"
+                            className="h-8 px-2 text-destructive hover:text-destructive hover:bg-danger-muted"
                             title="Eliminar documento"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         </div>
                       </td>
@@ -294,7 +279,7 @@ export default function SalesProyectoDocumentosPage() {
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
-              className="bg-red-600 hover:bg-red-700"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Eliminar
             </AlertDialogAction>

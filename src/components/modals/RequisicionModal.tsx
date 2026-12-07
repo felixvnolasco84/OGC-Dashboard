@@ -16,6 +16,7 @@ import { Calendar } from "../ui/calendar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Progress } from "../ui/progress";
 import { Separator } from "../ui/separator";
+import { formatCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { buildRequestedRequisicionItems } from "@/lib/requisicion-draft";
 import { es } from "date-fns/locale";
@@ -352,14 +353,6 @@ export default function RequisicionModal() {
     setUploadedFiles(prev => prev.filter((_, i) => i !== index));
   };
 
-  // Format currency
-  const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency: "MXN",
-    }).format(value);
-  };
-
   // Resolve the effective sub_partida name for a row: when the user picked
   // "OTRO" we persist the custom description typed into `descripcion_otro`
   // as the actual sub-partida name so it is not lost on save.
@@ -563,7 +556,7 @@ export default function RequisicionModal() {
   // Loading state for edit/view inside Sheet
   const loadingContent = (
     <div className="flex flex-col items-center justify-center py-12">
-      <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
+      <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" />
       <p className="text-muted-foreground mt-4">Cargando requisición...</p>
     </div>
   );
@@ -603,22 +596,22 @@ export default function RequisicionModal() {
                 </div>
                 {(mode === "edit" || mode === "view") && (
                   <div className="flex items-center gap-2">
-                    <span className={`px-3 py-1 rounded-none text-xs  ${
-                      status === "En proceso" ? "bg-blue-100  border border-blue-200 text-blue-700" :
-                      status === "Cancelado" ? "bg-red-50 text-red-700 border border-red-200 " :
-                      status === "Pagado" ? "bg-green-50 text-green-700 border border-green-200" :
-                      status === "Recibido" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
-                      status === "Parcial" ? "bg-yellow-50 text-yellow-700 border border-yellow-200" :
+                    <span className={`px-3 py-1 rounded-none text-xs ${
+                      status === "En proceso" ? "bg-info-muted border border-info-border text-info" :
+                      status === "Cancelado" ? "bg-danger-muted text-danger border border-danger-border" :
+                      status === "Pagado" ? "bg-success-muted text-success border border-success-border" :
+                      status === "Recibido" ? "bg-success-muted text-success border border-success-border" :
+                      status === "Parcial" ? "bg-warning-muted text-warning border border-warning-border" :
                       "bg-background text-foreground border border-border"
                     }`}>
                       {status}
                     </span>
                     {requisicionData?.status_revision && (
                       <span className={`px-3 py-1 rounded-none text-xs ${
-                        requisicionData.status_revision === "Aprobada" ? "bg-green-50 text-green-700 border border-green-200" :
-                        requisicionData.status_revision === "Parcialmente Aprobada" ? "bg-yellow-50 text-yellow-700 border border-yellow-200" :
-                        requisicionData.status_revision === "Rechazada" ? "bg-red-50 text-red-700 border border-red-200" :
-                        "bg-amber-50 text-amber-700 border border-amber-200"
+                        requisicionData.status_revision === "Aprobada" ? "bg-success-muted text-success border border-success-border" :
+                        requisicionData.status_revision === "Parcialmente Aprobada" ? "bg-warning-muted text-warning border border-warning-border" :
+                        requisicionData.status_revision === "Rechazada" ? "bg-danger-muted text-danger border border-danger-border" :
+                        "bg-warning-muted text-warning border border-warning-border"
                       }`}>
                         {requisicionData.status_revision}
                       </span>
@@ -650,26 +643,28 @@ export default function RequisicionModal() {
                 <div className="flex gap-2">
                   <Button
                     type="button"
-                     variant={"outline"}
+                    variant="outline"
                     size="sm"
                     onClick={() => setTipo("material")}
-                    className={cn("flex-1 items-left rounded-none h-10", tipo === "material" ? "bg-[#f3fdf5] border border-green-300 text-foreground" : "bg-muted text-foreground")}
-                    >
-                      <div className={cn("rounded-none p-0.5 border", tipo === "material" ? "bg-green-500 text-on-color" : "bg-muted h-5 w-5")}>
-                        {tipo === "material" && <Check className="h-2 w-2" />}
-                      </div>
+                    aria-pressed={tipo === "material"}
+                    className={cn("flex-1 items-left rounded-none h-10", tipo === "material" ? "bg-success-muted border border-success-border text-foreground" : "bg-muted text-foreground")}
+                  >
+                    <div className={cn("rounded-none p-0.5 border", tipo === "material" ? "bg-success text-on-color" : "bg-muted h-5 w-5")}>
+                      {tipo === "material" && <Check className="h-2 w-2" aria-hidden="true" />}
+                    </div>
                     Material
                   </Button>
                   <Button
                     type="button"
-                     variant={"ghost"}
+                    variant="ghost"
                     size="sm"
                     onClick={() => setTipo("equipo")}
-                    className={cn("flex-1 items-center rounded-none h-10", tipo === "equipo" ? "bg-[#f3fdf5] border border-green-300 text-foreground" : "bg-muted text-foreground")}
-                    >
-                      <div className={cn("rounded-none p-0.5 border", tipo === "equipo" ? "bg-green-500 text-on-color" : "bg-muted h-5 w-5")}>
-                        {tipo === "equipo" && <Check className="h-2 w-2" />}
-                      </div>
+                    aria-pressed={tipo === "equipo"}
+                    className={cn("flex-1 items-center rounded-none h-10", tipo === "equipo" ? "bg-success-muted border border-success-border text-foreground" : "bg-muted text-foreground")}
+                  >
+                    <div className={cn("rounded-none p-0.5 border", tipo === "equipo" ? "bg-success text-on-color" : "bg-muted h-5 w-5")}>
+                      {tipo === "equipo" && <Check className="h-2 w-2" aria-hidden="true" />}
+                    </div>
                     Equipo
                   </Button>
                 </div>
@@ -683,9 +678,9 @@ export default function RequisicionModal() {
             {/* Status Select (Edit mode only for admins) */}
             {mode === "edit" && currentUser?.role === "admin" && (
               <div>
-                <Label className="text-sm  mb-2 block">Estado</Label>
+                <Label htmlFor="req-status" className="text-sm mb-2 block">Estado</Label>
                 <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger id="req-status" className="w-full">
                     <SelectValue placeholder="Selecciona estado" />
                   </SelectTrigger>
                   <SelectContent data-square-modal="">
@@ -705,11 +700,11 @@ export default function RequisicionModal() {
               {isViewMode ? (
                 <div className="flex items-center gap-2 py-2 border-b border-border">
                   <span className="text-xs text-muted-foreground uppercase tracking-wide">Partida:</span>
-                  <span className=" text-foreground">{selectedPartida.nombre || "-"}</span>
+                  <span className="text-foreground">{selectedPartida.nombre || "-"}</span>
                 </div>
               ) : (
                 <>
-                  <Label className="text-base font-normal">Partida</Label>
+                  <Label htmlFor="req-partida" className="text-base font-normal">Partida</Label>
                   <Select
                     value={selectedPartida.nombre}
                     onValueChange={(value) => {
@@ -717,7 +712,7 @@ export default function RequisicionModal() {
                       setSelectedPartida({ id: partida?._id || "", nombre: value });
                     }}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger id="req-partida" className="w-full">
                       <SelectValue placeholder="Selecciona Partida" />
                     </SelectTrigger>
                     <SelectContent data-square-modal="">
@@ -735,7 +730,7 @@ export default function RequisicionModal() {
             {/* Familia Items - Multiple familias within the selected partida */}
             {selectedPartida.nombre && (
               <div className="space-y-4">
-                {!isViewMode && <Label className="text-base font-normal">Familias</Label>}
+                {!isViewMode && <p className="text-base font-normal leading-none">Familias</p>}
                 {items.map((item, itemIndex) => (
                   <Fragment key={item.id}>
                     {isViewMode && itemIndex > 0 && <Separator className="my-4" />}
@@ -743,7 +738,7 @@ export default function RequisicionModal() {
                     {/* Familia Select */}
                     {isViewMode ? (
                       <div className="flex items-center justify-between">
-                        <span className=" text-foreground">{item.familia || "-"}</span>
+                        <span className="text-foreground">{item.familia || "-"}</span>
                         <span className="text-xs text-muted-foreground">{item.subPartidas.length} item(s)</span>
                       </div>
                     ) : (
@@ -751,7 +746,7 @@ export default function RequisicionModal() {
                         value={item.familia}
                         onValueChange={(value) => handleFamiliaChange(item.id, value)}
                       >
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger aria-label={`Familia ${itemIndex + 1}`} className="w-full">
                           <SelectValue placeholder="Selecciona Familia" />
                         </SelectTrigger>
                         <SelectContent data-square-modal="">
@@ -768,7 +763,7 @@ export default function RequisicionModal() {
                     {/* Sub-partidas - Multiple per familia */}
                     {item.familia && (
                       <div className={`${isViewMode ? 'space-y-2' : 'bg-background border border-border p-3 space-y-3'}`}>
-                        {!isViewMode && <Label className="text-sm  text-foreground">Sub-partidas</Label>}
+                        {!isViewMode && <p className="text-sm font-medium text-foreground leading-none">Sub-partidas</p>}
 
                         {/* Loop through all sub-partidas in this familia */}
                         {item.subPartidas.map((sp, spIndex) => (
@@ -787,17 +782,17 @@ export default function RequisicionModal() {
                                         if (!rawItem?.status_revision || rawItem.status_revision === "pendiente") return null;
                                         return (
                                           <span className={cn(
-                                            "px-1.5 py-0.5 text-[10px] font-medium rounded-none",
+                                            "px-1.5 py-0.5 text-2xs font-medium rounded-none",
                                             rawItem.status_revision === "aprobado"
-                                              ? "bg-green-100 text-green-700"
-                                              : "bg-red-100 text-red-700"
+                                              ? "bg-success-muted text-success"
+                                              : "bg-danger-muted text-danger"
                                           )}>
                                             {rawItem.status_revision === "aprobado" ? "Aprobado" : "Rechazado"}
                                           </span>
                                         );
                                       })()}
                                     </div>
-                                    <p className="text-orange-700">{sp.cantidad} {sp.unidad}</p>
+                                    <p className="text-warning">{sp.cantidad} {sp.unidad}</p>
                                     {/* Show approved qty if different */}
                                     {(() => {
                                       const rawItem = requisicionData?.items?.find(
@@ -805,7 +800,7 @@ export default function RequisicionModal() {
                                       );
                                       if (!rawItem?.cantidad_aprobada || rawItem.cantidad_aprobada === rawItem.cantidad) return null;
                                       return (
-                                        <p className="text-xs text-yellow-700">
+                                        <p className="text-xs text-warning">
                                           Aprobado: <span className="font-medium">{rawItem.cantidad_aprobada} {sp.unidad}</span>
                                         </p>
                                       );
@@ -826,12 +821,12 @@ export default function RequisicionModal() {
                                   <div className="text-right">
 
                                     {sp.monto !== undefined && (
-                                      <p className="text-blue-700 whitespace-nowrap">
+                                      <p className="text-info whitespace-nowrap">
                                         {formatCurrency(sp.monto * 1.16)}
                                       </p>
                                     )}
                                     {sp.monto !== undefined && sp.cantidad > 0 && (
-                                      <p className="text-xs text-blue-500 whitespace-nowrap">
+                                      <p className="text-xs text-info whitespace-nowrap">
                                         {formatCurrency(sp.monto / sp.cantidad)} × {sp.cantidad}
                                       </p>
                                     )}
@@ -848,10 +843,11 @@ export default function RequisicionModal() {
                                       type="button"
                                       variant="ghost"
                                       size="sm"
+                                      aria-label={`Eliminar sub-partida ${spIndex + 1}`}
                                       onClick={() => removeSubPartida(item.id, sp.id)}
-                                      className="text-red-400 hover:text-red-600 hover:bg-red-50 h-6 w-6 p-0"
+                                      className="text-danger hover:text-destructive hover:bg-danger-muted h-6 w-6 p-0"
                                     >
-                                      <Trash2 className="h-3 w-3" />
+                                      <Trash2 className="h-3 w-3" aria-hidden="true" />
                                     </Button>
                                   )}
                                 </div>
@@ -940,18 +936,20 @@ export default function RequisicionModal() {
                                 {sp.sub_partida && (
                                   <div className="grid grid-cols-4 gap-2">
                                     <div>
-                                      <Label className="text-xs text-muted-foreground mb-1 block">Cantidad</Label>
+                                      <Label htmlFor={`req-qty-${sp.id}`} className="text-xs text-muted-foreground mb-1 block">Cantidad</Label>
                                       <Input
+                                        id={`req-qty-${sp.id}`}
                                         type="number"
                                         value={sp.cantidad || ""}
                                         onChange={(e) => handleCantidadChange(item.id, sp.id, parseFloat(e.target.value) || 0)}
-                                        className="bg-green-50 border-green-300 text-right"
+                                        className="bg-success-muted border-success-border text-right"
                                         placeholder="0"
                                       />
                                     </div>
                                     <div>
-                                      <Label className="text-xs text-muted-foreground mb-1 block">Unidad</Label>
+                                      <Label htmlFor={`req-unit-${sp.id}`} className="text-xs text-muted-foreground mb-1 block">Unidad</Label>
                                       <Input
+                                        id={`req-unit-${sp.id}`}
                                         type="text"
                                         value={sp.unidad || ""}
                                         onChange={(e) => updateSubPartida(item.id, sp.id, { unidad: e.target.value })}
@@ -964,8 +962,9 @@ export default function RequisicionModal() {
                                       />
                                     </div>
                                     <div>
-                                      <Label className="text-xs text-muted-foreground mb-1 block">P. Unit.</Label>
+                                      <Label htmlFor={`req-pu-${sp.id}`} className="text-xs text-muted-foreground mb-1 block">P. Unit.</Label>
                                       <Input
+                                        id={`req-pu-${sp.id}`}
                                         type="number"
                                         value={sp.precio_unitario || ""}
                                         onChange={(e) => handlePrecioUnitarioChange(item.id, sp.id, parseFloat(e.target.value) || 0)}
@@ -978,8 +977,8 @@ export default function RequisicionModal() {
                                       />
                                     </div>
                                     <div>
-                                      <Label className="text-xs text-muted-foreground mb-1 block">Total</Label>
-                                      <div className="h-9 px-3 py-2 bg-green-50 border border-green-200 text-right text-sm  text-green-700">
+                                      <p className="text-xs font-medium text-muted-foreground mb-1 leading-none">Total</p>
+                                      <div className="h-9 px-3 py-2 bg-success-muted border border-success-border text-right text-sm text-success">
                                         {sp.monto ? formatCurrency(sp.monto * 1.16) : "-"}
                                       </div>
                                     </div>
@@ -999,8 +998,8 @@ export default function RequisicionModal() {
                                         : 0
                                       }
                                       className={`h-1.5 ${(sp.por_gastar || 0) < 0
-                                        ? "[&>div]:bg-red-500"
-                                        : "[&>div]:bg-green-500"
+                                        ? "[&>div]:bg-danger"
+                                        : "[&>div]:bg-success"
                                         }`}
                                     />
                                   </div>
@@ -1044,9 +1043,9 @@ export default function RequisicionModal() {
                         variant="ghost"
                         size="sm"
                         onClick={() => removeItem(item.id)}
-                        className="text-red-500 hover:text-red-700 hover:bg-red-50 p-0 h-auto"
+                        className="text-destructive hover:text-destructive hover:bg-danger-muted p-0 h-auto"
                       >
-                        <Trash2 className="h-3 w-3 mr-1" />
+                        <Trash2 className="h-3 w-3 mr-1" aria-hidden="true" />
                         Eliminar
                       </Button>
                     )}
@@ -1141,8 +1140,9 @@ export default function RequisicionModal() {
                 )
               ) : (
                 <>
-                  <Label className="text-base  mb-2 block font-normal">Descripción</Label>
+                  <Label htmlFor="req-descripcion" className="text-base mb-2 block font-normal">Descripción</Label>
                   <Textarea
+                    id="req-descripcion"
                     value={descripcion}
                     onChange={(e) => setDescripcion(e.target.value)}
                     placeholder="Comentarios..."
@@ -1155,7 +1155,7 @@ export default function RequisicionModal() {
 
             {/* Review Info - View mode only */}
             {isViewMode && requisicionData?.pago_obra && (
-              <div className="border border-amber-200 bg-amber-50 p-4 text-sm text-foreground">
+              <div className="border border-warning-border bg-warning-muted p-4 text-sm text-foreground">
                 <p className="font-medium">Pago en obra {requisicionData.pago_obra.estado}</p>
                 <p>${requisicionData.pago_obra.importe.toLocaleString("es-MX")} MXN · {requisicionData.pago_obra.motivo}</p>
                 <p className="text-xs text-muted-foreground">Solicitado por {requisicionData.pago_obra.solicitado_por_nombre}</p>
@@ -1167,9 +1167,9 @@ export default function RequisicionModal() {
                   <span className="text-xs text-muted-foreground uppercase tracking-wide">Revisión</span>
                   <span className={cn(
                     "px-2 py-0.5 text-xs font-medium rounded-none",
-                    requisicionData.status_revision === "Aprobada" ? "bg-green-100 text-green-700" :
-                    requisicionData.status_revision === "Parcialmente Aprobada" ? "bg-yellow-100 text-yellow-700" :
-                    "bg-red-100 text-red-700"
+                    requisicionData.status_revision === "Aprobada" ? "bg-success-muted text-success" :
+                    requisicionData.status_revision === "Parcialmente Aprobada" ? "bg-warning-muted text-warning" :
+                    "bg-danger-muted text-danger"
                   )}>
                     {requisicionData.status_revision}
                   </span>
@@ -1189,7 +1189,7 @@ export default function RequisicionModal() {
 
             {/* Soporte - File Upload */}
             <div>
-              {!isViewMode && <Label className="text-base  mb-2 block font-normal">Soporte</Label>}
+              {!isViewMode && <Label htmlFor="req-soporte-trigger" className="text-base mb-2 block font-normal">Soporte</Label>}
 
               {/* Existing documents (edit/view mode) */}
               {(mode === "edit" || mode === "view") && requisicionData?.documentos && requisicionData.documentos.length > 0 && (
@@ -1200,26 +1200,36 @@ export default function RequisicionModal() {
                   {!isViewMode && <p className="text-sm text-muted-foreground">Documentos existentes:</p>}
                   {requisicionData.documentos.map((doc) => (
                     <div key={doc._id} className={`flex items-center justify-between ${isViewMode ? 'py-2 border-b border-border' : 'bg-background px-3 py-2 border border-border'}`}>
-                      <div
-                        className="flex items-center gap-2 cursor-pointer hover:text-blue-600 flex-1"
-                        onClick={() => doc.url && window.open(doc.url, '_blank')}
-                      >
-                        <FileText className="w-4 h-4 text-muted-foreground" />
-                        <span className="text-sm text-foreground truncate">{doc.categoria === "nota_remision" ? "Nota de remisión · " : ""}{doc.nombre}</span>
-                        <ExternalLink className="w-3 h-3 text-disabled-foreground" />
-                      </div>
+                      {doc.url ? (
+                        <a
+                          href={doc.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2 hover:text-info flex-1 min-w-0"
+                        >
+                          <FileText className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                          <span className="text-sm text-foreground truncate">{doc.categoria === "nota_remision" ? "Nota de remisión · " : ""}{doc.nombre}</span>
+                          <ExternalLink className="w-3 h-3 text-subtle-foreground shrink-0" aria-hidden="true" />
+                        </a>
+                      ) : (
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <FileText className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
+                          <span className="text-sm text-foreground truncate">{doc.categoria === "nota_remision" ? "Nota de remisión · " : ""}{doc.nombre}</span>
+                        </div>
+                      )}
                       {!isViewMode && !doc.locked && (
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="ml-2 text-red-500 hover:text-red-700 hover:bg-red-50"
+                          aria-label={`Eliminar documento ${doc.nombre}`}
+                          className="ml-2 text-destructive hover:text-destructive hover:bg-danger-muted"
                           onClick={() => {
                             setDocumentToDelete(doc._id);
                             setShowDeleteDialog(true);
                           }}
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </Button>
                       )}
                     </div>
@@ -1230,42 +1240,45 @@ export default function RequisicionModal() {
               {/* File upload area (not for view mode) */}
               {!isViewMode && (
                 <>
-                  <div
-                    className="border-2 border-dashed border-border-strong p-6 text-center hover:border-border-strong transition-colors cursor-pointer"
+                  <button
+                    id="req-soporte-trigger"
+                    type="button"
+                    className="w-full border-2 border-dashed border-border-strong p-6 text-center hover:border-border-strong transition-colors cursor-pointer"
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    <Upload className="h-5 w-5 text-disabled-foreground mx-auto mb-2" />
+                    <Upload className="h-5 w-5 text-subtle-foreground mx-auto mb-2" aria-hidden="true" />
                     <p className="text-sm text-muted-foreground">Agregar archivo</p>
-                    <p className="text-xs text-disabled-foreground mt-1">PDF, JPG, PNG, DOC, DOCX</p>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      multiple
-                      className="hidden"
-                      onChange={handleFileChange}
-                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xml"
-                    />
-                  </div>
+                    <p className="text-xs text-subtle-foreground mt-1">PDF, JPG, PNG, DOC, DOCX</p>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={handleFileChange}
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xml"
+                  />
 
                   {/* Pending uploads list */}
                   {uploadedFiles.length > 0 && (
                     <div className="mt-3 space-y-2">
                       <p className="text-sm text-muted-foreground">Archivos por subir:</p>
                       {uploadedFiles.map((file, index) => (
-                        <div key={index} className="flex items-center justify-between bg-blue-50 px-3 py-2 border border-blue-200">
-                          <div className="flex items-center gap-2">
-                            <FileText className="w-4 h-4 text-blue-600" />
+                        <div key={index} className="flex items-center justify-between bg-info-muted px-3 py-2 border border-info-border">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <FileText className="w-4 h-4 text-info shrink-0" aria-hidden="true" />
                             <span className="text-sm text-foreground truncate">{file.name}</span>
-                            <span className="text-xs text-muted-foreground">({(file.size / 1024).toFixed(1)} KB)</span>
+                            <span className="text-xs text-muted-foreground shrink-0">({(file.size / 1024).toFixed(1)} KB)</span>
                           </div>
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
+                            aria-label={`Quitar archivo ${file.name}`}
                             onClick={() => removeFile(index)}
-                            className="h-6 w-6 p-0 hover:bg-blue-100"
+                            className="h-6 w-6 p-0 hover:bg-info-muted"
                           >
-                            <Trash2 className="h-4 w-4 text-muted-foreground" />
+                            <Trash2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                           </Button>
                         </div>
                       ))}
@@ -1274,8 +1287,8 @@ export default function RequisicionModal() {
 
                   {/* Upload status */}
                   {isUploadingDocument && (
-                    <div className="mt-3 flex items-center gap-2 text-sm text-blue-600">
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                    <div className="mt-3 flex items-center gap-2 text-sm text-info">
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                       <span>Subiendo documentos...</span>
                     </div>
                   )}
@@ -1297,7 +1310,7 @@ export default function RequisicionModal() {
                     Cancelar
                   </AlertDialogCancel>
                   <AlertDialogAction
-                    className="bg-red-600 hover:bg-red-700"
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                     onClick={handleDeleteDocument}
                   >
                     Eliminar

@@ -11,7 +11,7 @@ export default function UploadProjectionsModal() {
   const [busy, setBusy] = useState(false);
   const project = useQuery(api.desarrollos.getById, isOpen && proyectoId ? { id: proyectoId } : "skip");
   return <Dialog open={isOpen} onOpenChange={open => { if (!open && !busy) onClose(); }}>
-    <DialogContent variant="upload"><DialogHeader><DialogTitle>Subir proyecciones de gasto</DialogTitle>
+    <DialogContent data-square-modal="" variant="upload"><DialogHeader><DialogTitle>Subir proyecciones de gasto</DialogTitle>
       <DialogDescription>Revisa el Excel de {project?.nombre || "este proyecto"} antes de reemplazar las proyecciones vigentes.</DialogDescription></DialogHeader>
       {isOpen && proyectoId && <div className="min-w-0 space-y-4">
         <ProjectionImportHistory target={{ kind: "expense", project_id: proyectoId }} />

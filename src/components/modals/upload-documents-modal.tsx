@@ -222,13 +222,13 @@ export default function UploadDocumentsModal() {
     const getStatusIcon = (status: FileUpload["status"]) => {
         switch (status) {
             case "uploading":
-                return <Loader2 className="h-4 w-4 animate-spin text-blue-500" />;
+                return <Loader2 className="h-4 w-4 animate-spin text-info" />;
             case "success":
-                return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+                return <CheckCircle2 className="h-4 w-4 text-success" />;
             case "error":
-                return <X className="h-4 w-4 text-red-500" />;
+                return <X className="h-4 w-4 text-destructive" />;
             default:
-                return <FileText className="h-4 w-4 text-disabled-foreground" />;
+                return <FileText className="h-4 w-4 text-subtle-foreground" />;
         }
     };
 
@@ -257,7 +257,7 @@ export default function UploadDocumentsModal() {
                         {/* Project Selection */}
                         <div className="space-y-2">
                             <Label htmlFor="project-select">
-                                Proyecto <span className="text-red-500">*</span>
+                                Proyecto <span className="text-destructive">*</span>
                             </Label>
                             <Select
                                 value={selectedProjectId}
@@ -283,7 +283,7 @@ export default function UploadDocumentsModal() {
                         {/* Transaction Selection */}
                         <div className="space-y-2">
                             <Label htmlFor="transaction-select">
-                                Transacción <span className="text-red-500">*</span>
+                                Transacción <span className="text-destructive">*</span>
                             </Label>
                             <Select
                                 value={selectedTransactionId}
@@ -324,7 +324,7 @@ export default function UploadDocumentsModal() {
                             className="hidden"
                             accept="image/*,.xml,.pdf,.doc,.docx,.xls,.xlsx"
                         />
-                        <Upload className="h-12 w-12 text-disabled-foreground mx-auto mb-4" />
+                        <Upload className="h-12 w-12 text-subtle-foreground mx-auto mb-4" />
                         <p className="text-sm text-muted-foreground mb-2">
                             Arrastra archivos aquí o haz clic para seleccionar
                         </p>
@@ -358,8 +358,8 @@ export default function UploadDocumentsModal() {
                                         key={index}
                                         className={cn(
                                             "border rounded-none p-4 space-y-3",
-                                            fileUpload.status === "success" && "bg-green-50 border-green-200",
-                                            fileUpload.status === "error" && "bg-red-50 border-red-200"
+                                            fileUpload.status === "success" && "bg-success-muted border-success-border",
+                                            fileUpload.status === "error" && "bg-danger-muted border-danger-border"
                                         )}
                                     >
                                         {/* Header */}
@@ -380,17 +380,18 @@ export default function UploadDocumentsModal() {
                                                     type="button"
                                                     variant="ghost"
                                                     size="sm"
+                                                    aria-label={`Quitar ${fileUpload.file.name}`}
                                                     onClick={() => removeFile(index)}
                                                     disabled={isUploading}
                                                 >
-                                                    <X className="h-4 w-4" />
+                                                    <X className="h-4 w-4" aria-hidden="true" />
                                                 </Button>
                                             )}
                                         </div>
 
                                         {/* Error Message */}
                                         {fileUpload.status === "error" && fileUpload.error && (
-                                            <p className="text-xs text-red-600">{fileUpload.error}</p>
+                                            <p className="text-xs text-destructive">{fileUpload.error}</p>
                                         )}
 
                                         {/* Edit Fields (only for pending files) */}

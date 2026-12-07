@@ -41,13 +41,13 @@ import { toast } from "sonner";
 import { collectDroppedPlanFiles, type IncomingPlanFile } from "./folderPlanFiles";
 
 const COLORS = {
-  green: "#50AC66",
+  green: "hsl(var(--status-success))",
   itemBg: "hsl(var(--card))",
   itemBorder: "hsl(var(--border))",
   borderStrong: "hsl(var(--border))",
   textSoft: "hsl(var(--subtle-foreground))",
-  muted: "hsl(var(--disabled-foreground))",
-  danger: "#E75F79",
+  muted: "hsl(var(--subtle-foreground))",
+  danger: "hsl(var(--status-danger))",
 };
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const MAX_FOLDER_NAME_LENGTH = 160;
@@ -476,9 +476,9 @@ export default function FolderPlanUploadDialog({
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>Estado</Label>
+                    <Label htmlFor="folder-plan-status">Estado</Label>
                     <Select value={status} disabled={settingsLocked} onValueChange={setStatus}>
-                      <SelectTrigger className="rounded-sm shadow-none"><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="folder-plan-status" className="rounded-sm shadow-none"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Vigente">Vigente</SelectItem>
                         <SelectItem value="Borrador">Borrador</SelectItem>

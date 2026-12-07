@@ -57,7 +57,7 @@ function LibraryMentionMenu({ onOpen, unreadCount, triggerRef }: MentionNotifica
         >
           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
           {(unreadCount || 0) > 0 && (
-            <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-sm bg-[#50AC66] px-1.5 text-[11px] font-medium text-on-color">
+            <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-sm bg-success px-1.5 text-xs font-medium text-on-color">
               {(unreadCount || 0) > 9 ? "9+" : unreadCount}
             </span>
           )}

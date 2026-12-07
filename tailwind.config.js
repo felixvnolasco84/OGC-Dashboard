@@ -1,6 +1,5 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: ["class"],
   content: ["./index.html", "./src/**/*.{ts,tsx,js,jsx}"],
   theme: {
       extend: {
@@ -139,7 +138,9 @@ export default {
             '2': 'hsl(var(--chart-2))',
             '3': 'hsl(var(--chart-3))',
             '4': 'hsl(var(--chart-4))',
-            '5': 'hsl(var(--chart-5))'
+            '5': 'hsl(var(--chart-5))',
+            projected: 'hsl(var(--chart-projected) / <alpha-value>)',
+            real: 'hsl(var(--chart-real) / <alpha-value>)'
           },
           sidebar: {
             DEFAULT: 'hsl(var(--sidebar-background) / <alpha-value>)',

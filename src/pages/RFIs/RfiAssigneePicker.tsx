@@ -94,7 +94,7 @@ export function RfiAssigneePicker({
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-border bg-disabled text-xs font-medium text-muted-foreground">
                 {userInitials(selectedUsers[0])}
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm text-disabled-foreground">
+              <span className="min-w-0 flex-1 truncate text-sm text-foreground">
                 {selectedUsers.map((user) => user.name || user.email).join(", ")}
               </span>
             </>
@@ -103,7 +103,7 @@ export function RfiAssigneePicker({
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-disabled text-xs font-medium text-muted-foreground">
                 -
               </span>
-              <span className="text-sm text-disabled-foreground">Sin asignar</span>
+              <span className="text-sm text-subtle-foreground">Sin asignar</span>
             </>
           )}
         </button>
@@ -123,23 +123,23 @@ export function RfiAssigneePicker({
                   onClick={() => toggleUser(user._id)}
                   className="inline-flex h-7 items-center gap-1.5 rounded-sm bg-muted px-2 text-xs text-foreground hover:bg-disabled"
                 >
-                  <span className="flex h-5 w-5 items-center justify-center rounded-sm border border-border bg-card text-[10px] font-medium text-muted-foreground">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-sm border border-border bg-card text-2xs font-medium text-muted-foreground">
                     {userInitials(user)}
                   </span>
                   <span className="max-w-36 truncate">
                     {user.name || user.email}
                   </span>
-                  <X className="h-3 w-3" />
+                  <X className="h-3 w-3" aria-hidden="true" />
                 </button>
               ))
             ) : (
-              <span className="text-sm text-disabled-foreground">
+              <span className="text-sm text-subtle-foreground">
                 Selecciona responsables
               </span>
             )}
           </div>
           <div className="relative mt-3">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" aria-hidden="true" />
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
@@ -153,7 +153,7 @@ export function RfiAssigneePicker({
             Personas sugeridas
           </p>
           {!users && (
-            <div className="flex h-24 items-center justify-center text-disabled-foreground">
+            <div className="flex h-24 items-center justify-center text-subtle-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
             </div>
           )}

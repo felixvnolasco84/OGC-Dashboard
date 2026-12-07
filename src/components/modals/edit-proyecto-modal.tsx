@@ -311,11 +311,11 @@ export default function EditProyectoModal() {
           ) : nivel1Partidas && nivel1Partidas.length > 0 ? (
             <div className="space-y-3 border-t pt-4">
               <div className="flex items-start gap-2">
-                <Info className="h-4 w-4 text-blue-500 mt-0.5" />
+                <Info className="h-4 w-4 text-info mt-0.5" />
                 <div>
-                  <Label className="text-sm font-medium">
+                  <p className="text-sm font-medium leading-none">
                     Excluir partidas de honorarios e indirectos (Nivel 1)
-                  </Label>
+                  </p>
                   <p className="text-xs text-muted-foreground mt-1">
                     {honorariosModo === "automatico"
                       ? "Excluye partidas y sus descendientes de honorarios automáticos e indirectos. En P&L también se excluyen de la base porcentual."
@@ -326,7 +326,7 @@ export default function EditProyectoModal() {
 
               <div className="border">
                 <div className="relative border-b">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-disabled-foreground" />
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
                   <Input
                     value={partidaSearch}
                     onChange={(event) => setPartidaSearch(event.target.value)}

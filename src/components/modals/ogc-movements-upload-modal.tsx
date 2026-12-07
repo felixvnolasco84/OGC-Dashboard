@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatCurrency, formatFileSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { hashFile } from "@/lib/transactionImport";
 import { parseOgcExcel } from "@/lib/ogcExcel";
@@ -305,20 +306,7 @@ const parseAmount = (value?: string | number) => {
   return isParenthesizedNegative ? -Math.abs(parsed) : parsed;
 };
 
-const formatFileSize = (bytes: number) => {
-  if (bytes === 0) return "0 Bytes";
-  const units = ["Bytes", "KB", "MB"];
-  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return `${(bytes / 1024 ** unitIndex).toFixed(unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
-};
-
-const formatMxn = (value: number) => {
-  return value.toLocaleString("es-MX", {
-    style: "currency",
-    currency: "MXN",
-    maximumFractionDigits: 2,
-  });
-};
+const formatMxn = (value: number) => formatCurrency(value);
 
 const formatPeriodLabel = (period?: PnlPeriodFilter) => {
   if (!period) return "todos los movimientos";
@@ -1276,7 +1264,7 @@ export function OgcMovementsUploadModal({
           <TabsContent value="manual" className="min-w-0 space-y-5">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div className="min-w-0">
-                <Label className="text-sm text-foreground">Movimientos manuales</Label>
+                <span className="text-sm font-medium text-foreground">Movimientos manuales</span>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Agrega filas editables; selecciona una obra solo cuando el movimiento aplique a una obra especifica.
                   TC P&L: USD {exchangeRates.USD.toLocaleString("es-MX", { maximumFractionDigits: 4 })} / EUR {exchangeRates.EUR.toLocaleString("es-MX", { maximumFractionDigits: 4 })}.
@@ -1286,9 +1274,9 @@ export function OgcMovementsUploadModal({
                     className={cn(
                       "h-2.5 w-2.5 rounded-none",
                       deliveryNoteSummary.hasAllComplete
-                        ? "bg-[#7EC18E]"
+                        ? "bg-success"
                         : deliveryNoteSummary.partial > 0
-                          ? "bg-amber-500"
+                          ? "bg-warning"
                           : "bg-disabled"
                     )}
                   />
@@ -1320,7 +1308,7 @@ export function OgcMovementsUploadModal({
               onRemove={removeManualRow}
             />
 
-            {partialSave && <p className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Algunos movimientos ya se guardaron. Reintenta para vincular los comprobantes pendientes; también podrás hacerlo desde el ledger.</p>}
+            {partialSave && <p className="border border-warning-border bg-warning-muted p-3 text-sm text-warning">Algunos movimientos ya se guardaron. Reintenta para vincular los comprobantes pendientes; también podrás hacerlo desde el ledger.</p>}
             <MovementPreview report={manualReport} movements={manualMovements} compact />
 
             <div className="flex flex-col-reverse gap-3 border-t pt-4 sm:flex-row sm:justify-end">
@@ -1338,12 +1326,12 @@ export function OgcMovementsUploadModal({
 
           <TabsContent value="excel" className="min-w-0 space-y-5">
             <div className="space-y-2">
-              <Label className="text-sm font-medium">Archivo Excel</Label>
+              <Label htmlFor={fileInputId} className="text-sm font-medium">Archivo Excel</Label>
               <div className="border border-dashed border-border-strong p-6">
                 {file ? (
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3 min-w-0">
-                      <FileSpreadsheet className="h-8 w-8 text-[#1A5D21]" />
+                      <FileSpreadsheet className="h-8 w-8 text-success" aria-hidden="true" />
                       <div className="min-w-0">
                         <p className="truncate text-sm text-foreground">{file.name}</p>
                         <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
@@ -1364,7 +1352,7 @@ export function OgcMovementsUploadModal({
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-4 text-center">
-                    <Upload className="h-10 w-10 text-disabled-foreground" />
+                    <Upload className="h-10 w-10 text-subtle-foreground" aria-hidden="true" />
                     <div>
                       <p className="text-sm text-foreground">Excel con columnas: tipo, categoria, monto, fecha, obra, descripcion</p>
                       <p className="mt-1 text-xs text-muted-foreground">Obra vacia o “Empresa” queda a nivel empresa. Primero se valida el archivo; no se guarda hasta que confirmes.</p>
@@ -1384,7 +1372,7 @@ export function OgcMovementsUploadModal({
               </div>
             </div>
 
-            {partialSave && excelPreview && <p className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Algunas filas ya se guardaron. Reintenta para completar los comprobantes pendientes; los ingresos guardados conservarán su vínculo.</p>}
+            {partialSave && excelPreview && <p className="border border-warning-border bg-warning-muted p-3 text-sm text-warning">Algunas filas ya se guardaron. Reintenta para completar los comprobantes pendientes; los ingresos guardados conservarán su vínculo.</p>}
             {excelPreview && excelImpact ? (
               <ExcelValidationPreview
                 preview={excelPreview}
@@ -1399,7 +1387,7 @@ export function OgcMovementsUploadModal({
                 referenceDisabled={isProcessing}
               />
             ) : result?.summary && !excelPreview ? (
-              <div className="border border-border bg-[#FBFAF2] p-4 text-sm text-foreground">
+              <div className="border border-border bg-muted p-4 text-sm text-foreground">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:grid-cols-4">
                   <SummaryStat label="Filas validas" value={result.summary.validRows} />
                   <SummaryStat label="Ingresos" value={result.summary.ingresos} />
@@ -1469,7 +1457,7 @@ function SummaryStat({ label, value }: { label: string; value: number }) {
 function deltaClass(value: number, invert = false) {
   if (Math.abs(value) < 0.005) return "text-muted-foreground";
   const positive = invert ? value < 0 : value > 0;
-  return positive ? "text-[#1A5D21]" : "text-[#802424]";
+  return positive ? "text-success" : "text-danger";
 }
 
 function formatDelta(value: number) {
@@ -1492,7 +1480,7 @@ function ValueChange({
     <div className="min-w-0">
       <p className="text-sm text-foreground">
         <span className="text-muted-foreground">{formatMxn(current)}</span>
-        <span className="mx-1.5 text-disabled-foreground">→</span>
+        <span className="mx-1.5 text-subtle-foreground" aria-hidden="true">→</span>
         {formatMxn(projected)}
       </p>
       <p className={cn("text-xs", deltaClass(delta, invert))}>{formatDelta(delta)}</p>
@@ -1537,15 +1525,15 @@ function ExcelValidationPreview({
       <div className={cn(
         "flex items-start gap-2 border p-3 text-sm",
         hasBlockingIssues
-          ? "border-red-200 bg-red-50 text-red-800"
+          ? "border-danger-border bg-danger-muted text-danger"
           : hasObservations
-            ? "border-amber-200 bg-amber-50 text-amber-900"
-            : "border-[#B7D9BE] bg-[#F4FBF5] text-foreground"
+            ? "border-warning-border bg-warning-muted text-warning"
+            : "border-success-border bg-success-muted text-foreground"
       )}>
         {hasBlockingIssues ? (
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         ) : (
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#1A5D21]" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
         )}
         <div>
           <p className="font-medium">
@@ -1563,7 +1551,7 @@ function ExcelValidationPreview({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="border border-border bg-[#FBFAF2] p-3">
+        <div className="border border-border bg-muted p-3">
           <p className="text-xs text-muted-foreground">Se crearian</p>
           <p className="text-lg text-foreground">{createCount}</p>
         </div>
@@ -1598,7 +1586,7 @@ function ExcelValidationPreview({
             <p className="text-xs text-muted-foreground">Costos de estructura</p>
             <ValueChange current={impact.totals.currentCostos} projected={impact.totals.projectedCostos} invert />
           </div>
-          <div className="border border-border bg-[#FBFAF2] p-3">
+          <div className="border border-border bg-muted p-3">
             <p className="text-xs text-muted-foreground">Neto (ingresos - costos)</p>
             <ValueChange
               current={impact.totals.currentIngresos - impact.totals.currentCostos}
@@ -1608,7 +1596,7 @@ function ExcelValidationPreview({
         </div>
 
         {impact.outOfPeriodCount > 0 && (
-          <p className="text-xs text-amber-800">
+          <p className="text-xs text-warning">
             {impact.outOfPeriodCount} movimientos ({formatMxn(impact.outOfPeriodAmount)}) se crearian pero no afectan este periodo P&L.
           </p>
         )}
@@ -1635,7 +1623,7 @@ function ExcelValidationPreview({
       )}
 
       {validationErrors.length > 0 && (
-        <div className="border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div className="border border-danger-border bg-danger-muted p-3 text-sm text-danger">
           <p className="mb-2 font-medium">Errores de validacion</p>
           <div className="max-h-40 space-y-1 overflow-y-auto">
             {validationErrors.slice(0, 12).map((error) => (
@@ -1649,14 +1637,14 @@ function ExcelValidationPreview({
       )}
 
       {preview.report.missingProjects.length > 0 && (
-        <div className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="border border-warning-border bg-warning-muted p-3 text-sm text-warning">
           <p className="font-medium">Obras no encontradas</p>
           <p className="mt-1 text-xs">{preview.report.missingProjects.join(", ")}</p>
         </div>
       )}
 
       {duplicateMovements.length > 0 && (
-        <div className="border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="border border-warning-border bg-warning-muted p-3 text-sm text-warning">
           <p className="font-medium">Duplicados que no se cargaran</p>
           <p className="mt-1 text-xs">
             Filas {duplicateMovements.slice(0, 12).map((movement) => movement.rowIndex).join(", ")}
@@ -1731,7 +1719,7 @@ function ExcelInvoiceEditor({
           const edit = edits[row];
           return (
             <div key={row} className="grid gap-2 border border-border bg-card p-3 md:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)] md:items-center">
-              <div className="text-xs"><span className="font-medium">Fila {row}</span>{duplicateRows.has(row) && <span className="block text-amber-700">Duplicado actual</span>}</div>
+              <div className="text-xs"><span className="font-medium">Fila {row}</span>{duplicateRows.has(row) && <span className="block text-warning">Duplicado actual</span>}</div>
               <Input
                 value={edit?.referencia ?? movement.factura_referencia ?? ""}
                 onChange={(event) => onEdit(row, { referencia: event.target.value })}
@@ -1756,10 +1744,10 @@ function ExcelInvoiceEditor({
                     else onEdit(row, { file: selected });
                   }}
                 />
-                {edit?.file && <Button type="button" variant="ghost" size="icon" disabled={disabled} title="Quitar comprobante" onClick={() => onEdit(row, { file: null })}><X className="h-4 w-4" /></Button>}
+                {edit?.file && <Button type="button" variant="ghost" size="icon" disabled={disabled} title="Quitar comprobante" aria-label={`Quitar comprobante de la fila ${row}`} onClick={() => onEdit(row, { file: null })}><X className="h-4 w-4" aria-hidden="true" /></Button>}
               </div>
               {edit?.file && <p className="truncate text-xs text-muted-foreground md:col-start-3" title={edit.file.name}>{edit.file.name}</p>}
-              {edit?.file && !(edit.referencia ?? movement.factura_referencia)?.trim() && <p className="text-xs text-red-700 md:col-start-2 md:col-span-2">Agrega un folio o referencia para este comprobante.</p>}
+              {edit?.file && !(edit.referencia ?? movement.factura_referencia)?.trim() && <p className="text-xs text-danger md:col-start-2 md:col-span-2">Agrega un folio o referencia para este comprobante.</p>}
             </div>
           );
         })}
@@ -1787,7 +1775,7 @@ function ImpactGroupTable({
     <div className="space-y-2">
       <p className="text-sm text-foreground">{title}</p>
       <div className="max-h-64 min-w-0 overflow-y-auto border border-border text-sm">
-        <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border bg-[#FBFAF2] text-muted-foreground md:grid">
+        <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] border-b border-border bg-muted text-muted-foreground md:grid">
           <p className="px-3 py-2">{title === "Obras afectadas" ? "Obra" : "Categoria"}</p>
           <p className="px-3 py-2">Ingresos</p>
           <p className="px-3 py-2">Costos</p>
@@ -1871,7 +1859,7 @@ function EditableMovementsTable({
             key={row.id}
             className={cn(
               "min-w-0 border border-border p-3",
-              rowError ? "bg-red-50" : "bg-card"
+              rowError ? "bg-danger-muted" : "bg-card"
             )}
           >
             <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
@@ -1879,7 +1867,7 @@ function EditableMovementsTable({
                 <FieldLabel>Fila</FieldLabel>
                 <div className="flex h-9 items-center gap-2 text-sm text-foreground">
                   <span>{index + 1}</span>
-                  {rowError && <AlertTriangle className="h-4 w-4 shrink-0 text-[#802424]" />}
+                  {rowError && <AlertTriangle className="h-4 w-4 shrink-0 text-danger" aria-hidden="true" />}
                 </div>
               </div>
 
@@ -1920,8 +1908,9 @@ function EditableMovementsTable({
               </div>
 
               <div className="min-w-0 lg:col-span-2">
-                <FieldLabel>Monto</FieldLabel>
+                <FieldLabel htmlFor={`ogc-monto-${row.id}`}>Monto</FieldLabel>
                 <Input
+                  id={`ogc-monto-${row.id}`}
                   inputMode="decimal"
                   value={row.monto}
                   onChange={(event) => onUpdate(row.id, "monto", event.target.value)}
@@ -1931,8 +1920,9 @@ function EditableMovementsTable({
               </div>
 
               <div className="min-w-0 lg:col-span-2">
-                <FieldLabel>Fecha</FieldLabel>
+                <FieldLabel htmlFor={`ogc-fecha-${row.id}`}>Fecha</FieldLabel>
                 <Input
+                  id={`ogc-fecha-${row.id}`}
                   type="date"
                   value={row.fecha}
                   onChange={(event) => onUpdate(row.id, "fecha", event.target.value)}
@@ -1960,8 +1950,9 @@ function EditableMovementsTable({
               </div>
 
               <div className="min-w-0 lg:col-span-3">
-                <FieldLabel>Descripcion</FieldLabel>
+                <FieldLabel htmlFor={`ogc-desc-${row.id}`}>Descripcion</FieldLabel>
                 <Input
+                  id={`ogc-desc-${row.id}`}
                   value={row.descripcion}
                   onChange={(event) => onUpdate(row.id, "descripcion", event.target.value)}
                   placeholder="Detalle del movimiento"
@@ -2046,11 +2037,11 @@ function EditableMovementsTable({
                         className="min-w-0"
                         aria-label={`Comprobante de la fila ${index + 1}`}
                       />
-                      {row.factura_file && <Button type="button" variant="ghost" size="icon" disabled={invoiceDisabled} title="Quitar comprobante" onClick={() => onUpdate(row.id, "factura_file", null)}><X className="h-4 w-4" /></Button>}
+                      {row.factura_file && <Button type="button" variant="ghost" size="icon" disabled={invoiceDisabled} title="Quitar comprobante" aria-label={`Quitar comprobante de la fila ${index + 1}`} onClick={() => onUpdate(row.id, "factura_file", null)}><X className="h-4 w-4" aria-hidden="true" /></Button>}
                     </div>
                   </div>
                   {row.factura_file && <p className="truncate text-xs text-muted-foreground">{row.factura_file.name} · {formatFileSize(row.factura_file.size)}</p>}
-                  {row.factura_file && !row.factura_referencia.trim() && <p className="text-xs text-red-700">Agrega un folio o referencia para este comprobante.</p>}
+                  {row.factura_file && !row.factura_referencia.trim() && <p className="text-xs text-danger">Agrega un folio o referencia para este comprobante.</p>}
                 </div>
               )}
 
@@ -2058,7 +2049,7 @@ function EditableMovementsTable({
                 <div
                   className={cn(
                     "min-w-0 border px-3 py-2",
-                    hasDeliveryNotes ? "border-[#B7D9BE] bg-[#F4FBF5]" : "border-dashed border-border-strong bg-card"
+                    hasDeliveryNotes ? "border-success-border bg-success-muted" : "border-dashed border-border-strong bg-card"
                   )}
                 >
                   <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -2067,16 +2058,16 @@ function EditableMovementsTable({
                         className={cn(
                           "h-5 w-5 shrink-0",
                           row.nota_recepcion_status === "completa" && hasDeliveryNotes
-                            ? "text-[#16A34A]"
+                            ? "text-success"
                             : row.nota_recepcion_status === "parcial" && hasDeliveryNotes
-                              ? "text-amber-500"
-                              : "text-disabled-foreground"
+                              ? "text-warning"
+                              : "text-subtle-foreground"
                         )}
                         aria-label={hasDeliveryNotes ? `Evidencia ${row.nota_recepcion_status}` : "Sin evidencia"}
                       />
                       <div className="min-w-0">
                         <p className="truncate text-xs font-medium text-foreground">Notas de recepcion</p>
-                        <p className="truncate text-[11px] text-muted-foreground">
+                        <p className="truncate text-xs text-muted-foreground">
                           {hasDeliveryNotes
                             ? `${row.nota_recepcion_files.length} archivo${row.nota_recepcion_files.length === 1 ? "" : "s"} adjunto${row.nota_recepcion_files.length === 1 ? "" : "s"}`
                             : "Fotos o PDFs de notas"}
@@ -2132,24 +2123,25 @@ function EditableMovementsTable({
                       {row.nota_recepcion_files.map((note) => (
                         <span
                           key={note.id}
-                          className="inline-flex max-w-full items-center gap-1 border border-border bg-card px-2 py-1 text-[11px] text-foreground"
+                          className="inline-flex max-w-full items-center gap-1 border border-border bg-card px-2 py-1 text-xs text-foreground"
                           title={`${note.file.name} - ${formatFileSize(note.file.size)}`}
                         >
                           {isDeliveryNoteImageFile(note.file) ? (
-                            <Image className="h-3.5 w-3.5 shrink-0 text-[#1A5D21]" />
+                            <Image className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
                           ) : (
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                           )}
                           <span className="max-w-[180px] truncate">{note.file.name}</span>
-                          <span className="shrink-0 text-disabled-foreground">{formatFileSize(note.file.size)}</span>
+                          <span className="shrink-0 text-subtle-foreground">{formatFileSize(note.file.size)}</span>
                           <button
                             type="button"
                             onClick={() => onRemoveDeliveryNote(row.id, note.id)}
                             disabled={disabled}
-                            className="shrink-0 text-disabled-foreground hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="shrink-0 text-subtle-foreground hover:text-danger disabled:cursor-not-allowed disabled:opacity-50"
                             title="Quitar archivo"
+                            aria-label={`Quitar ${note.file.name}`}
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </span>
                       ))}
@@ -2168,8 +2160,9 @@ function EditableMovementsTable({
                     onClick={() => onDuplicate(row)}
                     disabled={disabled}
                     title="Duplicar fila"
+                    aria-label={`Duplicar fila ${index + 1}`}
                   >
-                    <Copy className="h-4 w-4" />
+                    <Copy className="h-4 w-4" aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
@@ -2178,14 +2171,15 @@ function EditableMovementsTable({
                     onClick={() => onRemove(row.id)}
                     disabled={disabled}
                     title="Eliminar fila"
+                    aria-label={`Eliminar fila ${index + 1}`}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </div>
               </div>
 
               {rowError && (
-                <p className="min-w-0 break-words text-xs text-[#802424] sm:col-span-2 lg:col-span-12">
+                <p className="min-w-0 break-words text-xs text-danger sm:col-span-2 lg:col-span-12">
                   {rowError}
                 </p>
               )}
@@ -2197,9 +2191,16 @@ function EditableMovementsTable({
   );
 }
 
-function FieldLabel({ children }: { children: ReactNode }) {
+function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
+  if (!htmlFor) {
+    return (
+      <span className="mb-1 block text-xs font-normal text-muted-foreground">
+        {children}
+      </span>
+    );
+  }
   return (
-    <Label className="mb-1 block text-xs font-normal text-muted-foreground">
+    <Label htmlFor={htmlFor} className="mb-1 block text-xs font-normal text-muted-foreground">
       {children}
     </Label>
   );
@@ -2230,13 +2231,13 @@ function MovementPreview({
     <div className="space-y-3">
       {showSummary && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="border border-border bg-[#FBFAF2] p-3">
+          <div className="border border-border bg-muted p-3">
             <p className="text-xs text-muted-foreground">Validos</p>
-            <p className="flex items-center gap-2 text-lg text-foreground"><CheckCircle2 className="h-4 w-4 text-[#1A5D21]" />{report.valid.length}</p>
+            <p className="flex items-center gap-2 text-lg text-foreground"><CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />{report.valid.length}</p>
           </div>
           <div className="border border-border bg-card p-3">
             <p className="text-xs text-muted-foreground">Con error</p>
-            <p className="flex items-center gap-2 text-lg text-foreground"><AlertTriangle className="h-4 w-4 text-[#802424]" />{report.errors.length}</p>
+            <p className="flex items-center gap-2 text-lg text-foreground"><AlertTriangle className="h-4 w-4 text-danger" aria-hidden="true" />{report.errors.length}</p>
           </div>
           <div className="border border-border bg-card p-3">
             <p className="text-xs text-muted-foreground">Ingresos</p>
@@ -2250,7 +2251,7 @@ function MovementPreview({
       )}
 
       <div className={compact ? "min-w-0 border border-border text-sm" : "max-h-72 min-w-0 overflow-y-auto border border-border text-sm"}>
-        <div className="hidden grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)] border-b border-border bg-[#FBFAF2] text-muted-foreground md:grid">
+        <div className="hidden grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)] border-b border-border bg-muted text-muted-foreground md:grid">
           <p className="px-3 py-2">Fila</p>
           <p className="px-3 py-2">Tipo</p>
           <p className="px-3 py-2">Categoria</p>
@@ -2269,9 +2270,9 @@ function MovementPreview({
             className={cn(
               "grid min-w-0 grid-cols-1 gap-2 border-b border-border p-3 md:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)] md:gap-0 md:p-0",
               errorRows.has(movement.rowIndex)
-                ? "bg-red-50"
+                ? "bg-danger-muted"
                 : duplicateRows?.has(movement.rowIndex)
-                  ? "bg-amber-50"
+                  ? "bg-warning-muted"
                   : "bg-card"
             )}
           >
@@ -2291,7 +2292,7 @@ function MovementPreview({
       </div>
 
       {showErrors && report.errors.length > 0 && (
-        <div className="border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div className="border border-danger-border bg-danger-muted p-3 text-sm text-danger">
           {report.errors.slice(0, 4).map((error) => (
             <p key={`${error.row}-${error.message}`}>Fila {error.row}: {error.message}</p>
           ))}

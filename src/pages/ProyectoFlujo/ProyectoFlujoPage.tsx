@@ -104,7 +104,7 @@ export default function ProyectoFlujoPage() {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <BarChart3 className="h-12 w-12 mx-auto mb-4 text-disabled-foreground animate-pulse" />
+          <BarChart3 className="h-12 w-12 mx-auto mb-4 text-subtle-foreground animate-pulse" />
           <p className="text-muted-foreground">Cargando proyecciones...</p>
         </div>
       </div>
@@ -125,7 +125,7 @@ export default function ProyectoFlujoPage() {
           {/* Empty State */}
           <Card>
             <CardContent className="py-12 text-center">
-              <FileSpreadsheet className="h-16 w-16 mx-auto mb-4 text-disabled-foreground" />
+              <FileSpreadsheet className="h-16 w-16 mx-auto mb-4 text-subtle-foreground" />
               <h3 className="text-lg font-medium text-foreground mb-2">
                 No hay proyecciones cargadas
               </h3>
@@ -186,7 +186,7 @@ export default function ProyectoFlujoPage() {
                     ${new Intl.NumberFormat('es-MX', { maximumFractionDigits: 0 }).format(stats.total)}
                   </p>
                 </div>
-                <DollarSign className="h-8 w-8 text-green-500" />
+                <DollarSign className="h-8 w-8 text-success" />
               </div>
             </CardContent>
           </Card>
@@ -198,7 +198,7 @@ export default function ProyectoFlujoPage() {
                   <p className="text-sm text-muted-foreground mb-1">Semanas</p>
                   <p className="text-2xl font-semibold">{stats.weeks}</p>
                 </div>
-                <Calendar className="h-8 w-8 text-blue-500" />
+                <Calendar className="h-8 w-8 text-info" />
               </div>
             </CardContent>
           </Card>
@@ -210,7 +210,7 @@ export default function ProyectoFlujoPage() {
                   <p className="text-sm text-muted-foreground mb-1">Partidas</p>
                   <p className="text-2xl font-semibold">{stats.partidas}</p>
                 </div>
-                <BarChart3 className="h-8 w-8 text-purple-500" />
+                <BarChart3 className="h-8 w-8 text-foreground" />
               </div>
             </CardContent>
           </Card>
@@ -226,7 +226,7 @@ export default function ProyectoFlujoPage() {
                     )}
                   </p>
                 </div>
-                <TrendingUp className="h-8 w-8 text-orange-500" />
+                <TrendingUp className="h-8 w-8 text-warning" />
               </div>
             </CardContent>
           </Card>
@@ -305,7 +305,7 @@ export default function ProyectoFlujoPage() {
                               {Array.from(week.partidas.entries()).map(([partida, amount]) => (
                                 <span
                                   key={partida}
-                                  className="inline-block px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded"
+                                  className="inline-block px-2 py-1 text-xs bg-info-muted text-info rounded"
                                 >
                                   {partida}<span className="ml-2 lg:hidden">${new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 }).format(amount)}</span>
                                 </span>

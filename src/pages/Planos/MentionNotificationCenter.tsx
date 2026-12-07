@@ -5,6 +5,7 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { api } from "../../../convex/_generated/api";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { formatDateTime as formatDisplayDateTime } from "@/lib/format";
 import {
   Sheet,
   SheetContent,
@@ -27,12 +28,7 @@ const COLORS = {
 };
 
 function formatDateTime(timestamp: number) {
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(timestamp));
+  return formatDisplayDateTime(timestamp, { includeYear: false });
 }
 
 export type MentionNotificationTrigger = {
@@ -165,7 +161,7 @@ function ScopedMentionNotificationCenter({
         {!iconOnly && "Menciones"}
         {(unreadCount || 0) > 0 && (
           <span
-            className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-sm px-1.5 text-[11px] font-medium text-on-color"
+            className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-sm px-1.5 text-xs font-medium text-on-color"
             style={{ backgroundColor: COLORS.green }}
           >
             {(unreadCount || 0) > 9 ? "9+" : unreadCount}

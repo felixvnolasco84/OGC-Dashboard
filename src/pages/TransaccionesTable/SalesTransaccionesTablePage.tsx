@@ -4,6 +4,14 @@ import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/lib/money";
+import { formatDate } from "@/lib/format";
+import {
+    getTransactionCategoryBadgeClass,
+    getTransactionCurrencyBadgeClass,
+    getTransactionStatusBadgeClass,
+    getTransactionTypeBadgeClass,
+} from "@/lib/transaction-badges";
 import {
     Select,
     SelectContent,
@@ -66,62 +74,6 @@ export default function SalesTransaccionesTablePage() {
     const currentPage = Math.min(page, totalPages);
     const visibleTransacciones = filteredTransacciones?.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-    const formatCurrency = (amount: number) => {
-        return new Intl.NumberFormat("es-MX", {
-            style: "currency",
-            currency: "MXN",
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        }).format(amount);
-    };
-
-    const getStatusColor = (status?: string) => {
-        switch (status) {
-            case "Pagado":
-                return "bg-green-50 text-green-700 border-green-200";
-            case "Por pagar":
-                return "bg-orange-50 text-orange-700 border-orange-200";
-            default:
-                return "bg-muted text-foreground border-border";
-        }
-    };
-
-    const getTipoPagoColor = (tipoPago?: string) => {
-        switch (tipoPago?.toLowerCase()) {
-            case "efectivo":
-                return "bg-blue-50 text-blue-700 border-blue-200 rounded-none";
-            case "transferencia":
-                return "bg-purple-50 text-purple-700 border-purple-200 rounded-none";
-            case "tarjeta":
-                return "bg-indigo-50 text-indigo-700 border-indigo-200 rounded-none";
-            case "cheque":
-                return "bg-background text-foreground border-border rounded-none";
-            default:
-                return "bg-muted text-foreground border-border rounded-none";
-        }
-    };
-
-    const getCategoriaColor = (categoria?: string) => {
-        switch (categoria?.toLowerCase()) {
-            case "anticipo":
-                return "bg-cyan-50 text-cyan-700 border-cyan-200 rounded-none";
-            case "material":
-                return "bg-amber-50 text-amber-700 border-amber-200 rounded-none";
-            case "estimación":
-            case "estimacion":
-                return "bg-emerald-50 text-emerald-700 border-emerald-200 rounded-none";
-            default:
-                return "bg-muted text-foreground border-border rounded-none";
-        }
-    };
-
-    const getMonedaBadge = (moneda?: string) => {
-        if (moneda === "USD") {
-            return "bg-green-100 text-green-800 border-green-300 rounded-none";
-        }
-        return "bg-muted text-foreground border-border-strong rounded-none";
-    };
-
     const handleDelete = async () => {
         if (!transactionToDelete) return;
 
@@ -175,7 +127,7 @@ export default function SalesTransaccionesTablePage() {
                     {/* Search and Filter */}
                     <div className="responsive-filters mb-8 gap-4">
                         <div className="relative">
-                            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-disabled-foreground h-5 w-5" />
+                            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-subtle-foreground h-5 w-5" aria-hidden="true" />
                             <Input
                                 type="text"
                                 placeholder="Buscar..."
@@ -280,7 +232,7 @@ export default function SalesTransaccionesTablePage() {
                                         <td className="px-6 py-4 border-r border-border">
                                             <div className="flex items-center gap-2">
                                                 {transaccion.factura && (
-                                                    <FileText className="h-4 w-4 text-disabled-foreground" />
+                                                    <FileText className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
                                                 )}
                                                 <span className="text-sm text-foreground font-medium">
                                                     {transaccion.factura || "-"}
@@ -291,18 +243,12 @@ export default function SalesTransaccionesTablePage() {
                                             {formatCurrency(transaccion.monto_total)}
                                         </td>
                                         <td className="px-6 py-4 text-sm text-muted-foreground border-r border-border">
-                                            {transaccion.fecha
-                                                ? new Date(transaccion.fecha.split("/").reverse().join("-")).toLocaleDateString("es-MX", {
-                                                    day: "2-digit",
-                                                    month: "short",
-                                                    year: "numeric",
-                                                })
-                                                : "-"}
+                                            {formatDate(transaccion.fecha, { fallback: "-" })}
                                         </td>
                                         <td className="px-6 py-4 border-r border-border">
                                             <Badge
                                                 variant="outline"
-                                                className={`${getTipoPagoColor(
+                                                className={`${getTransactionTypeBadgeClass(
                                                     transaccion.tipo_pago
                                                 )}  px-3 py-1 text-xs font-normal capitalize rounded-none`}
                                             >
@@ -313,20 +259,20 @@ export default function SalesTransaccionesTablePage() {
                                             {transaccion.categoria ? (
                                                 <Badge
                                                     variant="outline"
-                                                    className={`${getCategoriaColor(
+                                                    className={`${getTransactionCategoryBadgeClass(
                                                         transaccion.categoria
                                                     )}  px-3 py-1 text-xs font-normal capitalize rounded-none`}
                                                 >
                                                     {transaccion.categoria}
                                                 </Badge>
                                             ) : (
-                                                <span className="text-sm text-disabled-foreground">-</span>
+                                                <span className="text-sm text-subtle-foreground">-</span>
                                             )}
                                         </td>
                                         <td className="px-6 py-4 border-r border-border">
                                             <Badge
                                                 variant="outline"
-                                                className={`${getStatusColor(
+                                                className={`${getTransactionStatusBadgeClass(
                                                     transaccion.status
                                                 )}  px-3 py-1 text-xs font-normal rounded-none`}
                                             >
@@ -336,7 +282,7 @@ export default function SalesTransaccionesTablePage() {
                                         <td className="px-6 py-4 border-r border-border">
                                             <Badge
                                                 variant="outline"
-                                                className={`${getMonedaBadge(
+                                                className={`${getTransactionCurrencyBadgeClass(
                                                     transaccion.moneda
                                                 )}  px-2 py-1 text-xs font-medium rounded-none`}
                                             >
@@ -356,8 +302,14 @@ export default function SalesTransaccionesTablePage() {
                                         <td className="px-6 py-4 border-r border-border">
                                             <DropdownMenu modal={false}>
                                                 <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                                                        <MoreVertical className="h-4 w-4 text-disabled-foreground" />
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        aria-label={`Acciones para ${transaccion.factura || "la transacción"}`}
+                                                        className="h-8 w-8 p-0"
+                                                    >
+                                                        <MoreVertical className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
                                                     </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
@@ -408,7 +360,7 @@ export default function SalesTransaccionesTablePage() {
                         <AlertDialogCancel>Cancelar</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={handleDelete}
-                            className="bg-red-600 hover:bg-red-700"
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
                             Eliminar
                         </AlertDialogAction>

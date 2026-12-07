@@ -114,8 +114,8 @@ type ControlMetricCardProps = {
 function ControlMetricCard({ label, value, tone = "default" }: ControlMetricCardProps) {
     const toneClass = {
         default: "text-foreground",
-        danger: "text-[#802424]",
-        success: "text-[#1A5D21]",
+        danger: "text-danger",
+        success: "text-success",
     }[tone];
 
     return (
@@ -337,10 +337,10 @@ export default function ControlPage() {
                     <div className="min-w-0">
                         <dt className="mb-1 text-xs text-muted-foreground">Gasto total</dt>
                         <dd className="space-y-2">
-                            <div className={cn(styles.budgetValue, "text-[#802424]")}>
+                            <div className={cn(styles.budgetValue, "text-danger")}>
                                 <CurrencyMetric amount={totalSpent} currency={moneda} />
                             </div>
-                            <Badge variant="secondary" className="rounded-xl border-border-strong py-1.5 text-[10px] font-normal leading-none text-muted-foreground">
+                            <Badge variant="secondary" className="rounded-xl border-border-strong py-1.5 text-2xs font-normal leading-none text-muted-foreground">
                                 Avance {approvedBudget > 0 ? Math.round((totalSpent / approvedBudget) * 100) : 0}%
                             </Badge>
                         </dd>
@@ -348,10 +348,10 @@ export default function ControlPage() {
                     <div className="min-w-0">
                         <dt className="mb-1 text-xs text-muted-foreground">Por gastar</dt>
                         <dd className="space-y-2">
-                            <div className={cn(styles.budgetValue, "text-[#1A5D21]")}>
+                            <div className={cn(styles.budgetValue, "text-success")}>
                                 <CurrencyMetric amount={remainingBudget} currency={moneda} />
                             </div>
-                            <Badge variant="secondary" className="rounded-xl border-border-strong py-1.5 text-[10px] font-normal leading-none text-muted-foreground">
+                            <Badge variant="secondary" className="rounded-xl border-border-strong py-1.5 text-2xs font-normal leading-none text-muted-foreground">
                                 Pendiente {approvedBudget > 0 ? Math.round((remainingBudget / approvedBudget) * 100) : 0}%
                             </Badge>
                         </dd>
@@ -403,11 +403,11 @@ export default function ControlPage() {
 
                     <ul aria-label="Series del gráfico de gastos" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
                         <li className="flex items-center gap-2">
-                            <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-[#B6C3D0]" />
+                            <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-chart-projected" />
                             Gasto Proyectado
                         </li>
                         <li className="flex items-center gap-2">
-                            <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-[#93B0C3]" />
+                            <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full bg-chart-real" />
                             Gasto Real
                         </li>
                     </ul>

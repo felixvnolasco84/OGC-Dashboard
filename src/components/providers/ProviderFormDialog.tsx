@@ -140,36 +140,37 @@ export default function ProviderFormDialog({
         </DialogHeader>
         <div className="grid grid-cols-2 gap-4 py-2">
           <div className="space-y-2">
-            <Label>Razón social *</Label>
-            <Input value={form.razon_social} onChange={(event) => setField("razon_social", event.target.value)} />
+            <Label htmlFor="provider-razon-social">Razón social *</Label>
+            <Input id="provider-razon-social" value={form.razon_social} onChange={(event) => setField("razon_social", event.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>RFC</Label>
-            <Input value={form.rfc} onChange={(event) => setField("rfc", event.target.value.toUpperCase())} />
+            <Label htmlFor="provider-rfc">RFC</Label>
+            <Input id="provider-rfc" value={form.rfc} onChange={(event) => setField("rfc", event.target.value.toUpperCase())} />
           </div>
           <div className="col-span-2 space-y-2">
-            <Label>Dirección</Label>
-            <Input value={form.direccion} onChange={(event) => setField("direccion", event.target.value)} />
+            <Label htmlFor="provider-direccion">Dirección</Label>
+            <Input id="provider-direccion" value={form.direccion} onChange={(event) => setField("direccion", event.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Contacto</Label>
-            <Input value={form.nombre_contacto} onChange={(event) => setField("nombre_contacto", event.target.value)} />
+            <Label htmlFor="provider-contacto">Contacto</Label>
+            <Input id="provider-contacto" value={form.nombre_contacto} onChange={(event) => setField("nombre_contacto", event.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Teléfono</Label>
-            <Input value={form.telefono_contacto} onChange={(event) => setField("telefono_contacto", event.target.value)} />
+            <Label htmlFor="provider-telefono">Teléfono</Label>
+            <Input id="provider-telefono" value={form.telefono_contacto} onChange={(event) => setField("telefono_contacto", event.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Banco</Label>
-            <Input value={form.banco} onChange={(event) => setField("banco", event.target.value)} />
+            <Label htmlFor="provider-banco">Banco</Label>
+            <Input id="provider-banco" value={form.banco} onChange={(event) => setField("banco", event.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label>Cuenta</Label>
-            <Input value={form.cuenta} onChange={(event) => setField("cuenta", event.target.value)} />
+            <Label htmlFor="provider-cuenta">Cuenta</Label>
+            <Input id="provider-cuenta" value={form.cuenta} onChange={(event) => setField("cuenta", event.target.value)} />
           </div>
           <div className="col-span-2 space-y-2">
-            <Label>CLABE</Label>
+            <Label htmlFor="provider-clabe">CLABE</Label>
             <Input
+              id="provider-clabe"
               inputMode="numeric"
               maxLength={18}
               value={form.clabe}
@@ -177,11 +178,11 @@ export default function ProviderFormDialog({
             />
           </div>
         </div>
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" size="field" className="h-11 sm:h-9" onClick={() => onOpenChange(false)} disabled={isSaving}>
+        <DialogFooter>
+          <Button variant="outline" size="field" onClick={() => onOpenChange(false)} disabled={isSaving}>
             Cancelar
           </Button>
-          <Button size="field" className="h-11 sm:h-9" onClick={handleSave} disabled={!canManage || isSaving || !form.razon_social.trim()}>
+          <Button size="field" onClick={handleSave} disabled={!canManage || isSaving || !form.razon_social.trim()}>
             {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {isSaving ? (provider ? "Guardando proveedor…" : "Creando proveedor…") : (provider ? "Guardar proveedor" : "Crear proveedor")}
           </Button>

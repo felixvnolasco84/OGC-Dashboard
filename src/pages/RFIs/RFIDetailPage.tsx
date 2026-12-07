@@ -285,7 +285,7 @@ export default function RFIDetailPage({
   if (detail === undefined || formOptions === undefined) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" aria-label="Cargando RFI" />
+        <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" aria-label="Cargando RFI" />
       </div>
     );
   }
@@ -367,7 +367,7 @@ export default function RFIDetailPage({
                   type="button"
                   variant="outline"
                   size="action"
-                  className="rounded-[4px] border-[#E75F79] bg-card font-normal text-[#C93F5B] shadow-none hover:bg-[#FFF5F7] hover:text-[#B52F4A]"
+                  className="rounded-[4px] border-danger-border bg-card font-normal text-danger shadow-none hover:bg-danger-muted hover:text-danger"
                   onClick={() => setDeleteDialogOpen(true)}
                   disabled={busyAction !== null}
                 >
@@ -611,7 +611,7 @@ export default function RFIDetailPage({
                     key={response._id}
                     className={`rounded-sm border bg-card p-5 ${
                       response.is_official
-                        ? "border-[#50AC66] ring-1 ring-[#50AC66]/20"
+                        ? "border-success-border ring-1 ring-success/20"
                         : "border-border"
                     }`}
                   >
@@ -623,7 +623,7 @@ export default function RFIDetailPage({
                               response.author_name}
                           </h2>
                           {response.is_official && (
-                            <Badge className="rounded-sm bg-[#50AC66] text-on-color hover:bg-[#50AC66]">
+                            <Badge className="rounded-sm bg-success text-on-color hover:bg-success">
                               <CheckCircle2 className="mr-1 h-3 w-3" />
                               Respuesta oficial
                             </Badge>
@@ -756,7 +756,7 @@ export default function RFIDetailPage({
             </AlertDialogCancel>
             <Button
               type="button"
-              className="bg-[#C93F5B] text-on-color hover:bg-[#B52F4A]"
+              variant="destructive"
               onClick={() => void handleDelete()}
               disabled={busyAction !== null}
             >
@@ -773,8 +773,8 @@ export default function RFIDetailPage({
 }
 
 function DetailStatus({ label, color }: { label: string; color: string }) {
-  const positive = color === "#50AC66";
-  const borderColor = color === "hsl(var(--disabled-foreground))" ? "hsl(var(--border))" : color;
+  const positive = color === "hsl(var(--status-success))";
+  const borderColor = color === "hsl(var(--subtle-foreground))" ? "hsl(var(--border))" : color;
   return (
     <span
       className="inline-flex h-11 min-w-[118px] items-center justify-center gap-2 rounded-[4px] border bg-card px-3 text-sm text-muted-foreground"
@@ -783,7 +783,7 @@ function DetailStatus({ label, color }: { label: string; color: string }) {
       {positive ? (
         <CheckCircle2 className="h-4 w-4" style={{ color }} aria-hidden="true" />
       ) : (
-        <CircleMinus className="h-4 w-4 text-disabled-foreground" aria-hidden="true" />
+        <CircleMinus className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
       )}
       {label}
     </span>
@@ -1039,10 +1039,10 @@ function AttachmentList({
               )}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <Paperclip className="h-4 w-4 shrink-0 text-disabled-foreground" />
+                <Paperclip className="h-4 w-4 shrink-0 text-subtle-foreground" aria-hidden="true" />
                 <span className="truncate">{attachment.nombre}</span>
               </span>
-              <span className="shrink-0 text-xs text-disabled-foreground">
+              <span className="shrink-0 text-xs text-subtle-foreground">
                 {formatFileSize(attachment.size)}
               </span>
             </a>

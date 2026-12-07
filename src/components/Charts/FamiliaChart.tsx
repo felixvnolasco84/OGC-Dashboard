@@ -229,11 +229,13 @@ export default function FamiliaChart({
                     <h3 className="text-2xl md:text-xl leading-tight font-normal text-foreground mb-1">{title}</h3>
                     {onConfigClick && (
                         <button
+                            type="button"
                             onClick={onConfigClick}
-                            className="p-2 hover:bg-[#eeece6] rounded-md transition-colors"
+                            aria-label="Configurar gráfica"
+                            className="p-2 hover:bg-muted rounded-md transition-colors"
                             title="Configurar gráfica"
                         >
-                            <Settings className="w-5 h-5 text-muted-foreground" />
+                            <Settings className="w-5 h-5 text-muted-foreground" aria-hidden="true" />
                         </button>
                     )}
                 </div>
@@ -247,8 +249,9 @@ export default function FamiliaChart({
             <div className="w-full" style={{ height: `${height}px` }}>
                 {transformedData.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-full text-center">
-                        <div className="text-disabled-foreground mb-2">
+                        <div className="text-subtle-foreground mb-2">
                             <svg
+                                aria-hidden="true"
                                 className="w-16 h-16 mx-auto mb-4"
                                 fill="none"
                                 stroke="currentColor"
@@ -263,7 +266,7 @@ export default function FamiliaChart({
                             </svg>
                         </div>
                         <p className="text-sm text-muted-foreground font-medium">Sin datos para mostrar</p>
-                        <p className="text-xs text-disabled-foreground mt-1">
+                        <p className="text-xs text-subtle-foreground mt-1">
                             Ajusta los filtros para ver información
                         </p>
                     </div>
@@ -302,7 +305,7 @@ export default function FamiliaChart({
                                     <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                                         <stop offset="0%" stopColor={chartColor} stopOpacity="0.42" />
                                         <stop offset="52%" stopColor={chartColor} stopOpacity="0.24" />
-                                        <stop offset="100%" stopColor="#fbfbfa" stopOpacity="0.02" />
+                                        <stop offset="100%" stopColor="hsl(var(--background))" stopOpacity="0.02" />
                                     </linearGradient>
                                 </defs>
                             ),

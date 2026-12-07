@@ -252,7 +252,7 @@ try {
               await button.click({ timeout: 5000 });
               await dialog.waitFor({ state: "visible", timeout: 5000 });
               await snapshot(page, label, width);
-              const close = dialog.getByRole("button", { name: /^(Close|Cerrar menú)$/ });
+              const close = dialog.getByRole("button", { name: /^(Cerrar|Cerrar menú)$/ });
               const closeVisible = await close.isVisible();
               const layout = await measure(page);
               if (verify) {

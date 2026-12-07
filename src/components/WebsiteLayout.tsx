@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import { Outlet, useLocation, useNavigate } from "react-router";
 import AppSidebar from "./ui/SidebarComponent";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -16,6 +16,8 @@ import { Button } from "./ui/button";
 import { Sparkles, WifiOff } from "lucide-react";
 import type { Id } from "../../convex/_generated/dataModel";
 import { OnlineBitacoraRepositoryProvider } from "@/lib/bitacora-offline/context";
+import RouteErrorBoundary from "./ui/RouteErrorBoundary";
+import { PageSkeleton } from "./ui/page-skeleton";
 
 
 function WebsiteLayout() {
@@ -26,6 +28,7 @@ function WebsiteLayout() {
   const [assistantMounted, setAssistantMounted] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const location = useLocation();
+  const navigate = useNavigate();
   const mainScrollRef = useRef<HTMLElement>(null);
   const assistantTriggerRef = useRef<HTMLButtonElement>(null);
   const routeProjectId = location.pathname.match(/^\/proyecto\/([^/]+)/)?.[1] as
@@ -88,7 +91,14 @@ function WebsiteLayout() {
                   <h1 className="text-xl font-medium">Este módulo requiere conexión</h1>
                   <p className="max-w-md text-sm text-muted-foreground">Por ahora, sólo Bitácora está disponible sin internet.</p>
                 </div>
-              ) : <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-card text-muted-foreground">Cargando...</div>}><Outlet /></Suspense>}
+              ) : (
+                <RouteErrorBoundary
+                  resetKey={`${location.pathname}${location.search}`}
+                  onNavigateHome={() => navigate("/")}
+                >
+                  <Suspense fallback={<PageSkeleton />}><Outlet /></Suspense>
+                </RouteErrorBoundary>
+              )}
             </div>
           </main>
           <ModalProvider includeBitacora={isBitacoraRoute} />

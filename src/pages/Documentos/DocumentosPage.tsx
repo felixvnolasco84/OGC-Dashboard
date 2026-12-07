@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
+import { formatDate as formatDisplayDate } from "@/lib/format";
 import { toast } from "sonner";
 import {
   ChevronLeft,
@@ -434,7 +435,7 @@ export default function DocumentosPage() {
 
             <div className="responsive-filters">
               <div className="relative">
-                <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-disabled-foreground" />
+                <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-subtle-foreground" aria-hidden="true" />
                 <Input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
@@ -525,6 +526,7 @@ export default function DocumentosPage() {
               <div className="min-w-0">
                 <div className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
                   <button
+                    type="button"
                     className="hover:text-foreground"
                     onClick={() => setCurrentFolderId(undefined)}
                   >
@@ -532,8 +534,9 @@ export default function DocumentosPage() {
                   </button>
                   {breadcrumbs.map((folder) => (
                     <span key={folder._id} className="flex min-w-0 items-center gap-2">
-                      <ChevronRight className="h-4 w-4 text-disabled-foreground" />
+                      <ChevronRight className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
                       <button
+                        type="button"
                         className="truncate hover:text-foreground"
                         onClick={() => setCurrentFolderId(folder._id)}
                       >
@@ -656,11 +659,11 @@ export default function DocumentosPage() {
                 autoFocus
               />
             </div>
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button variant="outline" size="field" className="h-11 rounded-none sm:h-9" onClick={() => setFolderDialogOpen(false)}>
+            <DialogFooter>
+              <Button variant="outline" size="field" onClick={() => setFolderDialogOpen(false)}>
                 Cancelar
               </Button>
-              <Button size="field" className="h-11 rounded-none sm:h-9" onClick={handleCreateFolder} disabled={!draftName.trim()}>
+              <Button size="field" onClick={handleCreateFolder} disabled={!draftName.trim()}>
                 Crear carpeta
               </Button>
             </DialogFooter>
@@ -734,7 +737,7 @@ export default function DocumentosPage() {
               <AlertDialogCancel onClick={() => setDeleteTarget(null)}>Cancelar</AlertDialogCancel>
               <AlertDialogAction
                 onClick={handleDelete}
-                className="bg-red-600 text-on-color hover:bg-red-700"
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
                 Eliminar
               </AlertDialogAction>
@@ -797,30 +800,30 @@ function DocumentList({
               onContextMenu={(event) => onContextMenu(event, { kind: "folder", item: folder })}
             >
               <td className="block pb-4 lg:table-cell lg:px-6 lg:py-4">
-                <button className="flex min-w-0 items-center gap-3 text-left" onClick={() => onOpenFolder(folder._id)}>
-                  <Folder className="h-5 w-5 shrink-0 fill-gray-700 text-foreground" />
+                <button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => onOpenFolder(folder._id)}>
+                  <Folder className="h-5 w-5 shrink-0 fill-muted-foreground text-foreground" aria-hidden="true" />
                   <span className="min-w-0">
                     <span className="block break-words font-medium text-foreground lg:line-clamp-2">{folder.nombre}</span>
-                    <span className="block truncate text-xs text-disabled-foreground">
+                    <span className="block truncate text-xs text-subtle-foreground">
                       {folderItemCount.get(folder._id) || 0} elementos
                     </span>
                   </span>
                 </button>
               </td>
               <td className="flex items-start justify-between gap-4 py-2 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground lg:hidden">
+                <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground lg:hidden">
                   Proyecto
                 </span>
                 <span className="min-w-0 break-words text-right lg:text-left">Biblioteca</span>
               </td>
               <td className="flex items-start justify-between gap-4 py-2 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground lg:hidden">
+                <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground lg:hidden">
                   Tipo
                 </span>
                 <span className="min-w-0 break-words text-right lg:text-left">Carpeta</span>
               </td>
               <td className="flex items-start justify-between gap-4 py-2 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground lg:hidden">
+                <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground lg:hidden">
                   Modificado
                 </span>
                 <span className="min-w-0 break-words text-right lg:text-left">
@@ -828,7 +831,7 @@ function DocumentList({
                 </span>
               </td>
               <td className="flex items-start justify-between gap-4 py-2 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground lg:hidden">
+                <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground lg:hidden">
                   Tamano
                 </span>
                 <span className="min-w-0 break-words text-right lg:text-left">--</span>
@@ -855,17 +858,18 @@ function DocumentList({
                   {getFileIcon(doc)}
                   <div className="min-w-0">
                     <button
+                      type="button"
                       className="break-words text-left text-sm font-medium text-foreground hover:underline lg:line-clamp-2"
                       onClick={() => doc.url && window.open(doc.url, "_blank", "noopener,noreferrer")}
                     >
                       {doc.nombre}
                     </button>
-                    <p className="line-clamp-2 break-words text-xs text-disabled-foreground">{doc.descripcion || doc.type}</p>
+                    <p className="line-clamp-2 break-words text-xs text-subtle-foreground">{doc.descripcion || doc.type}</p>
                   </div>
                 </div>
               </td>
               <td className="flex items-start justify-between gap-4 py-2 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground lg:hidden">
+                <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground lg:hidden">
                   Proyecto
                 </span>
                 <span className="min-w-0 break-words text-right lg:text-left">
@@ -873,13 +877,13 @@ function DocumentList({
                 </span>
               </td>
               <td className="flex items-start justify-between gap-4 py-2 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground lg:hidden">
+                <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground lg:hidden">
                   Tipo
                 </span>
                 <span className="min-w-0 break-words text-right lg:text-left">{doc.type || "--"}</span>
               </td>
               <td className="flex items-start justify-between gap-4 py-2 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground lg:hidden">
+                <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground lg:hidden">
                   Modificado
                 </span>
                 <span className="min-w-0 break-words text-right lg:text-left">
@@ -887,7 +891,7 @@ function DocumentList({
                 </span>
               </td>
               <td className="flex items-start justify-between gap-4 py-2 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
-                <span className="flex-none text-xs font-medium uppercase tracking-wide text-disabled-foreground lg:hidden">
+                <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground lg:hidden">
                   Tamano
                 </span>
                 <span className="min-w-0 break-words text-right lg:text-left">{formatBytes(doc.size)}</span>
@@ -937,15 +941,16 @@ function PaginationControls({
           type="button"
           variant="ghost"
           size="icon"
+          aria-label="Página anterior"
           className="h-9 w-9 rounded-none"
           onClick={() => onPageChange(page - 1)}
           disabled={page <= 1}
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </Button>
         {pages.map((item, index) =>
           item === "ellipsis" ? (
-            <span key={`${item}-${index}`} className="px-2 text-disabled-foreground">
+            <span key={`${item}-${index}`} className="px-2 text-subtle-foreground">
               ...
             </span>
           ) : (
@@ -964,11 +969,12 @@ function PaginationControls({
           type="button"
           variant="ghost"
           size="icon"
+          aria-label="Página siguiente"
           className="h-9 w-9 rounded-none"
           onClick={() => onPageChange(page + 1)}
           disabled={page >= totalPages}
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
     </div>
@@ -1096,7 +1102,7 @@ function ActionCommand({
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup>
-          <CommandItem onSelect={onDelete} className="text-red-600 data-[selected=true]:text-red-700">
+          <CommandItem onSelect={onDelete} className="text-destructive data-[selected=true]:text-destructive">
             <Trash2 />
             Eliminar
           </CommandItem>
@@ -1122,11 +1128,7 @@ function InlineActions({
   const label = `Acciones ${target.kind === "folder" ? "de la carpeta" : "del archivo"} ${target.item.nombre}`;
 
   return (
-    <div
-      className="flex items-center justify-end"
-      onClick={(event) => event.stopPropagation()}
-      onDoubleClick={(event) => event.stopPropagation()}
-    >
+    <div className="flex items-center justify-end">
       <Tooltip>
         <DropdownMenu onOpenChange={(open) => { if (open) pendingAction.current = null; }}>
           <TooltipTrigger asChild>
@@ -1187,7 +1189,7 @@ function EmptyState({
 }) {
   return (
     <div className="flex min-h-[360px] flex-col items-center justify-center border border-dashed border-border-strong px-6 text-center">
-      <FolderOpen className="mb-4 h-10 w-10 text-disabled-foreground" />
+      <FolderOpen className="mb-4 h-10 w-10 text-subtle-foreground" aria-hidden="true" />
       <h3 className="text-lg font-normal text-foreground">
         {hasFilters ? "No hay resultados" : "Esta ubicacion esta vacia"}
       </h3>
@@ -1263,32 +1265,26 @@ function getFileIcon(doc: DocumentItem, className = fileIconClass) {
   const text = `${doc.type} ${doc.nombre}`.toLowerCase();
 
   if (text.includes("image") || text.match(/\.(png|jpg|jpeg|webp|gif)$/)) {
-    return <FileImage className={cn(className, "text-sky-600")} />;
+    return <FileImage className={cn(className, "text-info")} />;
   }
 
   if (text.includes("sheet") || text.match(/\.(xls|xlsx|csv)$/)) {
-    return <FileSpreadsheet className={cn(className, "text-emerald-600")} />;
+    return <FileSpreadsheet className={cn(className, "text-success")} />;
   }
 
   if (text.match(/\.(zip|rar|7z)$/)) {
-    return <FileArchive className={cn(className, "text-amber-600")} />;
+    return <FileArchive className={cn(className, "text-warning")} />;
   }
 
   if (text.includes("pdf") || text.includes("contrato") || text.includes("factura")) {
-    return <FileText className={cn(className, "text-red-600")} />;
+    return <FileText className={cn(className, "text-danger")} />;
   }
 
   return <File className={cn(className, "text-muted-foreground")} />;
 }
 
 function formatDate(timestamp?: number) {
-  if (!timestamp) return "--";
-
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(timestamp));
+  return formatDisplayDate(timestamp, { fallback: "--" });
 }
 
 function formatBytes(bytes?: number) {

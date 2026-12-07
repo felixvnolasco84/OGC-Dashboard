@@ -211,7 +211,7 @@ export default function ControlSalePage() {
                                 </div>
 
                                 {/* <div className="text-lg text-muted-foreground">
-                                    <span className="text-sm text-disabled-foreground">Total partidas: {metrics.totalPartidas}</span>
+                                    <span className="text-sm text-subtle-foreground">Total partidas: {metrics.totalPartidas}</span>
                                 </div> */}
                             </div>
                         </CardContent>
@@ -223,11 +223,11 @@ export default function ControlSalePage() {
                             <div className="space-y-2">
                                 <p className="text-xs text-muted-foreground">Gasto total</p>
                                 <div className="flex items-baseline space-x-2">
-                                    <span className="text-2xl sm:text-3xl xl:text-4xl text-[#802424]">
+                                    <span className="text-2xl sm:text-3xl xl:text-4xl text-danger">
                                         ${formatNumber(Math.round(budgetMetrics.gasto_total || 0))}
                                     </span>
                                 </div>
-                                <Badge variant="secondary" className="text-[10px] font-normal py-1.5 leading-none text-muted-foreground rounded-xl border-border-strong">
+                                <Badge variant="secondary" className="text-2xs font-normal py-1.5 leading-none text-muted-foreground rounded-xl border-border-strong">
                                     Avance {budgetMetrics.presupuesto_aprobado > 0 ? Math.round((budgetMetrics.gasto_total / budgetMetrics.presupuesto_aprobado) * 100) : 0}%
                                 </Badge>
                             </div>
@@ -240,11 +240,11 @@ export default function ControlSalePage() {
                             <div className="space-y-2">
                                 <p className="text-xs text-muted-foreground">Por gastar</p>
                                 <div className="flex items-baseline space-x-2">
-                                    <span className="text-2xl sm:text-3xl xl:text-4xl text-[#1A5D21]">
+                                    <span className="text-2xl sm:text-3xl xl:text-4xl text-success">
                                         ${formatNumber(Math.round(budgetMetrics.por_gastar || 0))}
                                     </span>
                                 </div>
-                                <Badge variant="secondary" className="text-[10px] font-normal py-1.5 leading-none text-muted-foreground rounded-xl border-border-strong">
+                                <Badge variant="secondary" className="text-2xs font-normal py-1.5 leading-none text-muted-foreground rounded-xl border-border-strong">
                                     Pendiente {budgetMetrics.presupuesto_aprobado > 0 ? Math.round((budgetMetrics.por_gastar / budgetMetrics.presupuesto_aprobado) * 100) : 0}%
                                 </Badge>
                             </div>

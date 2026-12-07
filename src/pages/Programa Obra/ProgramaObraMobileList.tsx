@@ -39,7 +39,7 @@ function ActivityCard({ item, ...props }: Omit<Props, "items"> & { item: Program
         {props.renderActions(item)}
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className={cn("px-2 py-1", complete ? "bg-green-50 text-green-800" : delayed ? "bg-red-50 text-red-800" : "bg-muted text-muted-foreground")}>{status}</span>
+        <span className={cn("px-2 py-1", complete ? "bg-success-muted text-success" : delayed ? "bg-danger-muted text-danger" : "bg-muted text-muted-foreground")}>{status}</span>
         {item.level === 0 && <span className="text-muted-foreground">Presupuesto {currency.format(item.presupuesto)}</span>}
       </div>
       <dl className="grid grid-cols-2 gap-2 text-xs">
@@ -55,7 +55,7 @@ function ActivityCard({ item, ...props }: Omit<Props, "items"> & { item: Program
         {item.level === 1 && props.canEdit && item.detalleSchedule ? (
           <button type="button" className="flex min-h-11 w-full items-center justify-between text-left text-xs hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Editar avance real de ${item.partida}, ${progress} por ciento`} onClick={() => props.onRegisterProgress(item)}><span>Avance físico · Editar</span><strong>{progress.toFixed(1)}%</strong></button>
         ) : <p className="flex min-h-9 items-center justify-between text-xs"><span className="text-muted-foreground">Avance físico</span><strong>{progress.toFixed(1)}%</strong></p>}
-        <div role="progressbar" aria-label={`Avance físico de ${item.partida}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, progress))} className="h-1.5 bg-muted"><div className="h-full bg-green-700" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} /></div>
+        <div role="progressbar" aria-label={`Avance físico de ${item.partida}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, progress))} className="h-1.5 bg-muted"><div className="h-full bg-success" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} /></div>
       </div>
       {item.milestones && item.milestones.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">

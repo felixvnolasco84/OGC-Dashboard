@@ -450,7 +450,7 @@ export default function PresupuestoPage() {
             <DropdownMenuContent
               align="end"
               sideOffset={6}
-              className="w-64 max-w-[calc(100vw-2rem)] rounded-none [&_[role=menuitem]]:min-h-11 sm:[&_[role=menuitem]]:min-h-9"
+              variant="actions"
               onCloseAutoFocus={() => {
                 const action = pendingActionRef.current;
                 pendingActionRef.current = null;
@@ -458,7 +458,7 @@ export default function PresupuestoPage() {
               }}
             >
               {(canCreateTransactions || canWriteBudget) && <>
-                <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Crear y registrar</DropdownMenuLabel>
+                <DropdownMenuLabel variant="section">Crear y registrar</DropdownMenuLabel>
                 <DropdownMenuGroup aria-label="Crear y registrar">
                   {canCreateTransactions && <DropdownMenuItem
                     disabled={isBudgetIncomplete}
@@ -493,7 +493,7 @@ export default function PresupuestoPage() {
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
               </>}
-              <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Consultar</DropdownMenuLabel>
+              <DropdownMenuLabel variant="section">Consultar</DropdownMenuLabel>
               <DropdownMenuGroup aria-label="Consultar">
                 <DropdownMenuItem
                   disabled={isBudgetIncomplete}
@@ -523,7 +523,7 @@ export default function PresupuestoPage() {
               </DropdownMenuGroup>
               {canWriteBudget && <>
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Mantenimiento</DropdownMenuLabel>
+                <DropdownMenuLabel variant="section">Mantenimiento</DropdownMenuLabel>
                 <DropdownMenuGroup aria-label="Mantenimiento">
                   <DropdownMenuItem
                     onSelect={() => runAfterActionsClose(() => { void handleSync(); })}
@@ -802,7 +802,7 @@ export default function PresupuestoPage() {
                   variant="date"
                   size="filter"
                 >
-                  <CalendarIcon className="h-3.5 w-3.5 text-disabled-foreground" />
+                  <CalendarIcon className="h-3.5 w-3.5 text-subtle-foreground" />
                   <span className="whitespace-normal">
                     {calendarRange?.from ? (
                       calendarRange.to ? (

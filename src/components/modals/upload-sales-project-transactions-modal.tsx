@@ -543,9 +543,9 @@ export default function UploadSalesProjectTransactionsModal() {
 
   const getStatusColor = (status: TransactionReport["status"]) => {
     switch (status) {
-      case "success": return "text-green-600 bg-green-50";
-      case "error": return "text-red-600 bg-red-50";
-      case "partial": return "text-yellow-600 bg-yellow-50";
+      case "success": return "text-success bg-success-muted";
+      case "error": return "text-danger bg-danger-muted";
+      case "partial": return "text-warning bg-warning-muted";
     }
   };
 
@@ -615,13 +615,13 @@ export default function UploadSalesProjectTransactionsModal() {
         <form onSubmit={handleSubmit} className="space-y-6 mt-4">
           {/* File Upload */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium">Archivo Excel *</Label>
+            <Label htmlFor="sales-project-transaction-file-upload" className="text-sm font-medium">Archivo Excel *</Label>
             <div
               className={`border-2 border-dashed rounded-none p-8 text-center transition-colors ${
                 dragActive
-                  ? "border-blue-500 bg-blue-50"
+                  ? "border-info bg-info-muted"
                   : file
-                    ? "border-green-500 bg-green-50"
+                    ? "border-success bg-success-muted"
                     : "border-border-strong hover:border-border-strong"
               }`}
               onDragEnter={handleDrag}
@@ -632,7 +632,7 @@ export default function UploadSalesProjectTransactionsModal() {
               {file ? (
                 <div className="space-y-4">
                   <div className="flex items-center justify-center gap-3">
-                    <FileSpreadsheet className="h-8 w-8 text-green-600" />
+                    <FileSpreadsheet className="h-8 w-8 text-success" aria-hidden="true" />
                     <div className="text-left">
                       <p className="font-medium text-foreground">{file.name}</p>
                       <p className="text-sm text-muted-foreground">{formatFileSize(file.size)}</p>
@@ -667,7 +667,7 @@ export default function UploadSalesProjectTransactionsModal() {
               ) : (
                 <div className="space-y-4">
                   <div className="flex justify-center">
-                    <Upload className="h-12 w-12 text-disabled-foreground" />
+                    <Upload className="h-12 w-12 text-subtle-foreground" aria-hidden="true" />
                   </div>
                   <div>
                     <p className="text-lg font-medium text-foreground">
@@ -692,7 +692,7 @@ export default function UploadSalesProjectTransactionsModal() {
                       className="hidden"
                     />
                   </div>
-                  <p className="text-xs text-disabled-foreground">
+                  <p className="text-xs text-subtle-foreground">
                     Archivos soportados: .xlsx, .xls (máx. 10MB)
                   </p>
                 </div>
@@ -702,13 +702,13 @@ export default function UploadSalesProjectTransactionsModal() {
 
           {/* Upload Result Summary */}
           {result && result.success && (
-            <div className="bg-blue-50 border border-blue-200 rounded-none p-4 space-y-2">
+            <div className="bg-info-muted border border-info-border rounded-none p-4 space-y-2">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5 text-blue-600" />
-                <h4 className="font-medium text-blue-900">Archivo procesado correctamente</h4>
+                <CheckCircle2 className="h-5 w-5 text-info" aria-hidden="true" />
+                <h4 className="font-medium text-foreground">Archivo procesado correctamente</h4>
               </div>
               {result.summary && (
-                <div className="text-sm text-blue-800 space-y-1">
+                <div className="text-sm text-info space-y-1">
                   <p>• Total de filas: {result.summary.totalRows}</p>
                   <p>• Filas válidas: {result.summary.validRows}</p>
                   <p>• Transacciones encontradas: {result.summary.transactionsCreated}</p>
@@ -725,20 +725,20 @@ export default function UploadSalesProjectTransactionsModal() {
           )}
 
           {result && !result.success && (
-            <div className="bg-red-50 border border-red-200 rounded-none p-4 space-y-2">
+            <div className="bg-danger-muted border border-danger-border rounded-none p-4 space-y-2">
               <div className="flex items-center gap-2">
-                <XCircle className="h-5 w-5 text-red-600" />
-                <h4 className="font-medium text-red-900">Error al procesar el archivo</h4>
+                <XCircle className="h-5 w-5 text-danger" aria-hidden="true" />
+                <h4 className="font-medium text-foreground">Error al procesar el archivo</h4>
               </div>
-              <p className="text-sm text-red-800">{result.message}</p>
+              <p className="text-sm text-danger">{result.message}</p>
             </div>
           )}
 
           {/* Validation Preview (Step 2) */}
           {currentStep === "preview" && validationReport && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-blue-700 bg-blue-50 p-3 rounded-none">
-                <AlertTriangle className="h-5 w-5" />
+              <div className="flex items-center gap-2 text-info bg-info-muted p-3 rounded-none">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
                 <span className="text-sm font-medium">Vista previa - Revisa los datos antes de confirmar la carga</span>
               </div>
 
@@ -748,32 +748,32 @@ export default function UploadSalesProjectTransactionsModal() {
                   <p className="text-2xl font-semibold text-foreground">{validationReport.totalTransactions}</p>
                   <p className="text-xs text-muted-foreground">Total</p>
                 </div>
-                <div className="bg-green-50 rounded-none p-3 text-center">
-                  <p className="text-2xl font-semibold text-green-600">{validationReport.validTransactions}</p>
-                  <p className="text-xs text-green-600">Válidas</p>
+                <div className="bg-success-muted rounded-none p-3 text-center">
+                  <p className="text-2xl font-semibold text-success">{validationReport.validTransactions}</p>
+                  <p className="text-xs text-success">Válidas</p>
                 </div>
-                <div className="bg-yellow-50 rounded-none p-3 text-center">
-                  <p className="text-2xl font-semibold text-yellow-600">{validationReport.partialTransactions}</p>
-                  <p className="text-xs text-yellow-600">Parciales</p>
+                <div className="bg-warning-muted rounded-none p-3 text-center">
+                  <p className="text-2xl font-semibold text-warning">{validationReport.partialTransactions}</p>
+                  <p className="text-xs text-warning">Parciales</p>
                 </div>
-                <div className="bg-red-50 rounded-none p-3 text-center">
-                  <p className="text-2xl font-semibold text-red-600">{validationReport.invalidTransactions}</p>
-                  <p className="text-xs text-red-600">Inválidas</p>
+                <div className="bg-danger-muted rounded-none p-3 text-center">
+                  <p className="text-2xl font-semibold text-danger">{validationReport.invalidTransactions}</p>
+                  <p className="text-xs text-danger">Inválidas</p>
                 </div>
               </div>
 
               {/* Amount Summary */}
-              <div className="bg-blue-50 border border-blue-200 rounded-none p-3">
+              <div className="bg-info-muted border border-info-border rounded-none p-3">
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-blue-800">Monto a procesar:</span>
-                  <span className="font-semibold text-blue-900">
+                  <span className="text-sm text-info">Monto a procesar:</span>
+                  <span className="font-semibold text-foreground">
                     ${validationReport.validAmount.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 {validationReport.totalPartidasNotFound > 0 && (
-                  <div className="flex justify-between items-center mt-2 pt-2 border-t border-blue-200">
-                    <span className="text-sm text-orange-700">Partidas no encontradas:</span>
-                    <span className="font-semibold text-orange-700">{validationReport.totalPartidasNotFound}</span>
+                  <div className="flex justify-between items-center mt-2 pt-2 border-t border-info-border">
+                    <span className="text-sm text-warning">Partidas no encontradas:</span>
+                    <span className="font-semibold text-warning">{validationReport.totalPartidasNotFound}</span>
                   </div>
                 )}
               </div>
@@ -781,8 +781,9 @@ export default function UploadSalesProjectTransactionsModal() {
               {/* Report Header */}
               <div className="flex items-center justify-between">
                 <h4 className="font-medium text-foreground">Detalle de Validación</h4>
-                <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
+                <label htmlFor="sales-upload-filter-errors-preview" className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
                   <input
+                    id="sales-upload-filter-errors-preview"
                     type="checkbox"
                     checked={showFailedOnly}
                     onChange={(e) => setShowFailedOnly(e.target.checked)}
@@ -817,13 +818,13 @@ export default function UploadSalesProjectTransactionsModal() {
                           <td className="p-2 font-mono text-xs">{txn.factura}</td>
                           <td className="p-2">
                             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-none text-xs ${
-                              txn.status === "valid" ? "text-green-600 bg-green-50" :
-                              txn.status === "partial" ? "text-yellow-600 bg-yellow-50" :
-                              "text-red-600 bg-red-50"
+                              txn.status === "valid" ? "text-success bg-success-muted" :
+                              txn.status === "partial" ? "text-warning bg-warning-muted" :
+                              "text-danger bg-danger-muted"
                             }`}>
-                              {txn.status === "valid" ? <CheckCircle2 className="h-4 w-4" /> :
-                               txn.status === "partial" ? <AlertTriangle className="h-4 w-4" /> :
-                               <XCircle className="h-4 w-4" />}
+                              {txn.status === "valid" ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> :
+                               txn.status === "partial" ? <AlertTriangle className="h-4 w-4" aria-hidden="true" /> :
+                               <XCircle className="h-4 w-4" aria-hidden="true" />}
                               {txn.status === "valid" ? "Válida" : txn.status === "partial" ? "Parcial" : "Inválida"}
                             </span>
                           </td>
@@ -831,15 +832,15 @@ export default function UploadSalesProjectTransactionsModal() {
                             ${txn.monto.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                           </td>
                           <td className="p-2 text-center">
-                            <span className={txn.lineItemsValid < txn.lineItemsTotal ? "text-yellow-600" : ""}>
+                            <span className={txn.lineItemsValid < txn.lineItemsTotal ? "text-warning" : ""}>
                               {txn.lineItemsValid}/{txn.lineItemsTotal}
                             </span>
                           </td>
                           <td className="p-2">
                             {(txn.errors.length > 0 || txn.partidasNotFound.length > 0) && (
                               expandedRows.has(txn.factura) 
-                                ? <ChevronUp className="h-4 w-4 text-disabled-foreground" />
-                                : <ChevronDown className="h-4 w-4 text-disabled-foreground" />
+                                ? <ChevronUp className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+                                : <ChevronDown className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
                             )}
                           </td>
                         </tr>
@@ -848,16 +849,16 @@ export default function UploadSalesProjectTransactionsModal() {
                             <td colSpan={5} className="p-3 bg-background">
                               {txn.errors.length > 0 && (
                                 <div className="mb-2">
-                                  <p className="text-xs font-medium text-red-700 mb-1">Errores:</p>
-                                  <ul className="text-xs text-red-600 list-disc list-inside">
+                                  <p className="text-xs font-medium text-danger mb-1">Errores:</p>
+                                  <ul className="text-xs text-danger list-disc list-inside">
                                     {txn.errors.map((err, i) => <li key={i}>{err}</li>)}
                                   </ul>
                                 </div>
                               )}
                               {txn.partidasNotFound.length > 0 && (
                                 <div>
-                                  <p className="text-xs font-medium text-orange-700 mb-1">Partidas no encontradas:</p>
-                                  <ul className="text-xs text-orange-600 list-disc list-inside">
+                                  <p className="text-xs font-medium text-warning mb-1">Partidas no encontradas:</p>
+                                  <ul className="text-xs text-warning list-disc list-inside">
                                     {txn.partidasNotFound.map((p, i) => <li key={i}>{p}</li>)}
                                   </ul>
                                 </div>
@@ -876,8 +877,8 @@ export default function UploadSalesProjectTransactionsModal() {
           {/* Upload Report (Step 3 - Result) */}
           {currentStep === "result" && uploadReport && (
             <div className="space-y-4">
-              <div className="flex items-center gap-2 text-green-700 bg-green-50 p-3 rounded-none">
-                <CheckCircle2 className="h-5 w-5" />
+              <div className="flex items-center gap-2 text-success bg-success-muted p-3 rounded-none">
+                <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                 <span className="text-sm font-medium">Carga completada</span>
               </div>
 
@@ -887,32 +888,32 @@ export default function UploadSalesProjectTransactionsModal() {
                   <p className="text-2xl font-semibold text-foreground">{uploadReport.totalTransactions}</p>
                   <p className="text-xs text-muted-foreground">Total</p>
                 </div>
-                <div className="bg-green-50 rounded-none p-3 text-center">
-                  <p className="text-2xl font-semibold text-green-600">{uploadReport.successfulTransactions}</p>
-                  <p className="text-xs text-green-600">Exitosas</p>
+                <div className="bg-success-muted rounded-none p-3 text-center">
+                  <p className="text-2xl font-semibold text-success">{uploadReport.successfulTransactions}</p>
+                  <p className="text-xs text-success">Exitosas</p>
                 </div>
-                <div className="bg-yellow-50 rounded-none p-3 text-center">
-                  <p className="text-2xl font-semibold text-yellow-600">{uploadReport.partialTransactions}</p>
-                  <p className="text-xs text-yellow-600">Parciales</p>
+                <div className="bg-warning-muted rounded-none p-3 text-center">
+                  <p className="text-2xl font-semibold text-warning">{uploadReport.partialTransactions}</p>
+                  <p className="text-xs text-warning">Parciales</p>
                 </div>
-                <div className="bg-red-50 rounded-none p-3 text-center">
-                  <p className="text-2xl font-semibold text-red-600">{uploadReport.failedTransactions}</p>
-                  <p className="text-xs text-red-600">Fallidas</p>
+                <div className="bg-danger-muted rounded-none p-3 text-center">
+                  <p className="text-2xl font-semibold text-danger">{uploadReport.failedTransactions}</p>
+                  <p className="text-xs text-danger">Fallidas</p>
                 </div>
               </div>
 
               {/* Amount Summary */}
-              <div className="bg-blue-50 border border-blue-200 rounded-none p-3">
+              <div className="bg-info-muted border border-info-border rounded-none p-3">
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-blue-800">Monto procesado exitosamente:</span>
-                  <span className="font-semibold text-blue-900">
+                  <span className="text-sm text-info">Monto procesado exitosamente:</span>
+                  <span className="font-semibold text-foreground">
                     ${uploadReport.successfulAmount.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 {uploadReport.totalPartidasNotFound > 0 && (
-                  <div className="flex justify-between items-center mt-2 pt-2 border-t border-blue-200">
-                    <span className="text-sm text-orange-700">Partidas no encontradas:</span>
-                    <span className="font-semibold text-orange-700">{uploadReport.totalPartidasNotFound}</span>
+                  <div className="flex justify-between items-center mt-2 pt-2 border-t border-info-border">
+                    <span className="text-sm text-warning">Partidas no encontradas:</span>
+                    <span className="font-semibold text-warning">{uploadReport.totalPartidasNotFound}</span>
                   </div>
                 )}
               </div>
@@ -921,8 +922,9 @@ export default function UploadSalesProjectTransactionsModal() {
               <div className="flex items-center justify-between">
                 <h4 className="font-medium text-foreground">Detalle de Transacciones</h4>
                 <div className="flex items-center gap-2">
-                  <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
+                  <label htmlFor="sales-upload-filter-errors-result" className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
                     <input
+                      id="sales-upload-filter-errors-result"
                       type="checkbox"
                       checked={showFailedOnly}
                       onChange={(e) => setShowFailedOnly(e.target.checked)}
@@ -937,7 +939,7 @@ export default function UploadSalesProjectTransactionsModal() {
                     onClick={exportReportToCSV}
                     className="h-8"
                   >
-                    <Download className="h-3 w-3 mr-1" />
+                    <Download className="h-3 w-3 mr-1" aria-hidden="true" />
                     CSV
                   </Button>
                 </div>
@@ -974,15 +976,15 @@ export default function UploadSalesProjectTransactionsModal() {
                             ${txn.monto.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                           </td>
                           <td className="p-2 text-center">
-                            <span className={txn.lineItemsProcessed < txn.lineItemsTotal ? "text-yellow-600" : ""}>
+                            <span className={txn.lineItemsProcessed < txn.lineItemsTotal ? "text-warning" : ""}>
                               {txn.lineItemsProcessed}/{txn.lineItemsTotal}
                             </span>
                           </td>
                           <td className="p-2">
                             {(txn.errors.length > 0 || txn.partidasNotFound.length > 0) && (
                               expandedRows.has(txn.factura) 
-                                ? <ChevronUp className="h-4 w-4 text-disabled-foreground" />
-                                : <ChevronDown className="h-4 w-4 text-disabled-foreground" />
+                                ? <ChevronUp className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+                                : <ChevronDown className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
                             )}
                           </td>
                         </tr>
@@ -991,16 +993,16 @@ export default function UploadSalesProjectTransactionsModal() {
                             <td colSpan={5} className="p-3 bg-background">
                               {txn.errors.length > 0 && (
                                 <div className="mb-2">
-                                  <p className="text-xs font-medium text-red-700 mb-1">Errores:</p>
-                                  <ul className="text-xs text-red-600 list-disc list-inside">
+                                  <p className="text-xs font-medium text-danger mb-1">Errores:</p>
+                                  <ul className="text-xs text-danger list-disc list-inside">
                                     {txn.errors.map((err, i) => <li key={i}>{err}</li>)}
                                   </ul>
                                 </div>
                               )}
                               {txn.partidasNotFound.length > 0 && (
                                 <div>
-                                  <p className="text-xs font-medium text-orange-700 mb-1">Partidas no encontradas:</p>
-                                  <ul className="text-xs text-orange-600 list-disc list-inside">
+                                  <p className="text-xs font-medium text-warning mb-1">Partidas no encontradas:</p>
+                                  <ul className="text-xs text-warning list-disc list-inside">
                                     {txn.partidasNotFound.map((p, i) => <li key={i}>{p}</li>)}
                                   </ul>
                                 </div>

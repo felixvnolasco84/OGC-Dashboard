@@ -146,7 +146,7 @@ export default function ProgramaObraPartidaEditor({ item, proyectoId, onClose }:
           <div className="space-y-4">
             <h3 className="text-sm font-medium text-foreground">
               Anticipo
-              <span className="text-xs text-disabled-foreground ml-2">(solo si aplica)</span>
+              <span className="text-xs text-subtle-foreground ml-2">(solo si aplica)</span>
             </h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -189,7 +189,7 @@ export default function ProgramaObraPartidaEditor({ item, proyectoId, onClose }:
           <div className="space-y-4">
             <h3 className="text-sm font-medium text-foreground">
               Suministro / Entrega de material
-              <span className="text-xs text-disabled-foreground ml-2">(solo si aplica)</span>
+              <span className="text-xs text-subtle-foreground ml-2">(solo si aplica)</span>
             </h3>
             <div className="space-y-1.5">
               <Label htmlFor="programa-suministro-fecha" className="text-xs text-muted-foreground">Fecha suministro</Label>
@@ -216,7 +216,7 @@ export default function ProgramaObraPartidaEditor({ item, proyectoId, onClose }:
           <div className="space-y-4">
             <h3 className="text-sm font-medium text-foreground">
               Finiquito
-              <span className="text-xs text-disabled-foreground ml-2">(solo si aplica)</span>
+              <span className="text-xs text-subtle-foreground ml-2">(solo si aplica)</span>
             </h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -255,7 +255,7 @@ export default function ProgramaObraPartidaEditor({ item, proyectoId, onClose }:
 
           <Separator />
 
-          {error && <p role="alert" className="border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {error && <p role="alert" className="border border-danger-border bg-danger-muted px-3 py-2 text-sm text-danger">{error}</p>}
 
           {/* Actions */}
           <div className="flex justify-end gap-3 pt-2 pb-4">

@@ -1,5 +1,6 @@
 import { Table } from "@/components/ui/table";
 import { ResponsiveCurrency } from "@/components/ui/responsive-currency";
+import { formatCurrencyCompact } from "@/lib/money";
 import { Link } from "react-router";
 import { useState } from "react";
 import { useQuery, useMutation } from "convex/react";
@@ -22,6 +23,7 @@ import { useAddSalesProjectModal } from "@/hooks/add-sales-project-modal";
 import { useEditSalesProjectModal } from "@/hooks/edit-sales-project-modal";
 import { Id } from "../../../convex/_generated/dataModel";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { PageHeader } from "@/components/ui/page-header";
 
 export default function SalesProyectosTablePage() {
   const [searchTerm, setSearchTerm] = useState("");
@@ -37,22 +39,16 @@ export default function SalesProyectosTablePage() {
     project.nombre.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const formatCurrency = (amount: number) => {
-    const compact = new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency: "MXN",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(amount);
-    return <ResponsiveCurrency amount={amount} compact={compact} />;
-  };
+  const formatCurrency = (amount: number) => (
+    <ResponsiveCurrency amount={amount} compact={formatCurrencyCompact(amount)} />
+  );
 
   const getStatusColor = (status?: string) => {
     switch (status) {
       case "Activo":
-        return "bg-green-50 text-green-700 border-green-200";
+        return "bg-success-muted text-success border-success-border";
       case "Cancelado":
-        return "bg-red-50 text-red-700 border-red-200";
+        return "bg-danger-muted text-danger border-danger-border";
       case "Entregado":
         return "bg-muted text-foreground border-border";
       default:
@@ -81,30 +77,28 @@ export default function SalesProyectosTablePage() {
       <div className="max-w-full mx-auto py-8 text-left">
 
         <div className="flex flex-col gap-4 px-4 sm:px-6 xl:px-12">
-          <div className="mb-8 responsive-header">
-            <div>
-              <h1 className="text-3xl font-normal text-foreground mb-2">Proyectos de Ventas</h1>
-              <p className="text-sm text-muted-foreground">
-                Gestiona y consulta todos tus proyectos de ventas
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Button
-                onClick={() => addSalesProjectModal.onOpen()}
-                variant="outline"
-                size="action"
-                className="text-muted-foreground"
-              >
-                Agregar Proyecto de Ventas
-                <Plus className="h-6 w-6 rounded-full shadow-none" />
-              </Button>
-            </div>
-
-          </div>
+          <PageHeader
+            className="mb-8"
+            title="Proyectos de Ventas"
+            description="Gestiona y consulta todos tus proyectos de ventas"
+            actions={
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  onClick={() => addSalesProjectModal.onOpen()}
+                  variant="outline"
+                  size="action"
+                  className="text-muted-foreground"
+                >
+                  Agregar Proyecto de Ventas
+                  <Plus className="h-6 w-6 rounded-full shadow-none" />
+                </Button>
+              </div>
+            }
+          />
 
           {/* Search Bar */}
           <div className="mb-8 relative">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-disabled-foreground h-5 w-5" />
+            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-subtle-foreground h-5 w-5" aria-hidden="true" />
             <Input
               type="text"
               placeholder="Buscar..."
@@ -190,7 +184,7 @@ export default function SalesProyectosTablePage() {
                       <DropdownMenu modal={false}>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={`Acciones de ${project.nombre}`}>
-                            <MoreVertical className="h-4 w-4 text-disabled-foreground" />
+                            <MoreVertical className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent className="w-48">
@@ -226,7 +220,7 @@ export default function SalesProyectosTablePage() {
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
-              className="bg-red-600 hover:bg-red-700"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Eliminar
             </AlertDialogAction>

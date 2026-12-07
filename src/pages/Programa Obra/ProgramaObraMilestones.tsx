@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router";
+import { formatCurrencyCompact } from "@/lib/money";
 import {
   AlertTriangle,
   CalendarClock,
@@ -34,12 +35,7 @@ import {
 } from "./programa-obra-milestone-ui";
 
 function formatCurrency(value?: number) {
-  if (value == null) return "—";
-  return new Intl.NumberFormat("es-MX", {
-    style: "currency",
-    currency: "MXN",
-    maximumFractionDigits: 0,
-  }).format(value);
+  return formatCurrencyCompact(value, "MXN", "—");
 }
 
 function relativeDate(daysUntil: number | null) {
@@ -67,7 +63,7 @@ function AlertGroup({
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {title}
         </h3>
-        <span className="text-xs text-disabled-foreground">{items.length}</span>
+        <span className="text-xs text-subtle-foreground">{items.length}</span>
       </div>
       <div className="space-y-2">
         {items.map((milestone) => (
@@ -135,7 +131,7 @@ export function ProgramaObraAlertsPanel({
         <div className="mt-6 space-y-6">
           {actionable.length === 0 ? (
             <div className="border border-dashed border-border px-6 py-10 text-center">
-              <CheckCircle2 className="mx-auto h-8 w-8 text-green-700" />
+              <CheckCircle2 className="mx-auto h-8 w-8 text-success" aria-hidden="true" />
               <p className="mt-3 text-sm font-medium text-foreground">No hay alertas pendientes</p>
               <p className="mt-1 text-xs text-muted-foreground">Los hitos configurados están fuera de su ventana o completados con evidencia.</p>
             </div>
@@ -212,7 +208,7 @@ export function ProgramaObraMilestoneDetail({
           </div>
         ) : detail === null ? (
           <div className="mt-8 border border-dashed border-border p-8 text-center">
-            <SearchX className="mx-auto h-8 w-8 text-disabled-foreground" />
+            <SearchX className="mx-auto h-8 w-8 text-subtle-foreground" aria-hidden="true" />
             <p className="mt-3 text-sm text-muted-foreground">Este hito ya no está disponible.</p>
           </div>
         ) : (
@@ -227,11 +223,11 @@ export function ProgramaObraMilestoneDetail({
 
             <div className="grid grid-cols-2 gap-px border border-border bg-border">
               <div className="bg-card p-3">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Fecha programada</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Fecha programada</p>
                 <p className="mt-1 text-sm font-medium text-foreground">{detail.plannedDate}</p>
               </div>
               <div className="bg-card p-3">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Fecha real</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Fecha real</p>
                 <p className="mt-1 text-sm font-medium text-foreground">{detail.actualDate || "Sin registrar"}</p>
               </div>
             </div>
@@ -239,16 +235,16 @@ export function ProgramaObraMilestoneDetail({
             {detail.canViewFinancial && (
               <div className="grid grid-cols-1 gap-px border border-border bg-border sm:grid-cols-3">
                 <div className="bg-card p-3">
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Esperado</p>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Esperado</p>
                   <p className="mt-1 text-sm font-semibold text-foreground">{formatCurrency(detail.expectedAmount)}</p>
                 </div>
                 <div className="bg-card p-3">
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Real vinculado</p>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Real vinculado</p>
                   <p className="mt-1 text-sm font-semibold text-foreground">{formatCurrency(detail.actualAmount)}</p>
                 </div>
                 <div className="bg-card p-3">
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Variación</p>
-                  <p className={cn("mt-1 text-sm font-semibold", (detail.variance ?? 0) > 0 ? "text-red-700" : "text-foreground")}>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Variación</p>
+                  <p className={cn("mt-1 text-sm font-semibold", (detail.variance ?? 0) > 0 ? "text-danger" : "text-foreground")}>
                     {formatCurrency(detail.variance)}
                   </p>
                 </div>
@@ -399,7 +395,7 @@ export function ProgramaObraMilestoneDetail({
               detail.requisitions.length === 0 &&
               (milestone.kind === "suministro" || detail.canViewFinancial) && (
               <div className="border border-dashed border-border p-8 text-center">
-                <AlertTriangle className="mx-auto h-8 w-8 text-amber-700" />
+                <AlertTriangle className="mx-auto h-8 w-8 text-warning" aria-hidden="true" />
                 <p className="mt-3 text-sm font-medium text-foreground">Sin fuentes relacionadas</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Registra el pago o requisición usando esta partida para que pueda vincularse automáticamente.

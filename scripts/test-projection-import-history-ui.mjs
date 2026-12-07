@@ -78,7 +78,7 @@ try {
       const download = await downloading; assert.equal(download.suggestedFilename(), name);
       const chunks = []; for await (const chunk of await download.createReadStream()) chunks.push(chunk);
       assert.deepEqual(Buffer.concat(chunks), bytes);
-      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByRole("button", { name: "Cerrar", exact: true }).click();
       await page.getByRole("button", { name: "Ver origen", exact: true }).first().click();
       await expect(page.getByRole("button", { name: "Descargar Excel", exact: true })).toBeVisible();
       await expect(page.getByText(/Columna C/)).toBeVisible(); await overflow();

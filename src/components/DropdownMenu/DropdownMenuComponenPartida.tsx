@@ -1,5 +1,4 @@
 import { BudgetRecordSource } from "@/components/Presupuesto/BudgetOriginal";
-"use client";
 
 import { useRef, useState } from "react";
 import { Link } from "react-router";
@@ -182,7 +181,7 @@ export default function DropdownMenuComponentPartida({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" sideOffset={6}>
             <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Consultar</DropdownMenuLabel>
+              <DropdownMenuLabel variant="group">Consultar</DropdownMenuLabel>
               <DropdownMenuItem
                 onSelect={handleViewTransactions}
                 disabled={isLoadingPayments}
@@ -205,7 +204,7 @@ export default function DropdownMenuComponentPartida({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Editar</DropdownMenuLabel>
+                  <DropdownMenuLabel variant="group">Editar</DropdownMenuLabel>
                   <DropdownMenuItem onSelect={handleOpenEdit}>
                     <Pencil className="h-4 w-4" />
                     Editar {labels.title.toLowerCase()}
@@ -215,7 +214,7 @@ export default function DropdownMenuComponentPartida({
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuGroup>
-                      <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Acción destructiva</DropdownMenuLabel>
+                      <DropdownMenuLabel variant="group">Acción destructiva</DropdownMenuLabel>
                       <DropdownMenuItem onSelect={handleOpenDelete} variant="destructive">
                         <Trash2 className="h-4 w-4" />
                         Eliminar {level === 0 ? "partida" : level === 1 ? "familia" : "subpartida"}

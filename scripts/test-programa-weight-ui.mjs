@@ -137,7 +137,7 @@ try {
     assert.equal((await read(page)).attempts.length, 0);
     await open(page);
     await page.getByLabel("Nuevo peso (%)").fill("40");
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Cerrar", exact: true }).click();
     assert.equal((await read(page)).attempts.length, 0);
     await page
       .getByRole("textbox", { name: "Buscar partida o familia" })
@@ -205,7 +205,7 @@ try {
     );
     assert.equal(
       await page
-        .getByRole("button", { name: "Close", exact: true })
+        .getByRole("button", { name: "Cerrar", exact: true })
         .isVisible(),
       false,
     );

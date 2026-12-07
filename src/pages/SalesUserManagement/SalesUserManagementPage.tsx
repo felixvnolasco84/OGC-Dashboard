@@ -15,6 +15,8 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Loader2, Shield, User, Eye } from "lucide-react";
 import { Id } from "../../../convex/_generated/dataModel";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export default function SalesUserManagementPage() {
   const users = useQuery(api.users.getAllUsers);
@@ -76,36 +78,28 @@ export default function SalesUserManagementPage() {
   const getRoleIcon = (role: string) => {
     switch (role) {
       case "admin":
-        return <Shield className="h-4 w-4 text-purple-600" />;
+        return <Shield className="h-4 w-4 text-primary" aria-hidden="true" />;
       case "user":
-        return <User className="h-4 w-4 text-blue-600" />;
+        return <User className="h-4 w-4 text-info" aria-hidden="true" />;
       case "viewer":
-        return <Eye className="h-4 w-4 text-muted-foreground" />;
+        return <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
       default:
         return null;
     }
   };
 
   if (!users || !salesProjects) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
-      </div>
-    );
+    return <PageSkeleton variant="cards" label="Cargando usuarios de ventas..." className="max-w-7xl mx-auto" />;
   }
 
   return (
     <div className="bg-card min-h-screen">
       <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-normal text-foreground mb-2">
-            Gestión de Acceso a Proyectos de Ventas
-          </h1>
-          <p className="text-muted-foreground">
-            Administra permisos de acceso a proyectos de ventas para cada usuario
-          </p>
-        </div>
+        <PageHeader
+          className="mb-8"
+          title="Gestión de Acceso a Proyectos de Ventas"
+          description="Administra permisos de acceso a proyectos de ventas para cada usuario"
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* User List */}
@@ -118,10 +112,11 @@ export default function SalesUserManagementPage() {
                 {users.map((user) => (
                   <button
                     key={user._id}
+                    type="button"
                     onClick={() => handleUserSelect(user._id)}
                     className={`w-full text-left p-3 rounded-lg border transition-colors ${
                       selectedUser === user._id
-                        ? "border-blue-500 bg-blue-50"
+                        ? "border-info bg-info-muted"
                         : "border-border hover:border-border-strong"
                     }`}
                   >
@@ -174,19 +169,19 @@ export default function SalesUserManagementPage() {
                       <SelectContent>
                         <SelectItem value="admin">
                           <div className="flex items-center gap-2">
-                            <Shield className="h-4 w-4 text-purple-600" />
+                            <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
                             Administrador (acceso completo)
                           </div>
                         </SelectItem>
                         <SelectItem value="user">
                           <div className="flex items-center gap-2">
-                            <User className="h-4 w-4 text-blue-600" />
+                            <User className="h-4 w-4 text-info" aria-hidden="true" />
                             Usuario (proyectos asignados)
                           </div>
                         </SelectItem>
                         <SelectItem value="viewer">
                           <div className="flex items-center gap-2">
-                            <Eye className="h-4 w-4 text-muted-foreground" />
+                            <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                             Visualizador (solo lectura)
                           </div>
                         </SelectItem>
@@ -202,7 +197,7 @@ export default function SalesUserManagementPage() {
                   {/* Sales Project Access */}
                   {selectedRole !== "admin" && (
                     <div className="space-y-2">
-                      <Label>Proyectos de Ventas con acceso</Label>
+                      <p className="text-sm font-medium leading-none">Proyectos de Ventas con acceso</p>
                       <div className="border rounded-lg p-4 max-h-80 overflow-y-auto space-y-3">
                         {salesProjects.length === 0 ? (
                           <p className="text-sm text-muted-foreground">No hay proyectos de ventas disponibles</p>

@@ -16,6 +16,90 @@ interface FamiliaChartConfigModalProps {
   onSave: (config: FamiliaChartConfig) => void;
 }
 
+function SelectionGroup({
+  idPrefix,
+  title,
+  emptyLabel,
+  items,
+  selected,
+  onToggle,
+  chipClassName,
+  chipRemoveClassName,
+  checkedClassName,
+}: {
+  idPrefix: string;
+  title: string;
+  emptyLabel: string;
+  items: string[];
+  selected: string[];
+  onToggle: (value: string) => void;
+  chipClassName: string;
+  chipRemoveClassName: string;
+  checkedClassName: string;
+}) {
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium leading-none">{title}</p>
+      <div className="border border-border rounded-none p-4 max-h-48 overflow-y-auto bg-background">
+        {items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{emptyLabel}</p>
+        ) : (
+          <div className="space-y-2">
+            {items.map((item, idx) => {
+              const checked = selected.includes(item);
+              const inputId = `${idPrefix}-${idx}`;
+              return (
+                <label
+                  key={item}
+                  htmlFor={inputId}
+                  className="flex items-center gap-2 cursor-pointer hover:bg-muted p-2 rounded-none"
+                >
+                  <input
+                    id={inputId}
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => onToggle(item)}
+                    className="sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`w-5 h-5 border-2 rounded-none flex items-center justify-center transition-colors ${
+                      checked ? checkedClassName : "border-border-strong"
+                    }`}
+                  >
+                    {checked && <Check className="w-3 h-3 text-on-color" />}
+                  </span>
+                  <span className="text-sm">{item}</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-2 mt-2">
+          {selected.map((item) => (
+            <span
+              key={item}
+              className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded-none ${chipClassName}`}
+            >
+              {item}
+              <button
+                type="button"
+                aria-label={`Quitar ${item}`}
+                onClick={() => onToggle(item)}
+                className={chipRemoveClassName}
+              >
+                <X className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function FamiliaChartConfigModal({ onSave }: FamiliaChartConfigModalProps) {
   const { isOpen, config, availablePartidas, availableFamilias, availableSubPartidas, close } = useFamiliaChartConfigModal();
   
@@ -50,13 +134,6 @@ export default function FamiliaChartConfigModal({ onSave }: FamiliaChartConfigMo
       ...localConfig,
       [type]: newArray,
     });
-  };
-
-  const isSelected = (
-    type: "partidas" | "familias" | "sub_partidas",
-    value: string
-  ) => {
-    return localConfig?.[type].includes(value) || false;
   };
 
   if (!localConfig) return null;
@@ -99,159 +176,48 @@ export default function FamiliaChartConfigModal({ onSave }: FamiliaChartConfigMo
             </div>
           </div>
 
-          {/* Partidas Selection */}
-          <div className="space-y-2">
-            <Label>Partidas (Nivel 1)</Label>
-            <div className="border border-border rounded-none p-4 max-h-48 overflow-y-auto bg-background">
-              {availablePartidas.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No hay partidas disponibles</p>
-              ) : (
-                <div className="space-y-2">
-                  {availablePartidas.map((partida) => (
-                    <label
-                      key={partida}
-                      className="flex items-center gap-2 cursor-pointer hover:bg-muted p-2 rounded-none"
-                    >
-                      <div
-                        className={`w-5 h-5 border-2 rounded-none flex items-center justify-center transition-colors ${
-                          isSelected("partidas", partida)
-                            ? "bg-blue-500 border-blue-500"
-                            : "border-border-strong"
-                        }`}
-                        onClick={() => toggleSelection("partidas", partida)}
-                      >
-                        {isSelected("partidas", partida) && (
-                          <Check className="w-3 h-3 text-on-color" />
-                        )}
-                      </div>
-                      <span className="text-sm">{partida}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-            {localConfig.partidas.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
-                {localConfig.partidas.map((partida) => (
-                  <span
-                    key={partida}
-                    className="inline-flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded-none"
-                  >
-                    {partida}
-                    <X
-                      className="w-3 h-3 cursor-pointer hover:text-blue-900"
-                      onClick={() => toggleSelection("partidas", partida)}
-                    />
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
+          <SelectionGroup
+            idPrefix="familia-chart-partida"
+            title="Partidas (Nivel 1)"
+            emptyLabel="No hay partidas disponibles"
+            items={availablePartidas}
+            selected={localConfig.partidas}
+            onToggle={(v) => toggleSelection("partidas", v)}
+            checkedClassName="bg-info border-info"
+            chipClassName="bg-info-muted text-info"
+            chipRemoveClassName="hover:text-foreground"
+          />
 
-          {/* Familias Selection */}
-          <div className="space-y-2">
-            <Label>Familias (Nivel 2)</Label>
-            <div className="border border-border rounded-none p-4 max-h-48 overflow-y-auto bg-background">
-              {availableFamilias.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No hay familias disponibles</p>
-              ) : (
-                <div className="space-y-2">
-                  {availableFamilias.map((familia) => (
-                    <label
-                      key={familia}
-                      className="flex items-center gap-2 cursor-pointer hover:bg-muted p-2 rounded-none"
-                    >
-                      <div
-                        className={`w-5 h-5 border-2 rounded-none flex items-center justify-center transition-colors ${
-                          isSelected("familias", familia)
-                            ? "bg-green-500 border-green-500"
-                            : "border-border-strong"
-                        }`}
-                        onClick={() => toggleSelection("familias", familia)}
-                      >
-                        {isSelected("familias", familia) && (
-                          <Check className="w-3 h-3 text-on-color" />
-                        )}
-                      </div>
-                      <span className="text-sm">{familia}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-            {localConfig.familias.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
-                {localConfig.familias.map((familia) => (
-                  <span
-                    key={familia}
-                    className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-700 text-xs rounded-none"
-                  >
-                    {familia}
-                    <X
-                      className="w-3 h-3 cursor-pointer hover:text-green-900"
-                      onClick={() => toggleSelection("familias", familia)}
-                    />
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
+          <SelectionGroup
+            idPrefix="familia-chart-familia"
+            title="Familias (Nivel 2)"
+            emptyLabel="No hay familias disponibles"
+            items={availableFamilias}
+            selected={localConfig.familias}
+            onToggle={(v) => toggleSelection("familias", v)}
+            checkedClassName="bg-success border-success"
+            chipClassName="bg-success-muted text-success"
+            chipRemoveClassName="hover:text-foreground"
+          />
 
-          {/* Sub-Partidas Selection */}
-          <div className="space-y-2">
-            <Label>Sub-Partidas (Nivel 3)</Label>
-            <div className="border border-border rounded-none p-4 max-h-48 overflow-y-auto bg-background">
-              {availableSubPartidas.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No hay sub-partidas disponibles</p>
-              ) : (
-                <div className="space-y-2">
-                  {availableSubPartidas.map((subPartida) => (
-                    <label
-                      key={subPartida}
-                      className="flex items-center gap-2 cursor-pointer hover:bg-muted p-2 rounded-none"
-                    >
-                      <div
-                        className={`w-5 h-5 border-2 rounded-none flex items-center justify-center transition-colors ${
-                          isSelected("sub_partidas", subPartida)
-                            ? "bg-purple-500 border-purple-500"
-                            : "border-border-strong"
-                        }`}
-                        onClick={() => toggleSelection("sub_partidas", subPartida)}
-                      >
-                        {isSelected("sub_partidas", subPartida) && (
-                          <Check className="w-3 h-3 text-on-color" />
-                        )}
-                      </div>
-                      <span className="text-sm">{subPartida}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-            {localConfig.sub_partidas.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
-                {localConfig.sub_partidas.map((subPartida) => (
-                  <span
-                    key={subPartida}
-                    className="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-700 text-xs rounded-none"
-                  >
-                    {subPartida}
-                    <X
-                      className="w-3 h-3 cursor-pointer hover:text-purple-900"
-                      onClick={() => toggleSelection("sub_partidas", subPartida)}
-                    />
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
+          <SelectionGroup
+            idPrefix="familia-chart-subpartida"
+            title="Sub-Partidas (Nivel 3)"
+            emptyLabel="No hay sub-partidas disponibles"
+            items={availableSubPartidas}
+            selected={localConfig.sub_partidas}
+            onToggle={(v) => toggleSelection("sub_partidas", v)}
+            checkedClassName="bg-foreground border-foreground"
+            chipClassName="bg-secondary text-secondary-foreground"
+            chipRemoveClassName="hover:text-foreground"
+          />
 
           {/* Summary */}
-          <div className="bg-blue-50 border border-blue-200 rounded-none p-4">
-            <p className="text-sm text-blue-900 font-medium mb-2">
+          <div className="bg-info-muted border border-info-border rounded-none p-4">
+            <p className="text-sm text-foreground font-medium mb-2">
               Resumen de Filtros
             </p>
-            <div className="text-xs text-blue-700 space-y-1">
+            <div className="text-xs text-info space-y-1">
               <p>• Partidas seleccionadas: {localConfig.partidas.length || "Todas"}</p>
               <p>• Familias seleccionadas: {localConfig.familias.length || "Todas"}</p>
               <p>• Sub-partidas seleccionadas: {localConfig.sub_partidas.length || "Todas"}</p>

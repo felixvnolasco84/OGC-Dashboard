@@ -391,9 +391,9 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                             data-viewer-readonly-allow="true"
                           >
                             {item.expanded ? (
-                              <ChevronDown className="h-4 w-4 text-disabled-foreground" />
+                              <ChevronDown className="h-4 w-4 text-subtle-foreground" />
                             ) : (
-                              <ChevronRight className="h-4 w-4 text-disabled-foreground" />
+                              <ChevronRight className="h-4 w-4 text-subtle-foreground" />
                             )}
                           </Button>
                         ) : (
@@ -512,14 +512,14 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
         <div className="flex justify-center py-4">
           <div className="text-center">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto mb-2"></div>
-            <p className="text-base text-disabled-foreground">Cargando más partidas...</p>
+            <p className="text-base text-subtle-foreground">Cargando más partidas...</p>
           </div>
         </div>
       )}
 
       {status === "Exhausted" && data.length > 100 && (
         <div className="flex justify-center py-4">
-          <p className="text-base text-disabled-foreground">Todas las partidas han sido cargadas</p>
+          <p className="text-base text-subtle-foreground">Todas las partidas han sido cargadas</p>
         </div>
       )}
     </div>

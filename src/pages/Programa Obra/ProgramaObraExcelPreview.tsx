@@ -246,7 +246,7 @@ export default function ProgramaObraExcelPreview({
           <DialogTitle>Vista previa de datos del Excel</DialogTitle>
           <DialogDescription>
             Revisa los datos antes de cargarlos. {conflicts.length > 0 && (
-              <span className="text-amber-600 font-medium">
+              <span className="text-warning font-medium">
                 Se encontraron {conflicts.length} conflicto{conflicts.length > 1 ? "s" : ""} de fechas que requieren tu atención.
               </span>
             )}
@@ -255,12 +255,12 @@ export default function ProgramaObraExcelPreview({
 
         {/* Conflicts summary */}
         {conflicts.length > 0 && (
-          <div className="bg-amber-50 border border-amber-200 rounded-sm px-4 py-3 space-y-3">
-            <div className="flex items-center gap-2 text-amber-700 text-sm font-medium">
-              <AlertTriangle className="h-4 w-4" />
+          <div className="bg-warning-muted border border-warning-border rounded-sm px-4 py-3 space-y-3">
+            <div className="flex items-center gap-2 text-warning text-sm font-medium">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
               Conflictos de fecha fin
             </div>
-            <p className="text-xs text-amber-600">
+            <p className="text-xs text-warning">
               Los siguientes elementos hijo terminan después de su partida padre.
               Selecciona qué fecha mantener para cada conflicto.
             </p>
@@ -268,19 +268,21 @@ export default function ProgramaObraExcelPreview({
               {conflicts.map((conflict) => {
                 const key = `${conflict.partidaIndex}-${conflict.childIndex}`;
                 const currentResolution = resolutions[key];
+                const childOptId = `conflict-child-${key}`;
+                const parentOptId = `conflict-parent-${key}`;
                 return (
                   <div
                     key={key}
                     className={cn(
                       "bg-card border rounded-sm p-3 space-y-2",
-                      currentResolution ? "border-green-300" : "border-amber-300"
+                      currentResolution ? "border-success-border" : "border-warning-border"
                     )}
                   >
                     <div className="text-xs text-foreground">
                       <span className="font-medium">{conflict.childName}</span>
-                      <span className="text-disabled-foreground"> (en </span>
+                      <span className="text-subtle-foreground"> (en </span>
                       <span className="font-medium">{conflict.partidaName}</span>
-                      <span className="text-disabled-foreground">)</span>
+                      <span className="text-subtle-foreground">)</span>
                     </div>
                     <RadioGroup
                       value={currentResolution || ""}
@@ -289,20 +291,20 @@ export default function ProgramaObraExcelPreview({
                       }
                       className="flex flex-col gap-2"
                     >
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <RadioGroupItem value="child" />
+                      <label htmlFor={childOptId} className="flex items-center gap-2 cursor-pointer">
+                        <RadioGroupItem id={childOptId} value="child" />
                         <span className="text-xs">
                           Usar fecha del hijo:{" "}
-                          <span className="font-medium text-amber-700">{formatDateStr(conflict.childEndDate)}</span>
-                          <span className="text-disabled-foreground"> — la partida padre se extenderá a esta fecha</span>
+                          <span className="font-medium text-warning">{formatDateStr(conflict.childEndDate)}</span>
+                          <span className="text-subtle-foreground"> — la partida padre se extenderá a esta fecha</span>
                         </span>
                       </label>
-                      <label className="flex items-center gap-2 cursor-pointer">
-                        <RadioGroupItem value="parent" />
+                      <label htmlFor={parentOptId} className="flex items-center gap-2 cursor-pointer">
+                        <RadioGroupItem id={parentOptId} value="parent" />
                         <span className="text-xs">
                           Usar fecha de la partida:{" "}
-                          <span className="font-medium text-blue-700">{formatDateStr(conflict.partidaEndDate)}</span>
-                          <span className="text-disabled-foreground"> — el hijo se ajustará a esta fecha</span>
+                          <span className="font-medium text-info">{formatDateStr(conflict.partidaEndDate)}</span>
+                          <span className="text-subtle-foreground"> — el hijo se ajustará a esta fecha</span>
                         </span>
                       </label>
                     </RadioGroup>
@@ -341,13 +343,16 @@ export default function ProgramaObraExcelPreview({
                         <div className="flex items-center gap-1.5">
                           {hasChildren ? (
                             <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              aria-label={`${isExpanded ? "Contraer" : "Expandir"} ${partida.partida}`}
                               onClick={() => togglePartida(pi)}
                               className="p-0.5 hover:bg-muted rounded shrink-0"
                             >
                               {isExpanded ? (
-                                <ChevronDown className="h-3.5 w-3.5 text-disabled-foreground" />
+                                <ChevronDown className="h-3.5 w-3.5 text-subtle-foreground" aria-hidden="true" />
                               ) : (
-                                <ChevronRight className="h-3.5 w-3.5 text-disabled-foreground" />
+                                <ChevronRight className="h-3.5 w-3.5 text-subtle-foreground" aria-hidden="true" />
                               )}
                             </button>
                           ) : (
@@ -380,8 +385,8 @@ export default function ProgramaObraExcelPreview({
                             key={`c-${pi}-${ci}`}
                             className={cn(
                               "border-b transition-colors",
-                              hasConflict && !resolution && "bg-amber-50/60",
-                              hasConflict && resolution && "bg-green-50/40",
+                              hasConflict && !resolution && "bg-warning-muted/60",
+                              hasConflict && resolution && "bg-success-muted/40",
                               !hasConflict && "bg-background/50 hover:bg-background"
                             )}
                           >
@@ -391,7 +396,7 @@ export default function ProgramaObraExcelPreview({
                                   {child.familia || child.subpartida || "—"}
                                 </span>
                                 {hasConflict && !resolution && (
-                                  <AlertTriangle className="h-3 w-3 text-amber-500 shrink-0" />
+                                  <AlertTriangle className="h-3 w-3 text-warning shrink-0" aria-hidden="true" />
                                 )}
                               </div>
                             </td>
@@ -400,14 +405,14 @@ export default function ProgramaObraExcelPreview({
                             </td>
                             <td className={cn(
                               "px-3 py-2 text-xs",
-                              hasConflict && !resolution && "text-amber-700 font-medium",
-                              hasConflict && resolution === "parent" && "text-blue-600 line-through",
-                              hasConflict && resolution === "child" && "text-amber-700 font-medium",
+                              hasConflict && !resolution && "text-warning font-medium",
+                              hasConflict && resolution === "parent" && "text-info line-through",
+                              hasConflict && resolution === "child" && "text-warning font-medium",
                               !hasConflict && "text-muted-foreground"
                             )}>
                               {formatDateStr(child.fecha_fin)}
                               {hasConflict && resolution === "parent" && (
-                                <span className="ml-1 text-blue-600 no-underline font-medium" style={{ textDecoration: 'none' }}>
+                                <span className="ml-1 text-info no-underline font-medium" style={{ textDecoration: 'none' }}>
                                   → {formatDateStr(partida.fecha_fin)}
                                 </span>
                               )}

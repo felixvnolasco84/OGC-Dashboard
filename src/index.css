@@ -162,6 +162,8 @@
     --chart-3: 197 37% 24%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
+    --chart-projected: 210 22% 76%;
+    --chart-real: 204 28% 67%;
     --radius: 0.5rem;
     /* Shared dimensions for page actions and their adjacent controls. */
     --control-height: 3rem;
@@ -175,63 +177,6 @@
     --sidebar-accent-foreground: var(--neutral-900);
     --sidebar-border: var(--neutral-300);
     --sidebar-ring: var(--neutral-700);
-  }
-
-  .dark {
-    color-scheme: dark;
-    --background: var(--neutral-950);
-    --foreground: var(--neutral-50);
-    --card: var(--neutral-900);
-    --card-foreground: var(--neutral-50);
-    --popover: var(--neutral-900);
-    --popover-foreground: var(--neutral-50);
-    --primary: var(--neutral-50);
-    --primary-foreground: var(--neutral-900);
-    --secondary: var(--neutral-800);
-    --secondary-foreground: var(--neutral-50);
-    --muted: var(--neutral-800);
-    --muted-foreground: var(--neutral-300);
-    --subtle: var(--neutral-800);
-    --subtle-foreground: var(--neutral-400);
-    --disabled: var(--neutral-800);
-    --disabled-foreground: var(--neutral-500);
-    --inverse: var(--neutral-50);
-    --inverse-foreground: var(--neutral-900);
-    --on-color: var(--neutral-0);
-    --accent: var(--neutral-800);
-    --accent-foreground: var(--neutral-50);
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --status-success: 141 52% 66%;
-    --status-success-muted: 143 35% 17%;
-    --status-success-border: 143 35% 37%;
-    --status-warning: 40 78% 70%;
-    --status-warning-muted: 32 40% 18%;
-    --status-warning-border: 36 46% 39%;
-    --status-info: 211 85% 73%;
-    --status-info-muted: 214 38% 19%;
-    --status-info-border: 213 45% 41%;
-    --status-danger: 0 83% 73%;
-    --status-danger-muted: 0 40% 18%;
-    --status-danger-border: 0 48% 40%;
-    --border: var(--neutral-800);
-    --border-strong: var(--neutral-700);
-    --input: var(--neutral-700);
-    --ring: var(--neutral-400);
-    --overlay: var(--neutral-950);
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
-    --sidebar-background: var(--neutral-900);
-    --sidebar-foreground: var(--neutral-100);
-    --sidebar-primary: var(--neutral-50);
-    --sidebar-primary-foreground: var(--neutral-900);
-    --sidebar-accent: var(--neutral-800);
-    --sidebar-accent-foreground: var(--neutral-50);
-    --sidebar-border: var(--neutral-800);
-    --sidebar-ring: var(--neutral-400);
   }
 }
 
@@ -250,6 +195,19 @@
 
   body:has([data-bitacora-surface="true"]) [data-dashboard-scroll="true"] {
     overflow: hidden;
+  }
+
+  :where(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]) {
+    border-radius: 0 !important;
+  }
+
+  [data-square-modal],
+  [data-square-modal] *,
+  [data-square-modal]::before,
+  [data-square-modal]::after,
+  [data-square-modal] *::before,
+  [data-square-modal] *::after {
+    border-radius: 0 !important;
   }
 
 }

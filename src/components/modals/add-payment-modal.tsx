@@ -380,7 +380,7 @@ export default function AddPaymentModal() {
                                     <Search className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
                                 </Button>
                             </PopoverTrigger>
-                            <PopoverContent variant="filter" align="start" className="z-[100] w-[var(--radix-popover-trigger-width)]">
+                            <PopoverContent data-square-modal="" variant="filter" align="start" className="z-[100] w-[var(--radix-popover-trigger-width)]">
                                 <Command>
                                     <CommandInput placeholder="Buscar por nombre o RFC..." />
                                     <CommandList>
@@ -566,9 +566,10 @@ export default function AddPaymentModal() {
                                                                                     type="button"
                                                                                     variant="quiet"
                                                                                     size="iconXs"
+                                                                                    aria-label="Eliminar sub-partida"
                                                                                     onClick={() => removeSubPartida(partida.id, familia.id, subPartida.id)}
                                                                                 >
-                                                                                    <X className="h-3 w-3 text-disabled-foreground" />
+                                                                                    <X className="h-3 w-3 text-subtle-foreground" aria-hidden="true" />
                                                                                 </Button>
                                                                             )}
                                                                         </div>
@@ -576,7 +577,8 @@ export default function AddPaymentModal() {
                                                                     <Button
                                                                         type="button"
                                                                         variant="outline"
-                                                                        size="fullSm"
+                                                                        size="sm"
+                                                                        fullWidth
                                                                         onClick={() => addSubPartida(partida.id, familia.id)}
                                                                     >
                                                                         <Plus className="h-3 w-3 mr-1" />
@@ -684,7 +686,7 @@ export default function AddPaymentModal() {
                                             <ChevronDown className="h-4 w-4 text-muted-foreground" />
                                         </Button>
                                     </PopoverTrigger>
-                                    <PopoverContent variant="calendarLayer" align="start">
+                                    <PopoverContent data-square-modal="" variant="calendarLayer" align="start">
                                         <Calendar mode="single" locale={es}
                                             selected={fecha ? new Date(Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7)) - 1, Number(fecha.slice(8, 10))) : undefined}
                                             onSelect={(date) => {
@@ -752,9 +754,9 @@ export default function AddPaymentModal() {
                             <h3 className="text-sm font-medium text-foreground">Adjuntar documento (opcional)</h3>
 
                             <div className="space-y-2">
-                                <label className="text-sm text-foreground">Tipo de documento</label>
+                                <label htmlFor="add-payment-doc-type" className="text-sm text-foreground">Tipo de documento</label>
                                 <Select value={documentType} onValueChange={setDocumentType}>
-                                    <SelectTrigger className="h-12">
+                                    <SelectTrigger id="add-payment-doc-type" className="h-12">
                                         <SelectValue placeholder="Seleccionar tipo de documento" />
                                     </SelectTrigger>
                                     <SelectContent data-square-modal="">
@@ -767,21 +769,12 @@ export default function AddPaymentModal() {
 
                             {documentType && (
                                 <>
-                                    {/* <div className="space-y-2">
-                                        <label className="text-sm text-foreground">Nombre del documento</label>
-                                        <Input
-                                            placeholder="Ej: Factura #12345"
-                                            value={documentName}
-                                            onChange={(e) => setDocumentName(e.target.value)}
-                                            className="h-12"
-                                        />
-                                    </div> */}
-                                                               <div className="space-y-2">
-                                        <label className="text-sm text-foreground">Archivo</label>
+                                    <div className="space-y-2">
+                                        <label htmlFor="add-payment-doc-file" className="text-sm text-foreground">Archivo</label>
                                         <div className="border-2 border-dashed rounded-none p-4 text-center">
                                             {documentFile ? (
                                                 <div className="space-y-2">
-                                                    <File className="h-8 w-8 mx-auto text-success" />
+                                                    <File className="h-8 w-8 mx-auto text-success" aria-hidden="true" />
                                                     <p className="text-sm font-medium">{documentFile.name}</p>
                                                     <p className="text-xs text-muted-foreground">
                                                         {(documentFile.size / 1024).toFixed(2)} KB
@@ -797,9 +790,10 @@ export default function AddPaymentModal() {
                                                 </div>
                                             ) : (
                                                 <div className="space-y-2">
-                                                    <Upload className="h-8 w-8 mx-auto text-disabled-foreground" />
+                                                    <Upload className="h-8 w-8 mx-auto text-subtle-foreground" aria-hidden="true" />
                                                     <p className="text-sm text-muted-foreground">Arrastra un archivo o haz clic</p>
                                                     <Input
+                                                        id="add-payment-doc-file"
                                                         type="file"
                                                         onChange={(e) => {
                                                             const file = e.target.files?.[0];
@@ -820,8 +814,9 @@ export default function AddPaymentModal() {
                                     </div>
 
                                     <div className="space-y-2">
-                                        <label className="text-sm text-foreground">Descripción (opcional)</label>
+                                        <label htmlFor="add-payment-doc-description" className="text-sm text-foreground">Descripción (opcional)</label>
                                         <Input
+                                            id="add-payment-doc-description"
                                             placeholder="Descripción del documento"
                                             value={documentDescription}
                                             onChange={(e) => setDocumentDescription(e.target.value)}

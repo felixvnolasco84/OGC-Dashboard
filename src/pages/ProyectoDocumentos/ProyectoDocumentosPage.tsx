@@ -4,6 +4,8 @@ import { useParams } from "react-router";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
+import { formatDate as formatDisplayDate } from "@/lib/format";
+import { getDocumentTypeBadgeClass } from "@/lib/document-badges";
 import { toast } from "sonner";
 import {
   ChevronLeft,
@@ -520,6 +522,7 @@ export default function ProyectoDocumentosPage() {
         {currentFolder && (
           <nav aria-label="Ruta de carpetas" className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <button
+              type="button"
               className="shrink-0 hover:text-foreground"
               onClick={() => setCurrentFolderId(undefined)}
             >
@@ -527,8 +530,9 @@ export default function ProyectoDocumentosPage() {
             </button>
             {breadcrumbs.slice(0, -1).map((folder) => (
               <span key={folder._id} className="flex min-w-0 max-w-full items-start gap-2">
-                <ChevronRight className="h-4 w-4 shrink-0 text-disabled-foreground" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-subtle-foreground" aria-hidden="true" />
                 <button
+                  type="button"
                   className="min-w-0 text-left [overflow-wrap:anywhere] hover:text-foreground"
                   onClick={() => setCurrentFolderId(folder._id)}
                 >
@@ -580,7 +584,7 @@ export default function ProyectoDocumentosPage() {
             </div>
           ) : visibleFolders.length === 0 && documentos.length === 0 ? (
             <div className="flex min-h-[360px] flex-col items-center justify-center border border-dashed border-border-strong px-6 text-center">
-              <FolderOpen className="mb-4 h-10 w-10 text-disabled-foreground" />
+              <FolderOpen className="mb-4 h-10 w-10 text-subtle-foreground" aria-hidden="true" />
               <h3 className="text-lg font-normal text-foreground">Esta ubicación está vacía</h3>
               <p className="mt-2 max-w-md text-sm text-muted-foreground">
                 Crea carpetas o sube documentos para organizar los archivos de este proyecto.
@@ -748,7 +752,7 @@ export default function ProyectoDocumentosPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setDeleteTarget(null)}>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} className="bg-red-600 text-on-color hover:bg-red-700">
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
               Eliminar
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -813,10 +817,11 @@ function DocumentListView({
             >
               <td role="cell" className={styles.name}>
                 <button
+                  type="button"
                   className="flex min-w-0 items-center gap-3 text-left"
                   onClick={() => onOpenFolder(folder._id)}
                 >
-                  <Folder className="h-5 w-5 shrink-0 fill-gray-700 text-foreground" />
+                  <Folder className="h-5 w-5 shrink-0 fill-muted-foreground text-foreground" aria-hidden="true" />
                   <span className="min-w-0">
                     <span className="block font-medium text-foreground [overflow-wrap:anywhere]">{folder.nombre}</span>
                     <span className="block text-xs text-muted-foreground">
@@ -860,6 +865,7 @@ function DocumentListView({
                     {getFileIcon(doc)}
                     <div className="min-w-0">
                       <button
+                        type="button"
                         className="text-left text-sm font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
                         onClick={() => doc.url && window.open(doc.url, "_blank")}
                       >
@@ -873,7 +879,7 @@ function DocumentListView({
                 <DocumentListField label="Tipo" className={styles.kind}>
                   <Badge
                     variant="outline"
-                    className={`${getTipoBadgeColor(doc.type)} max-w-full whitespace-normal rounded-none px-2 py-0.5 text-xs font-normal capitalize`}
+                    className={`${getDocumentTypeBadgeClass(doc.type)} max-w-full whitespace-normal rounded-none px-2 py-0.5 text-xs font-normal capitalize`}
                   >
                     {doc.type}
                   </Badge>
@@ -887,22 +893,26 @@ function DocumentListView({
                     {doc.url && (
                       <>
                         <Button
+                          type="button"
                           size="iconLg"
                           variant="ghost"
+                          aria-label={`Ver ${doc.nombre}`}
                           className={styles.iconAction}
                           title={`Ver ${doc.nombre}`}
                           onClick={() => window.open(doc.url!, "_blank")}
                         >
-                          <ExternalLink className="h-4 w-4 text-muted-foreground" />
+                          <ExternalLink className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                         </Button>
                         <Button
+                          type="button"
                           size="iconLg"
                           variant="ghost"
+                          aria-label={`Descargar ${doc.nombre}`}
                           className={styles.iconAction}
                           title="Descargar documento"
                           onClick={() => onDownload(doc.url!, doc.nombre)}
                         >
-                          <Download className="h-4 w-4 text-muted-foreground" />
+                          <Download className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                         </Button>
                       </>
                     )}
@@ -998,24 +1008,28 @@ function DocumentGridView({
           >
             <div className="mb-2 flex items-center justify-between gap-2">
               {getFileIcon(doc, "h-8 w-8 shrink-0")}
-              <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-1">
                 {doc.url && (
                   <>
                     <Button
+                      type="button"
                       size="iconLg"
                       variant="ghost"
+                      aria-label={`Ver ${doc.nombre}`}
                       title={`Ver ${doc.nombre}`}
                       onClick={() => window.open(doc.url!, "_blank")}
                     >
-                      <ExternalLink className="h-4 w-4 text-muted-foreground" />
+                      <ExternalLink className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                     </Button>
                     <Button
+                      type="button"
                       size="iconLg"
                       variant="ghost"
+                      aria-label={`Descargar ${doc.nombre}`}
                       title="Descargar documento"
                       onClick={() => onDownload(doc.url!, doc.nombre)}
                     >
-                      <Download className="h-4 w-4 text-muted-foreground" />
+                      <Download className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                     </Button>
                   </>
                 )}
@@ -1028,6 +1042,7 @@ function DocumentGridView({
               </div>
             </div>
             <button
+              type="button"
               className="text-left font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
               onClick={() => doc.url && window.open(doc.url, "_blank")}
             >
@@ -1036,7 +1051,7 @@ function DocumentGridView({
             <div className="mt-2">
               <Badge
                 variant="outline"
-                className={`${getTipoBadgeColor(doc.type)} max-w-full whitespace-normal rounded-none px-2 py-0.5 text-xs font-normal capitalize [overflow-wrap:anywhere]`}
+                className={`${getDocumentTypeBadgeClass(doc.type)} max-w-full whitespace-normal rounded-none px-2 py-0.5 text-xs font-normal capitalize [overflow-wrap:anywhere]`}
               >
                 {doc.type}
               </Badge>
@@ -1089,7 +1104,7 @@ function RowActions({
           Mover ubicación
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => onDelete(target)} className="text-red-600 focus:text-red-700">
+        <DropdownMenuItem variant="destructive" onSelect={() => onDelete(target)}>
           <Trash2 className="h-4 w-4" />
           Eliminar
         </DropdownMenuItem>
@@ -1131,7 +1146,7 @@ function ActionCommand({
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup>
-          <CommandItem onSelect={onDelete} className="text-red-600 data-[selected=true]:text-red-700">
+          <CommandItem onSelect={onDelete} className="text-destructive data-[selected=true]:text-destructive">
             <Trash2 />
             Eliminar
           </CommandItem>
@@ -1179,7 +1194,7 @@ function PaginationControls({
         </Button>
         {pages.map((item, index) =>
           item === "ellipsis" ? (
-            <span key={`${item}-${index}`} className="px-1 text-disabled-foreground">
+            <span key={`${item}-${index}`} className="px-1 text-subtle-foreground">
               ...
             </span>
           ) : (
@@ -1265,27 +1280,8 @@ function getPaginationPages(page: number, totalPages: number) {
   return pages;
 }
 
-function getTipoBadgeColor(tipo: string) {
-  switch (tipo.toLowerCase()) {
-    case "factura":
-      return "bg-blue-50 text-blue-700 border-blue-200";
-    case "comprobante":
-      return "bg-green-50 text-green-700 border-green-200";
-    case "presupuesto":
-      return "bg-purple-50 text-purple-700 border-purple-200";
-    default:
-      return "bg-muted text-foreground border-border";
-  }
-}
-
 function formatDate(timestamp?: number) {
-  if (!timestamp) return "--";
-
-  return new Intl.DateTimeFormat("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(timestamp));
+  return formatDisplayDate(timestamp, { fallback: "--" });
 }
 
 function normalize(value: string) {
@@ -1301,19 +1297,19 @@ function getFileIcon(doc: DocumentItem, className = "h-5 w-5 shrink-0") {
   const text = `${doc.type} ${doc.nombre}`.toLowerCase();
 
   if (text.includes("image") || text.match(/\.(png|jpg|jpeg|webp|gif)$/)) {
-    return <FileImage className={cn(className, "text-sky-600")} />;
+    return <FileImage className={cn(className, "text-info")} />;
   }
 
   if (text.includes("sheet") || text.match(/\.(xls|xlsx|csv)$/)) {
-    return <FileSpreadsheet className={cn(className, "text-emerald-600")} />;
+    return <FileSpreadsheet className={cn(className, "text-success")} />;
   }
 
   if (text.match(/\.(zip|rar|7z)$/)) {
-    return <FileArchive className={cn(className, "text-amber-600")} />;
+    return <FileArchive className={cn(className, "text-warning")} />;
   }
 
   if (text.includes("pdf") || text.includes("contrato") || text.includes("factura")) {
-    return <FileText className={cn(className, "text-red-600")} />;
+    return <FileText className={cn(className, "text-danger")} />;
   }
 
   return <File className={cn(className, "text-muted-foreground")} />;

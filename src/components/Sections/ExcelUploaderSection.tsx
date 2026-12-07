@@ -180,9 +180,9 @@ const ExcelUploaderSection = () => {
           />
           <div
             className={`border-2 border-dashed rounded-lg p-4 text-center transition-colors sm:p-8 ${dragActive
-                ? 'border-blue-500 bg-blue-50'
+                ? 'border-info bg-info-muted'
                 : file
-                  ? 'border-green-500 bg-green-50'
+                  ? 'border-success bg-success-muted'
                   : 'border-border-strong hover:border-border-strong'
               }`}
             onDragEnter={handleDrag}
@@ -193,7 +193,7 @@ const ExcelUploaderSection = () => {
             {file ? (
               <div className="space-y-4">
                 <div className="flex items-center justify-center gap-3">
-                  <FileSpreadsheet className="h-8 w-8 shrink-0 text-green-600" />
+                  <FileSpreadsheet className="h-8 w-8 shrink-0 text-success" aria-hidden="true" />
                   <div className="min-w-0 text-left">
                     <p className="font-medium text-foreground [overflow-wrap:anywhere]">{file.name}</p>
                     <p className="text-sm text-muted-foreground">{formatFileSize(file.size)}</p>
@@ -221,7 +221,7 @@ const ExcelUploaderSection = () => {
             ) : (
               <div className="space-y-4">
                 <div className="flex justify-center">
-                  <Upload className="h-12 w-12 text-disabled-foreground" />
+                  <Upload className="h-12 w-12 text-subtle-foreground" aria-hidden="true" />
                 </div>
                 <div>
                   <p className="text-lg font-medium text-foreground">
@@ -261,9 +261,9 @@ const ExcelUploaderSection = () => {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               {result.success ? (
-                <CheckCircle className="h-5 w-5 text-green-600" />
+                <CheckCircle className="h-5 w-5 text-success" aria-hidden="true" />
               ) : (
-                <XCircle className="h-5 w-5 text-red-600" />
+                <XCircle className="h-5 w-5 text-danger" aria-hidden="true" />
               )}
               Resultado del Procesamiento
             </CardTitle>
@@ -272,30 +272,30 @@ const ExcelUploaderSection = () => {
             {result.success ? (
               <div className="space-y-4">
                 <Alert>
-                  <CheckCircle className="h-4 w-4" />
+                  <CheckCircle className="h-4 w-4" aria-hidden="true" />
                   <AlertTitle>¡Éxito!</AlertTitle>
                   <AlertDescription>{result.message}</AlertDescription>
                 </Alert>
 
                 {result.data && (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="text-center p-4 bg-green-50 rounded-lg">
-                      <div className="text-2xl font-bold text-green-600">
+                    <div className="text-center p-4 bg-success-muted rounded-lg">
+                      <div className="text-2xl font-bold text-success">
                         {result.data.successfulRecords || 0}
                       </div>
-                      <div className="text-sm text-green-700">Registros exitosos</div>
+                      <div className="text-sm text-success">Registros exitosos</div>
                     </div>
-                    <div className="text-center p-4 bg-red-50 rounded-lg">
-                      <div className="text-2xl font-bold text-red-600">
+                    <div className="text-center p-4 bg-danger-muted rounded-lg">
+                      <div className="text-2xl font-bold text-danger">
                         {result.data.failedRecords || 0}
                       </div>
-                      <div className="text-sm text-red-700">Registros fallidos</div>
+                      <div className="text-sm text-danger">Registros fallidos</div>
                     </div>
-                    <div className="text-center p-4 bg-blue-50 rounded-lg">
-                      <div className="text-2xl font-bold text-blue-600">
+                    <div className="text-center p-4 bg-info-muted rounded-lg">
+                      <div className="text-2xl font-bold text-info">
                         {result.data.totalRecords || 0}
                       </div>
-                      <div className="text-sm text-blue-700">Total procesados</div>
+                      <div className="text-sm text-info">Total procesados</div>
                     </div>
                   </div>
                 )}
@@ -331,9 +331,9 @@ const ExcelUploaderSection = () => {
                 {result.errors && result.errors.length > 0 && (
                   <div className="space-y-2">
                     <h4 className="font-medium text-foreground">Detalles del error:</h4>
-                    <div className="bg-red-50 border border-red-200 rounded-lg p-4 max-h-60 overflow-y-auto">
+                    <div className="bg-danger-muted border border-danger-border rounded-lg p-4 max-h-60 overflow-y-auto">
                       {result.errors.map((error, index) => (
-                        <div key={index} className="text-sm text-red-700 mb-1">
+                        <div key={index} className="text-sm text-danger mb-1">
                           • {error}
                         </div>
                       ))}

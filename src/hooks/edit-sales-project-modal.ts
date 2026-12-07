@@ -1,21 +1,11 @@
-import { create } from "zustand";
 import { Id } from "../../convex/_generated/dataModel";
+import { createFormModalStore } from "./create-modal-store";
 
 type SalesProjectFormData = {
   nombre: string;
   descripcion: string;
   status: string;
   comision_porcentaje: number;
-};
-
-type EditSalesProjectModalStore = {
-  projectId: Id<"sales_projects"> | null;
-  formData: SalesProjectFormData;
-  isOpen: boolean;
-  onOpen: (projectId: Id<"sales_projects">) => void;
-  onClose: () => void;
-  updateFormData: (data: Partial<SalesProjectFormData>) => void;
-  resetForm: () => void;
 };
 
 const initialFormData: SalesProjectFormData = {
@@ -25,22 +15,10 @@ const initialFormData: SalesProjectFormData = {
   comision_porcentaje: 0,
 };
 
-export const useEditSalesProjectModal = create<EditSalesProjectModalStore>((set) => ({
-  isOpen: false,
-  projectId: null,
-  formData: initialFormData,
-  onOpen: (projectId: Id<"sales_projects">) => set({
-    isOpen: true,
-    projectId,
-    formData: { ...initialFormData }
-  }),
-  onClose: () => set({
-    isOpen: false,
-    projectId: null,
-    formData: initialFormData
-  }),
-  updateFormData: (data: Partial<SalesProjectFormData>) => set((state) => ({
-    formData: { ...state.formData, ...data }
-  })),
-  resetForm: () => set({ formData: initialFormData }),
-}));
+export const useEditSalesProjectModal = createFormModalStore({
+  initialExtra: {
+    projectId: null as Id<"sales_projects"> | null,
+  },
+  initialFormData,
+  onOpen: (projectId: Id<"sales_projects">) => ({ projectId }),
+});

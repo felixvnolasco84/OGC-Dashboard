@@ -5,6 +5,16 @@ import { weeklyTotalsData, calculateTotal, getNonZeroEntries } from "@/utils/upl
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { CheckCircle2, Upload, Trash2, BarChart3 } from "lucide-react";
 import { Id } from "../../convex/_generated/dataModel";
 
@@ -15,6 +25,7 @@ interface UploadWeeklyTotalsProps {
 
 export function UploadWeeklyTotals({ proyectoId, proyectoNombre }: UploadWeeklyTotalsProps) {
   const [isUploading, setIsUploading] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [uploadResult, setUploadResult] = useState<{ success: boolean; message: string } | null>(null);
   
   const uploadTotals = useMutation(api.weekly_projected_totals.uploadWeeklyTotals);
@@ -50,16 +61,17 @@ export function UploadWeeklyTotals({ proyectoId, proyectoNombre }: UploadWeeklyT
     }
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!proyectoId) {
       setUploadResult({ success: false, message: "Por favor selecciona un proyecto primero" });
       return;
     }
+    setConfirmDeleteOpen(true);
+  };
 
-    if (!confirm("¿Estás seguro de que quieres eliminar todos los totales semanales?")) {
-      return;
-    }
-
+  const confirmDelete = async () => {
+    if (!proyectoId) return;
+    setConfirmDeleteOpen(false);
     setIsUploading(true);
     setUploadResult(null);
 
@@ -116,13 +128,13 @@ export function UploadWeeklyTotals({ proyectoId, proyectoNombre }: UploadWeeklyT
         </div>
 
         {/* Project Selection Status */}
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-          <p className="text-sm text-blue-900">
+        <div className="bg-info-muted border border-info-border rounded-lg p-4">
+          <p className="text-sm text-info">
             <strong>Proyecto seleccionado:</strong>{' '}
             {proyectoId ? proyectoNombre : 'Ninguno'}
           </p>
           {!proyectoId && (
-            <p className="text-xs text-blue-700 mt-1">
+            <p className="text-xs text-info mt-1">
               Por favor selecciona un proyecto antes de cargar los datos.
             </p>
           )}
@@ -180,14 +192,30 @@ export function UploadWeeklyTotals({ proyectoId, proyectoNombre }: UploadWeeklyT
         </div>
 
         {/* Instructions */}
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-          <p className="text-xs text-yellow-900">
+        <div className="bg-warning-muted border border-warning-border rounded-lg p-4">
+          <p className="text-xs text-warning">
             <strong>Nota:</strong> Este proceso reemplazará todos los totales semanales existentes
             para el proyecto seleccionado. Los datos se cargarán automáticamente desde el archivo
             de configuración.
           </p>
         </div>
       </CardContent>
+      <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar totales semanales</AlertDialogTitle>
+            <AlertDialogDescription>
+              ¿Estás seguro de que quieres eliminar todos los totales semanales de este proyecto?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => void confirmDelete()}>
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

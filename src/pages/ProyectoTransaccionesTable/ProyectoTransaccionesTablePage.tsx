@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Search, MoreVertical, FileText, ArrowUp, ArrowDown, X, Filter, CalendarIcon, Eye, Files, UserCog, Trash2, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/money";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TableColumnPicker } from "@/components/Tables/TableColumnPicker";
 import { useOptionalTableColumns } from "@/hooks/use-optional-table-columns";
@@ -400,15 +401,6 @@ export default function ProyectoTransaccionesTablePage() {
         }, { replace: true });
     };
 
-
-    const formatCurrency = (amount: number) => {
-        return new Intl.NumberFormat("es-MX", {
-            style: "currency",
-            currency: "MXN",
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-        }).format(amount);
-    };
 
     const handleDelete = async () => {
         if (!transactionToDelete || isDeletingRef.current) return;
@@ -913,8 +905,9 @@ export default function ProyectoTransaccionesTablePage() {
 
                 {visibleTransactionIds.length > 0 && (
                     <div className="border-t border-border px-3 sm:px-6 lg:hidden">
-                        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                        <label htmlFor="select-visible-transactions-mobile" className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
                             <Checkbox
+                                id="select-visible-transactions-mobile"
                                 aria-label={allFilteredSelected ? "Quitar selección de este filtro" : undefined}
                                 checked={allVisibleSelected}
                                 onCheckedChange={(checked) => toggleAllVisible(checked === true)}
@@ -1151,8 +1144,8 @@ export default function ProyectoTransaccionesTablePage() {
                                                     </DropdownMenuItem>
                                                     <DropdownMenuSeparator />
                                                     <DropdownMenuItem
-                                                        className="text-red-600 focus:text-red-700"
-                                                        onClick={() => openDeleteDialog(transaccion)}
+                                                        variant="destructive"
+                                                        onSelect={() => openDeleteDialog(transaccion)}
                                                     >
                                                         <Trash2 className="h-4 w-4" />
                                                         Eliminar
@@ -1278,7 +1271,7 @@ export default function ProyectoTransaccionesTablePage() {
                                 void handleDelete();
                             }}
                             disabled={isDeleting}
-                            className="bg-red-600 hover:bg-red-700"
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                         >
                             {isDeleting ? (
                                 <>

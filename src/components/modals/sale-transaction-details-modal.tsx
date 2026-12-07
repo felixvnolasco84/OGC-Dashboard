@@ -8,6 +8,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { formatCurrency } from "@/lib/money";
+import { formatDate } from "@/lib/format";
+import { getTransactionStatusBadgeClass, getTransactionTypeBadgeClass } from "@/lib/transaction-badges";
 import { Loader2, Calendar, DollarSign, CreditCard, FileText, Building2, Hash } from "lucide-react";
 
 export default function SaleTransactionDetailsModal() {
@@ -18,41 +21,6 @@ export default function SaleTransactionDetailsModal() {
     transactionId ? { id: transactionId } : "skip"
   );
 
-  const formatCurrency = (amount: number, currency: string = "MXN") => {
-    return new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency: currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  };
-
-  const getStatusColor = (status?: string) => {
-    switch (status) {
-      case "Pagado":
-        return "bg-green-50 text-green-700 border-green-200";
-      case "Por pagar":
-        return "bg-orange-50 text-orange-700 border-orange-200";
-      default:
-        return "bg-muted text-foreground border-border";
-    }
-  };
-
-  const getTipoPagoColor = (tipoPago?: string) => {
-    switch (tipoPago?.toLowerCase()) {
-      case "efectivo":
-        return "bg-blue-50 text-blue-700 border-blue-200";
-      case "transferencia":
-        return "bg-purple-50 text-purple-700 border-purple-200";
-      case "tarjeta":
-        return "bg-indigo-50 text-indigo-700 border-indigo-200";
-      case "cheque":
-        return "bg-background text-foreground border-border";
-      default:
-        return "bg-muted text-foreground border-border";
-    }
-  };
-
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent data-square-modal="" className="max-w-3xl max-h-[90vh] overflow-y-auto">
@@ -62,7 +30,7 @@ export default function SaleTransactionDetailsModal() {
 
         {!transaction ? (
           <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
+            <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" />
           </div>
         ) : (
           <div className="space-y-6">
@@ -78,13 +46,13 @@ export default function SaleTransactionDetailsModal() {
                 <div className="flex gap-2">
                   <Badge
                     variant="outline"
-                    className={`${getStatusColor(transaction.status)} rounded-none px-3 py-1 text-xs font-normal`}
+                    className={`${getTransactionStatusBadgeClass(transaction.status)} rounded-none px-3 py-1 text-xs font-normal`}
                   >
                     {transaction.status}
                   </Badge>
                   <Badge
                     variant="outline"
-                    className={`${getTipoPagoColor(transaction.tipo_pago)} rounded-none px-3 py-1 text-xs font-normal capitalize`}
+                    className={`${getTransactionTypeBadgeClass(transaction.tipo_pago)} rounded-none px-3 py-1 text-xs font-normal capitalize`}
                   >
                     {transaction.tipo_pago}
                   </Badge>
@@ -93,19 +61,13 @@ export default function SaleTransactionDetailsModal() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Calendar className="h-4 w-4" />
+                  <Calendar className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    {transaction.fecha
-                      ? new Date(transaction.fecha.split("/").reverse().join("-")).toLocaleDateString("es-MX", {
-                        day: "2-digit",
-                        month: "long",
-                        year: "numeric",
-                      })
-                      : "-"}
+                    {formatDate(transaction.fecha, { month: "long", fallback: "-" })}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <DollarSign className="h-4 w-4" />
+                  <DollarSign className="h-4 w-4" aria-hidden="true" />
                   <span>
                     {transaction.moneda} {transaction.tipo_cambio && `(TC: ${transaction.tipo_cambio})`}
                   </span>
@@ -122,8 +84,8 @@ export default function SaleTransactionDetailsModal() {
                 {transaction.factura && (
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <FileText className="h-4 w-4 text-disabled-foreground" />
-                      <label className="text-sm font-medium text-muted-foreground">Factura</label>
+                      <FileText className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+                      <p className="text-sm font-medium text-muted-foreground">Factura</p>
                     </div>
                     <p className="text-sm text-foreground font-medium">{transaction.factura}</p>
                   </div>
@@ -132,7 +94,7 @@ export default function SaleTransactionDetailsModal() {
                 {/* Categoría */}
                 {transaction.categoria && (
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-muted-foreground">Categoría</label>
+                    <p className="text-sm font-medium text-muted-foreground">Categoría</p>
                     <p className="text-sm text-foreground capitalize">{transaction.categoria}</p>
                   </div>
                 )}
@@ -141,8 +103,8 @@ export default function SaleTransactionDetailsModal() {
                 {transaction.codigo_referencia && (
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <Hash className="h-4 w-4 text-disabled-foreground" />
-                      <label className="text-sm font-medium text-muted-foreground">Código de Referencia</label>
+                      <Hash className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+                      <p className="text-sm font-medium text-muted-foreground">Código de Referencia</p>
                     </div>
                     <p className="text-sm text-foreground">{transaction.codigo_referencia}</p>
                   </div>
@@ -152,8 +114,8 @@ export default function SaleTransactionDetailsModal() {
                 {transaction.banco && (
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <Building2 className="h-4 w-4 text-disabled-foreground" />
-                      <label className="text-sm font-medium text-muted-foreground">Banco</label>
+                      <Building2 className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+                      <p className="text-sm font-medium text-muted-foreground">Banco</p>
                     </div>
                     <p className="text-sm text-foreground">{transaction.banco}</p>
                   </div>
@@ -163,8 +125,8 @@ export default function SaleTransactionDetailsModal() {
                 {transaction.tarjeta && (
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <CreditCard className="h-4 w-4 text-disabled-foreground" />
-                      <label className="text-sm font-medium text-muted-foreground">Tarjeta</label>
+                      <CreditCard className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+                      <p className="text-sm font-medium text-muted-foreground">Tarjeta</p>
                     </div>
                     <p className="text-sm text-foreground">{transaction.tarjeta}</p>
                   </div>
@@ -173,7 +135,7 @@ export default function SaleTransactionDetailsModal() {
                 {/* Número de Cuenta */}
                 {transaction.numero_cuenta && (
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-muted-foreground">Número de Cuenta</label>
+                    <p className="text-sm font-medium text-muted-foreground">Número de Cuenta</p>
                     <p className="text-sm text-foreground font-mono">{transaction.numero_cuenta}</p>
                   </div>
                 )}
@@ -181,7 +143,7 @@ export default function SaleTransactionDetailsModal() {
                 {/* Número de Transferencia */}
                 {transaction.numero_transferencia && (
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-muted-foreground">Número de Transferencia</label>
+                    <p className="text-sm font-medium text-muted-foreground">Número de Transferencia</p>
                     <p className="text-sm text-foreground font-mono">{transaction.numero_transferencia}</p>
                   </div>
                 )}
@@ -189,7 +151,7 @@ export default function SaleTransactionDetailsModal() {
                 {/* Comprobante */}
                 {transaction.comprobante && (
                   <div className="space-y-1">
-                    <label className="text-sm font-medium text-muted-foreground">Comprobante</label>
+                    <p className="text-sm font-medium text-muted-foreground">Comprobante</p>
                     <p className="text-sm text-foreground">{transaction.comprobante}</p>
                   </div>
                 )}
@@ -199,13 +161,13 @@ export default function SaleTransactionDetailsModal() {
             {/* Line Items & Documents Summary */}
             <div className="border-t pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-sm font-medium text-muted-foreground">Conceptos (Line Items)</label>
+                <p className="text-sm font-medium text-muted-foreground">Conceptos (Line Items)</p>
                 <p className="text-2xl font-semibold text-foreground">
                   {transaction.lineItems?.length || 0}
                 </p>
               </div>
               <div className="space-y-1">
-                <label className="text-sm font-medium text-muted-foreground">Documentos</label>
+                <p className="text-sm font-medium text-muted-foreground">Documentos</p>
                 <p className="text-2xl font-semibold text-foreground">
                   {transaction.documents?.length || 0}
                 </p>

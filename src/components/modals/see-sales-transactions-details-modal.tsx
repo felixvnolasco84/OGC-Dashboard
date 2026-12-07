@@ -14,20 +14,13 @@ import { Doc } from "convex/_generated/dataModel";
 import { Check, Lock, Plus } from "lucide-react";
 import { Button } from "../ui/button";
 import { useAddPaymentModal } from "@/hooks/add-sale-payment-modal";
+import { formatCurrency } from "@/lib/money";
 
 export default function SeeSalesTransactionsDetailsModal() {
     const paymentContext = useSeeSalesPaymentDetailsModal((state) => state.paymentContext);
     const isOpen = useSeeSalesPaymentDetailsModal((state) => state.isOpen);
     const onClose = useSeeSalesPaymentDetailsModal((state) => state.onClose);
     const addPaymentModal = useAddPaymentModal((state) => state);
-
-    const formatCurrency = (amount: string | number) => {
-        const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
-        return new Intl.NumberFormat('es-MX', {
-            style: 'currency',
-            currency: 'MXN'
-        }).format(numAmount);
-    };
 
     const getTotalPaidAmount = () => {
         if (!paymentContext?.payments) return 0;
@@ -145,7 +138,7 @@ export default function SeeSalesTransactionsDetailsModal() {
                                                 <h5 className="text-muted-foreground">{paymentContext.relatedPartida.sub_partida || paymentContext.relatedPartida.nombre}</h5>
                                             </>}
                                     </div>
-                                    <CardDescription className="text-disabled-foreground text-right text-base">
+                                    <CardDescription className="text-subtle-foreground text-right text-base">
                                         {paymentContext.relatedPartida?.nivel === 1 && 'Unidad'}
                                         {paymentContext.relatedPartida?.nivel === 2 && 'Familia'}
                                         {paymentContext.relatedPartida?.nivel === 3 && 'Sub-partida'}
@@ -162,9 +155,9 @@ export default function SeeSalesTransactionsDetailsModal() {
                                         )}
                                     </div>
                                     {/* Progress Bar with Over 100% handling */}
-                                    <div className={`w-full h-2 mb-6 ${getTotalPaidPercentage() > 100 ? 'bg-red-200' : 'bg-green-200'}`}>
+                                    <div className={`w-full h-2 mb-6 ${getTotalPaidPercentage() > 100 ? 'bg-danger-muted' : 'bg-success-muted'}`}>
                                         <div
-                                            className={`h-2 transition-all duration-300 ${getTotalPaidPercentage() > 100 ? 'bg-red-500' : 'bg-green-500'}`}
+                                            className={`h-2 transition-all duration-300 ${getTotalPaidPercentage() > 100 ? 'bg-danger' : 'bg-success'}`}
                                             style={{ width: `${Math.min(getTotalPaidPercentage(), 100)}%` }}
                                         ></div>
                                     </div>
@@ -177,18 +170,18 @@ export default function SeeSalesTransactionsDetailsModal() {
                                     </div>
                                     <div>
                                         <p className="text-sm font-medium text-muted-foreground text-left">Pagado</p>
-                                        <p className="text-lg text-green-800 text-left">{formatCurrency(getTotalPaidAmount())}</p>
+                                        <p className="text-lg text-success text-left">{formatCurrency(getTotalPaidAmount())}</p>
                                     </div>
                                     <div className="flex flex-col items-end">
                                         <p className="text-sm font-medium text-muted-foreground text-right">Por cobrar</p>
                                         {getRemainingAmount() > 0 && (
-                                            <p className="text-lg text-orange-800 text-right mb-1">{formatCurrency(getRemainingAmount())}</p>
+                                            <p className="text-lg text-warning text-right mb-1">{formatCurrency(getRemainingAmount())}</p>
                                         )}
                                         {getRemainingAmount() <= 0 && getRemainingAmount() > -0.01 && (
-                                            <p className="text-lg text-green-800 text-right mb-1">{formatCurrency(0)}</p>
+                                            <p className="text-lg text-success text-right mb-1">{formatCurrency(0)}</p>
                                         )}
                                         {getRemainingAmount() < -0.01 && (
-                                            <p className="text-lg text-red-800 text-right mb-1">{formatCurrency(getRemainingAmount())}</p>
+                                            <p className="text-lg text-danger text-right mb-1">{formatCurrency(getRemainingAmount())}</p>
                                         )}
                                         <Badge variant={"outline"} className="w-fit">
                                             {getRemainingAmount() >= 0 ? `Pendiente ${(getRemainingAmount() / paymentContext.totalAmount * 100).toFixed(0)}%` : `${(getRemainingAmount() / paymentContext.totalAmount * 100).toFixed(0)}%`}
@@ -221,14 +214,14 @@ export default function SeeSalesTransactionsDetailsModal() {
                                                 <div className="flex items-center justify-between">
                                                     <div className="flex items-center gap-3 flex-1">
                                                         <div className={`w-12 h-12 rounded-none flex items-center justify-center ${
-                                                            isPagado ? 'bg-[#E0F0E2]' : 'bg-orange-100'
+                                                            isPagado ? 'bg-success-muted' : 'bg-warning-muted'
                                                         }`}>
                                                             {isPagado ? (
-                                                                <div className="w-fit bg-green-800 rounded-none p-0.5">
+                                                                <div className="w-fit bg-success rounded-none p-0.5">
                                                                     <Check className="w-4 h-4 text-on-color" />
                                                                 </div>
                                                             ) : (
-                                                                <div className="w-fit bg-orange-800 rounded-none p-0.5">
+                                                                <div className="w-fit bg-warning rounded-none p-0.5">
                                                                     <Lock className="w-4 h-4 text-on-color" />
                                                                 </div>
                                                             )}
@@ -298,7 +291,7 @@ export default function SeeSalesTransactionsDetailsModal() {
                                                     {/* Additional Tags */}
                                                     <div className="space-y-2 pt-2 flex flex-wrap gap-2">
                                                         {group.transaction.moneda && group.transaction.moneda !== 'MXN' && (
-                                                            <span className="inline-flex items-center px-2 py-1 rounded-none text-xs font-medium bg-blue-100 text-blue-700">
+                                                            <span className="inline-flex items-center px-2 py-1 rounded-none text-xs font-medium bg-info-muted text-info">
                                                                 {group.transaction.moneda}
                                                             </span>
                                                         )}

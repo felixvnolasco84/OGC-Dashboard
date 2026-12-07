@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { AlertTriangle, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   children: ReactNode;
@@ -46,40 +47,49 @@ export class ModalErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="fixed inset-0 bg-inverse bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-card rounded-lg shadow-xl max-w-md w-full p-6">
+        <div
+          data-square-modal=""
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="modal-error-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay/50 p-4"
+        >
+          <div className="w-full max-w-md border border-border bg-card p-6 shadow-xl">
             <div className="flex items-start gap-3">
-              <div className="flex-shrink-0">
-                <AlertTriangle className="h-6 w-6 text-red-500" />
+              <div className="shrink-0">
+                <AlertTriangle className="h-6 w-6 text-destructive" aria-hidden="true" />
               </div>
-              <div className="flex-1">
-                <h3 className="text-lg font-semibold text-foreground">
+              <div className="min-w-0 flex-1">
+                <h3 id="modal-error-title" className="text-lg font-semibold text-foreground">
                   Ocurrió un error inesperado
                 </h3>
-                <p className="text-sm text-muted-foreground mt-2">
+                <p className="mt-2 text-sm text-muted-foreground">
                   No fue posible mostrar este formulario. Por favor cierra esta
                   ventana e inténtalo de nuevo. Si el problema persiste,
                   contacta al equipo de soporte con los siguientes detalles:
                 </p>
-                <pre className="mt-3 text-xs bg-background border border-border rounded p-3 overflow-auto max-h-48 text-red-700">
+                <pre className="mt-3 max-h-48 overflow-auto border border-border bg-background p-3 text-xs text-destructive whitespace-pre-wrap break-words">
                   {this.state.error?.message || "Error desconocido"}
                 </pre>
               </div>
-              <button
+              <Button
+                type="button"
+                variant="ghost"
+                size="iconSm"
                 onClick={this.handleDismiss}
-                className="p-2 hover:bg-muted rounded-lg transition-colors"
                 aria-label="Cerrar"
               >
-                <X className="h-5 w-5 text-muted-foreground" />
-              </button>
+                <X className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+              </Button>
             </div>
             <div className="mt-6 flex justify-end">
-              <button
+              <Button
+                type="button"
+                variant="inverse"
                 onClick={this.handleDismiss}
-                className="px-4 py-2 bg-inverse text-on-color rounded-lg hover:bg-inverse transition-colors"
               >
                 Cerrar
-              </button>
+              </Button>
             </div>
           </div>
         </div>

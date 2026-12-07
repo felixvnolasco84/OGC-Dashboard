@@ -210,7 +210,7 @@ try {
     const close =
       module === "photo"
         ? page.getByRole("button", { name: "Cerrar comentarios" })
-        : page.getByRole("button", { name: "Close", exact: true });
+        : page.getByRole("button", { name: "Cerrar", exact: true });
     await close.click();
     await page
       .getByRole("alertdialog", { name: "¿Descartar el borrador?" })
@@ -380,7 +380,7 @@ try {
     const close =
       module === "photo"
         ? page.getByRole("button", { name: "Cerrar comentarios" })
-        : page.getByRole("button", { name: "Close", exact: true });
+        : page.getByRole("button", { name: "Cerrar", exact: true });
     await close.click();
     assert.equal(await page.locator("[data-comment-panel]").count(), 1);
     assert.equal(await count(page), 1);
@@ -544,7 +544,7 @@ try {
       .getByRole("status")
       .filter({ hasText: "Comentario actualizado" })
       .waitFor();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Cerrar", exact: true }).click();
     assert.match(
       await marker.getAttribute("aria-label"),
       /Aviso actualizado en el Gantt, 13\/10\/2026 a 20\/10\/2026/,
@@ -563,7 +563,7 @@ try {
       .getByRole("status")
       .filter({ hasText: "Comentario eliminado" })
       .waitFor();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Cerrar", exact: true }).click();
     assert.equal(await marker.count(), 0);
     checks.push(
       "program: keyboard Gantt marker, reactive text/date update and marker deletion",

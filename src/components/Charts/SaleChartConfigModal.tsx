@@ -214,7 +214,7 @@ export default function SaleChartConfigModal({
 
           {/* Partidas Filter */}
           <div className="space-y-2">
-            <Label>Filtrar por Partidas (Nivel 1)</Label>
+            <p className="text-sm font-medium leading-none">Filtrar por Partidas (Nivel 1)</p>
             <div className="border rounded-lg p-3 max-h-40 overflow-y-auto">
               {availablePartidas.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Cargando...</p>
@@ -227,15 +227,16 @@ export default function SaleChartConfigModal({
                       onClick={() =>
                         toggleSelection(partida, selectedPartidas, setSelectedPartidas)
                       }
+                      aria-pressed={selectedPartidas.includes(partida)}
                       className={`w-full text-left px-3 py-1.5 text-sm rounded transition-colors ${selectedPartidas.includes(partida)
-                        ? "bg-blue-100 text-blue-900"
+                        ? "bg-info-muted text-info"
                         : "hover:bg-muted"
                         }`}
                     >
                       <div className="flex items-center justify-between">
                         <span>{partida}</span>
                         {selectedPartidas.includes(partida) && (
-                          <Check className="h-4 w-4 text-blue-600" />
+                          <Check className="h-4 w-4 text-info" aria-hidden="true" />
                         )}
                       </div>
                     </button>
@@ -252,7 +253,7 @@ export default function SaleChartConfigModal({
 
           {/* Familias Filter */}
           <div className="space-y-2">
-            <Label>Filtrar por Familias (Nivel 2)</Label>
+            <p className="text-sm font-medium leading-none">Filtrar por Familias (Nivel 2)</p>
             <div className="border rounded-lg p-3 max-h-40 overflow-y-auto">
               {availableFamilias.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Cargando...</p>
@@ -265,15 +266,16 @@ export default function SaleChartConfigModal({
                       onClick={() =>
                         toggleSelection(familia, selectedFamilias, setSelectedFamilias)
                       }
+                      aria-pressed={selectedFamilias.includes(familia)}
                       className={`w-full text-left px-3 py-1.5 text-sm rounded transition-colors ${selectedFamilias.includes(familia)
-                        ? "bg-green-100 text-green-900"
+                        ? "bg-success-muted text-success"
                         : "hover:bg-muted"
                         }`}
                     >
                       <div className="flex items-center justify-between">
                         <span>{familia}</span>
                         {selectedFamilias.includes(familia) && (
-                          <Check className="h-4 w-4 text-green-600" />
+                          <Check className="h-4 w-4 text-success" aria-hidden="true" />
                         )}
                       </div>
                     </button>
@@ -290,7 +292,7 @@ export default function SaleChartConfigModal({
 
           {/* Sub-Partidas Filter */}
           <div className="space-y-2">
-            <Label>Filtrar por Sub-Partidas (Nivel 3)</Label>
+            <p className="text-sm font-medium leading-none">Filtrar por Sub-Partidas (Nivel 3)</p>
             <div className="border rounded-lg p-3 max-h-40 overflow-y-auto">
               {availableSubPartidas.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Cargando...</p>
@@ -303,15 +305,16 @@ export default function SaleChartConfigModal({
                       onClick={() =>
                         toggleSelection(subPartida, selectedSubPartidas, setSelectedSubPartidas)
                       }
+                      aria-pressed={selectedSubPartidas.includes(subPartida)}
                       className={`w-full text-left px-3 py-1.5 text-sm rounded transition-colors ${selectedSubPartidas.includes(subPartida)
-                        ? "bg-purple-100 text-purple-900"
+                        ? "bg-secondary text-secondary-foreground"
                         : "hover:bg-muted"
                         }`}
                     >
                       <div className="flex items-center justify-between">
                         <span>{subPartida}</span>
                         {selectedSubPartidas.includes(subPartida) && (
-                          <Check className="h-4 w-4 text-purple-600" />
+                          <Check className="h-4 w-4 text-foreground" aria-hidden="true" />
                         )}
                       </div>
                     </button>
@@ -330,8 +333,8 @@ export default function SaleChartConfigModal({
           {saveMessage && (
             <div
               className={`p-3 rounded-lg flex items-center gap-2 ${saveMessage.type === "success"
-                ? "bg-green-50 text-green-900"
-                : "bg-red-50 text-red-900"
+                ? "bg-success-muted text-success"
+                : "bg-danger-muted text-danger"
                 }`}
             >
               {saveMessage.type === "success" ? (

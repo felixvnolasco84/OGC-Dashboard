@@ -57,7 +57,8 @@ export default function BitacoraCalendarView({ proyectoId, logEntries, canCreate
                 type="button"
                 aria-label={`Agregar reporte para el ${day} de ${monthNames[month]} de ${year}`}
                 variant="calendarDay"
-                size="calendarDay"
+                size="bare"
+                fullWidth
                 onClick={() => onOpenModal({ proyectoId, mode: "create", fecha: dateKey(day) })}
               >
                 <span>{day}</span><Plus aria-hidden="true" className="!size-3 text-muted-foreground" />

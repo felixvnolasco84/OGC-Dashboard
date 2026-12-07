@@ -1,4 +1,5 @@
 import { Table } from "@/components/ui/table";
+import { formatCurrency as formatCurrencyBase } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 export type TopVariancePartida = {
@@ -22,29 +23,12 @@ const toFiniteNumber = (value: unknown) => {
     return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const getSafeCurrency = (currency: string) => {
-    if (!/^[A-Z]{3}$/.test(currency)) return "MXN";
-
-    try {
-        new Intl.NumberFormat("es-MX", { style: "currency", currency }).format(0);
-        return currency;
-    } catch {
-        return "MXN";
-    }
-};
-
-const formatCurrency = (value: number, currency = "MXN", includeCurrency = true) => {
-    const amount = toFiniteNumber(value);
-    const safeCurrency = getSafeCurrency(currency);
-    const formatted = new Intl.NumberFormat("es-MX", {
-        style: "currency",
-        currency: safeCurrency,
+const formatCurrency = (value: number, currency = "MXN", includeCurrency = true) =>
+    formatCurrencyBase(Math.abs(toFiniteNumber(value)), currency, {
         minimumFractionDigits: 0,
         maximumFractionDigits: 0,
-    }).format(Math.abs(amount));
-
-    return includeCurrency ? `${formatted} ${safeCurrency}` : formatted;
-};
+        includeCurrency,
+    });
 
 const formatVariance = (value: number, currency = "MXN") => {
     const amount = toFiniteNumber(value);
@@ -117,8 +101,8 @@ export default function TopVariancePartidasTable({
                                     <td
                                         className={cn(
                                             "px-6 py-6 text-left text-base  font-normal tabular-nums whitespace-nowrap",
-                                            row.varianza < 0 && "text-[#8F2F2F]",
-                                            row.varianza > 0 && "text-[#2E6E3B]"
+                                            row.varianza < 0 && "text-danger",
+                                            row.varianza > 0 && "text-success"
                                         )}
                                     >
                                         {formatVariance(row.varianza, currency)}

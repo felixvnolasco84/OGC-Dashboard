@@ -1,6 +1,7 @@
 import { BudgetOriginalDialog } from "@/components/Presupuesto/BudgetOriginal";
 import { Table } from "@/components/ui/table";
 import { ResponsiveCurrency } from "@/components/ui/responsive-currency";
+import { formatCurrencyCompact } from "@/lib/money";
 import { Link } from "react-router";
 import { useRef, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
@@ -46,6 +47,7 @@ import {
   NO_PROJECT_LOCATION_LABEL,
 } from "@/lib/project-locations";
 import ProjectLocationsModal from "@/components/modals/project-locations-modal";
+import { PageHeader } from "@/components/ui/page-header";
 
 type LocationFilter = string;
 
@@ -84,22 +86,16 @@ export default function ProyectosTablePage() {
     return matchesSearch && matchesLocation;
   });
 
-  const formatCurrency = (amount: number) => {
-    const compact = new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency: "MXN",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    }).format(amount);
-    return <ResponsiveCurrency amount={amount} compact={compact} />;
-  };
+  const formatCurrency = (amount: number) => (
+    <ResponsiveCurrency amount={amount} compact={formatCurrencyCompact(amount)} />
+  );
 
   const getStatusColor = (status?: string) => {
     switch (status) {
       case "Activo":
-        return "bg-green-50 text-green-700 border-green-200";
+        return "bg-success-muted text-success border-success-border";
       case "Cancelado":
-        return "bg-red-50 text-red-700 border-red-200";
+        return "bg-danger-muted text-danger border-danger-border";
       case "Entregado":
         return "bg-muted text-foreground border-border";
       default:
@@ -128,56 +124,54 @@ export default function ProyectosTablePage() {
       <div className="max-w-full mx-auto  py-8 text-left">
 
         <div className="flex flex-col gap-4 px-4 sm:px-6 xl:px-12">
-          <div className="mb-8 responsive-header">
-            <div>
-              <h1 className="text-3xl font-normal text-foreground mb-2">Proyectos</h1>
-              <p className="text-sm text-muted-foreground">
-                Gestiona y consulta todos tus proyectos de construcción
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                type="button"
-                onClick={() => addProyectoModal.onOpen()}
-                size="action"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Nuevo proyecto
-              </Button>
-              <DropdownMenu open={actionsOpen} onOpenChange={setActionsOpen}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    ref={actionsTriggerRef}
-                    type="button"
-                    variant="outline"
-                    size="actionIcon"
-                    aria-label="Acciones de proyectos"
-                  >
-                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  sideOffset={6}
-                  className="w-64 max-w-[calc(100vw-2rem)] rounded-none [&_[role=menuitem]]:min-h-11 sm:[&_[role=menuitem]]:min-h-9"
-                  onCloseAutoFocus={() => {
-                    // Open dialogs after the menu has unmounted and restored focus.
-                    const action = pendingActionRef.current;
-                    pendingActionRef.current = null;
-                    if (action) window.setTimeout(action, 0);
-                  }}
+          <PageHeader
+            className="mb-8"
+            title="Proyectos"
+            description="Gestiona y consulta todos tus proyectos de construcción"
+            actions={
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  onClick={() => addProyectoModal.onOpen()}
+                  size="action"
                 >
-                  {currentUser?.role === "admin" && <>
-                    <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Consultar</DropdownMenuLabel>
-                    <DropdownMenuGroup aria-label="Consultar">
-                      <DropdownMenuItem onSelect={() => runAfterActionsClose(() => setCreationHistoryOpen(true))}>
-                        <History aria-hidden="true" />
-                        Historial de creaciones
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Nuevo proyecto
+                </Button>
+                <DropdownMenu open={actionsOpen} onOpenChange={setActionsOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      ref={actionsTriggerRef}
+                      type="button"
+                      variant="outline"
+                      size="actionIcon"
+                      aria-label="Acciones de proyectos"
+                    >
+                      <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={6}
+                    className="w-64 max-w-[calc(100vw-2rem)] rounded-none [&_[role=menuitem]]:min-h-11 sm:[&_[role=menuitem]]:min-h-9"
+                    onCloseAutoFocus={() => {
+                      // Open dialogs after the menu has unmounted and restored focus.
+                      const action = pendingActionRef.current;
+                      pendingActionRef.current = null;
+                      if (action) window.setTimeout(action, 0);
+                    }}
+                  >
+                    {currentUser?.role === "admin" && <>
+                      <DropdownMenuLabel className="text-2xs uppercase text-muted-foreground">Consultar</DropdownMenuLabel>
+                      <DropdownMenuGroup aria-label="Consultar">
+                        <DropdownMenuItem onSelect={() => runAfterActionsClose(() => setCreationHistoryOpen(true))}>
+                          <History aria-hidden="true" />
+                          Historial de creaciones
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
                     <DropdownMenuSeparator />
                   </>}
-                  <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Importar</DropdownMenuLabel>
+                  <DropdownMenuLabel className="text-2xs uppercase text-muted-foreground">Importar</DropdownMenuLabel>
                   <DropdownMenuGroup aria-label="Importar">
                     <DropdownMenuItem onSelect={() => runAfterActionsClose(() => uploadTransactionsModal.onOpen())}>
                       <Upload aria-hidden="true" />
@@ -185,7 +179,7 @@ export default function ProyectosTablePage() {
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
-                  <DropdownMenuLabel className="text-[10px] uppercase text-muted-foreground">Configuración</DropdownMenuLabel>
+                  <DropdownMenuLabel className="text-2xs uppercase text-muted-foreground">Configuración</DropdownMenuLabel>
                   <DropdownMenuGroup aria-label="Configuración">
                     <DropdownMenuItem onSelect={() => runAfterActionsClose(() => setLocationsModalOpen(true))}>
                       <Settings2 aria-hidden="true" />
@@ -195,13 +189,13 @@ export default function ProyectosTablePage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-
-          </div>
+            }
+          />
 
           {/* Search Bar */}
           <div className="mb-8 flex flex-col gap-3 md:flex-row">
             <div className="relative flex-1">
-              <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-disabled-foreground h-5 w-5" />
+              <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-subtle-foreground h-5 w-5" aria-hidden="true" />
               <Input
                 type="text"
                 placeholder="Buscar..."
@@ -335,7 +329,7 @@ export default function ProyectosTablePage() {
                       <DropdownMenu modal={false}>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={`Acciones de ${project.nombre}`}>
-                            <MoreVertical className="h-4 w-4 text-disabled-foreground" />
+                            <MoreVertical className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent className="w-48">
@@ -375,7 +369,7 @@ export default function ProyectosTablePage() {
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
-              className="bg-red-600 hover:bg-red-700"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Eliminar
             </AlertDialogAction>

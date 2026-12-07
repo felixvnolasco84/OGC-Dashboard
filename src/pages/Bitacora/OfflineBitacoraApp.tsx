@@ -7,10 +7,14 @@ import BitacoraModal from "@/components/Bitacora/BitacoraModal";
 import { Button } from "@/components/ui/button";
 import { OfflineBitacoraRepositoryProvider } from "@/lib/bitacora-offline/context";
 import type { OfflineProfile } from "@/lib/bitacora-offline/types";
+import { APP_TITLE } from "@/lib/document-title";
 import BitacoraPage from "./BitacoraPage";
 
 export function OfflineBitacoraApp({ projectId, profile, client }: { projectId: string; profile: OfflineProfile; client?: ConvexReactClient }) {
   const reloadRequested = useRef(false);
+  useEffect(() => {
+    document.title = `Bitácora (Sin conexión) | ${APP_TITLE}`;
+  }, []);
   useEffect(() => {
     const reconnect = () => {
       if (reloadRequested.current || !navigator.onLine || (client && !client.connectionState().isWebSocketConnected)) return;
@@ -39,6 +43,9 @@ export function OfflineBitacoraApp({ projectId, profile, client }: { projectId: 
 
 export function OfflineAccessBlocked({ expired = false, reason = expired ? "expired" : "module" }: { expired?: boolean; reason?: "expired" | "missing" | "storage" | "module" }) {
   const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    document.title = `Bitácora sin conexión | ${APP_TITLE}`;
+  }, []);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener("online", update); window.addEventListener("offline", update);

@@ -15,6 +15,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -144,6 +145,10 @@ export default function IngresosModal() {
 
   // Bulk Excel upload state
   const [showBulkUpload, setShowBulkUpload] = useState(false);
+  const [pendingDeleteRow, setPendingDeleteRow] = useState<IncomeTableRow | null>(null);
+  const [voidTargetRow, setVoidTargetRow] = useState<Extract<IncomeTableRow, { source: "ogc" }> | null>(null);
+  const [voidReason, setVoidReason] = useState("Eliminado desde presupuesto");
+  const [isDeletingRow, setIsDeletingRow] = useState(false);
   // Queries
   const ingresos = useQuery(
     api.ingresos.getByProyecto,
@@ -403,35 +408,46 @@ export default function IngresosModal() {
     }
   };
 
-  const handleDelete = async (row: IncomeTableRow) => {
+  const handleDelete = (row: IncomeTableRow) => {
     if (!canManageIngresos) return;
     if (row.source === "ogc") {
-      const reason = window.prompt("Motivo para anular este ingreso OGC:", "Eliminado desde presupuesto");
-      if (!reason?.trim()) return;
-
-      try {
-        await voidOgcMovement({ id: row.id, reason });
-        toast.success("Ingreso OGC anulado");
-      } catch (error) {
-        console.error("Error voiding OGC ingreso:", error);
-        toast.error("Error al anular ingreso OGC", {
-          description: error instanceof Error ? error.message : "Ocurrió un error inesperado.",
-        });
-      }
+      setVoidReason("Eliminado desde presupuesto");
+      setVoidTargetRow(row);
       return;
     }
+    setPendingDeleteRow(row);
+  };
 
-    if (!confirm("¿Estás seguro de eliminar este ingreso y sus documentos?")) return;
-
+  const confirmVoidOgc = async () => {
+    if (!voidTargetRow || !voidReason.trim()) return;
+    setIsDeletingRow(true);
     try {
-      // Delete associated documents first
-      await deleteIngresoDocuments({ ingreso_id: row.id });
-      // Then delete the ingreso
-      await deleteIngreso({ id: row.id });
+      await voidOgcMovement({ id: voidTargetRow.id, reason: voidReason.trim() });
+      toast.success("Ingreso OGC anulado");
+      setVoidTargetRow(null);
+    } catch (error) {
+      console.error("Error voiding OGC ingreso:", error);
+      toast.error("Error al anular ingreso OGC", {
+        description: error instanceof Error ? error.message : "Ocurrió un error inesperado.",
+      });
+    } finally {
+      setIsDeletingRow(false);
+    }
+  };
+
+  const confirmDeleteIngreso = async () => {
+    if (!pendingDeleteRow || pendingDeleteRow.source !== "ingresos") return;
+    setIsDeletingRow(true);
+    try {
+      await deleteIngresoDocuments({ ingreso_id: pendingDeleteRow.id });
+      await deleteIngreso({ id: pendingDeleteRow.id });
       toast.success("Ingreso eliminado");
+      setPendingDeleteRow(null);
     } catch (error) {
       console.error("Error deleting ingreso:", error);
       toast.error("Error al eliminar ingreso");
+    } finally {
+      setIsDeletingRow(false);
     }
   };
 
@@ -478,10 +494,10 @@ export default function IngresosModal() {
   const isLoadingList = ingresos === undefined || ogcIngresos === undefined;
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
+      <DialogContent data-square-modal=""
         ref={dialogContentRef}
-        data-square-modal=""
         variant="ledger"
       >
         <DialogHeader variant="ledger">
@@ -509,9 +525,10 @@ export default function IngresosModal() {
                   type="button"
                   variant="quiet"
                   size="iconSm"
+                  aria-label="Cerrar formulario"
                   onClick={handleCancelForm}
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </div>
               <form onSubmit={handleSubmit} className="space-y-5 px-6 py-5">
@@ -559,7 +576,7 @@ export default function IngresosModal() {
                       <DropdownMenuTrigger asChild>
                         <Button
                           variant="date"
-                          size="fullField"
+                          size="field" fullWidth
                         >
                           <CalendarIcon className="mr-2 h-4 w-4 text-muted-foreground" />
                           {formData.fecha || "Seleccionar fecha"}
@@ -610,7 +627,7 @@ export default function IngresosModal() {
                               <div className="min-w-0 flex-1"><Button
                                 type="button"
                                 variant="entry"
-                                size="entry"
+                                size="bare" fullWidth
                                 onClick={() => doc.url && window.open(doc.url, "_blank")}
                               >
                                 <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -618,7 +635,7 @@ export default function IngresosModal() {
                                   <p className="truncate text-sm font-medium text-foreground">{doc.nombre}</p>
                                   <p className="text-xs text-muted-foreground">{doc.type}</p>
                                 </div>
-                                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-disabled-foreground" />
+                                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
                               </Button></div>
                               <div className="flex shrink-0 gap-1">
                                 <input
@@ -639,6 +656,7 @@ export default function IngresosModal() {
                                   type="button"
                                   variant="outline"
                                   size="iconSm"
+                                  aria-label="Reemplazar documento"
                                   title="Reemplazar documento"
                                   disabled={isReplacingDocument}
                                   onClick={() => {
@@ -721,9 +739,10 @@ export default function IngresosModal() {
                                       type="button"
                                       variant="destructive"
                                       size="iconSm"
+                                      aria-label="Eliminar documento"
                                       title="Eliminar documento"
                                     >
-                                      <Trash2 className="h-3.5 w-3.5" />
+                                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                     </Button>
                                   </AlertDialogTrigger>
                                   <AlertDialogContent data-square-modal="">
@@ -761,9 +780,9 @@ export default function IngresosModal() {
                     ) : (
                       <div className="space-y-3">
                         <div className="space-y-1.5">
-                          <Label variant="caption">Tipo de documento</Label>
+                          <Label htmlFor="ingreso-doc-type" variant="caption">Tipo de documento</Label>
                           <Select value={documentType} onValueChange={setDocumentType}>
-                            <SelectTrigger>
+                            <SelectTrigger id="ingreso-doc-type">
                               <SelectValue placeholder="Seleccionar tipo" />
                             </SelectTrigger>
                             <SelectContent data-square-modal="">
@@ -778,7 +797,7 @@ export default function IngresosModal() {
                         {documentType && (
                           <div className="space-y-3">
                             <div className="space-y-1.5">
-                              <Label variant="caption">Archivo</Label>
+                              <Label htmlFor="ingreso-doc-file" variant="caption">Archivo</Label>
                               {documentFile ? (
                                 <div className="flex items-center justify-between gap-3 border border-border bg-muted/40 px-3 py-2.5">
                                   <div className="flex min-w-0 items-center gap-2">
@@ -800,10 +819,11 @@ export default function IngresosModal() {
                                   </Button>
                                 </div>
                               ) : (
-                                <label className="flex cursor-pointer items-center justify-center gap-2 border border-dashed border-border px-3 py-5 text-sm text-muted-foreground hover:bg-muted/30">
-                                  <Upload className="h-4 w-4 text-disabled-foreground" />
+                                <label htmlFor="ingreso-doc-file" className="flex cursor-pointer items-center justify-center gap-2 border border-dashed border-border px-3 py-5 text-sm text-muted-foreground hover:bg-muted/30">
+                                  <Upload className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
                                   Seleccionar archivo
                                   <input
+                                    id="ingreso-doc-file"
                                     type="file"
                                     className="sr-only"
                                     onChange={(e) => {
@@ -822,10 +842,11 @@ export default function IngresosModal() {
                             </div>
 
                             <div className="space-y-1.5">
-                              <Label variant="caption">
+                              <Label htmlFor="ingreso-doc-description" variant="caption">
                                 Descripción del documento
                               </Label>
                               <Input
+                                id="ingreso-doc-description"
                                 placeholder="Opcional"
                                 value={documentDescription}
                                 onChange={(e) => setDocumentDescription(e.target.value)}
@@ -989,12 +1010,14 @@ export default function IngresosModal() {
                                   const doc = docs[0];
                                   return (
                                     <Button
+                                      type="button"
                                       variant="quiet"
                                       size="iconXs"
+                                      aria-label={`Ver ${doc.nombre}`}
                                       onClick={() => doc.url && window.open(doc.url, "_blank")}
                                       title={doc.nombre}
                                     >
-                                      <FileText className="h-4 w-4" />
+                                      <FileText className="h-4 w-4" aria-hidden="true" />
                                     </Button>
                                   );
                                 }
@@ -1006,20 +1029,21 @@ export default function IngresosModal() {
                                       rel="noopener noreferrer"
                                       className="inline-flex h-7 w-7 items-center justify-center text-muted-foreground hover:text-foreground"
                                       title="Ver documento"
+                                      aria-label="Ver documento"
                                     >
-                                      <FileText className="h-4 w-4" />
+                                      <FileText className="h-4 w-4" aria-hidden="true" />
                                     </a>
                                   );
                                 }
-                                return <span className="text-disabled-foreground">—</span>;
+                                return <span className="text-subtle-foreground">—</span>;
                               })()}
                             </TableCell>
                             <TableCell variant="ledger">
                               {row.source === "ingresos" && <IngresoSourceDialog ingresoId={row.id} />}
                               {canManageIngresos && <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="quiet" size="iconXs">
-                                    <MoreHorizontal className="h-4 w-4" />
+                                  <Button type="button" variant="quiet" size="iconXs" aria-label="Acciones del ingreso">
+                                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                                   </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent data-square-modal="" align="end">
@@ -1036,7 +1060,7 @@ export default function IngresosModal() {
                                     </DropdownMenuItem>
                                   )}
                                   <DropdownMenuItem
-                                    onClick={() => handleDelete(row)}
+                                    onSelect={() => handleDelete(row)}
                                     variant="destructive"
                                   >
                                     <Trash2 className="mr-2 h-4 w-4" />
@@ -1053,7 +1077,7 @@ export default function IngresosModal() {
                 </div>
               ) : (
                 <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
-                  <FileText className="h-7 w-7 text-disabled-foreground" />
+                  <FileText className="h-7 w-7 text-subtle-foreground" aria-hidden="true" />
                   <p className="mt-3 text-sm font-medium text-foreground">No hay ingresos registrados</p>
                   <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                     {canManageIngresos
@@ -1070,5 +1094,59 @@ export default function IngresosModal() {
         </div>
       </DialogContent>
     </Dialog>
+    <AlertDialog
+      open={pendingDeleteRow !== null}
+      onOpenChange={(open) => { if (!open && !isDeletingRow) setPendingDeleteRow(null); }}
+    >
+      <AlertDialogContent data-square-modal="">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Eliminar ingreso</AlertDialogTitle>
+          <AlertDialogDescription>
+            ¿Estás seguro de eliminar este ingreso y sus documentos? Esta acción no se puede deshacer.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isDeletingRow}>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={isDeletingRow}
+            onClick={() => void confirmDeleteIngreso()}
+          >
+            {isDeletingRow ? "Eliminando..." : "Eliminar"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    <Dialog
+      open={voidTargetRow !== null}
+      onOpenChange={(open) => { if (!open && !isDeletingRow) setVoidTargetRow(null); }}
+    >
+      <DialogContent data-square-modal="">
+        <DialogHeader>
+          <DialogTitle>Anular ingreso OGC</DialogTitle>
+          <DialogDescription>
+            Indica el motivo para anular este movimiento de ingreso OGC.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor="void-ogc-reason">Motivo de anulación</Label>
+          <Input
+            id="void-ogc-reason"
+            value={voidReason}
+            onChange={(event) => setVoidReason(event.target.value)}
+            disabled={isDeletingRow}
+          />
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={isDeletingRow} onClick={() => setVoidTargetRow(null)}>
+            Cancelar
+          </Button>
+          <Button type="button" variant="destructive" disabled={isDeletingRow || !voidReason.trim()} onClick={() => void confirmVoidOgc()}>
+            {isDeletingRow ? "Anulando..." : "Anular ingreso"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

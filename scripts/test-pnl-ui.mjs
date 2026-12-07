@@ -326,7 +326,7 @@ try {
     await openLedger(page);
     await expect(ledger.getByText("Movimiento CDMX de prueba", { exact: true })).toBeVisible();
     await expect(ledger.getByText("Movimiento Cabos de prueba", { exact: true })).toHaveCount(0);
-    await ledger.getByRole("button", { name: "Close", exact: true }).click();
+    await ledger.getByRole("button", { name: "Cerrar", exact: true }).click();
     await expect(tools).toBeFocused();
     await page.getByRole("button", { name: "Cargar movimientos", exact: true }).click();
     const upload = page.getByRole("dialog", { name: "Cargar movimientos OGC", exact: true });

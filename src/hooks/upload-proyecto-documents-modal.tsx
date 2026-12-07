@@ -1,43 +1,26 @@
-import { create } from "zustand";
 import { Id } from "../../convex/_generated/dataModel";
+import { createPayloadModalStore } from "./create-modal-store";
 
 type UploadProyectoDocumentsModalOptions = {
-    files?: File[];
-    folderId?: Id<"document_folders">;
-    transactionId?: Id<"transacciones">;
+  files?: File[];
+  folderId?: Id<"document_folders">;
+  transactionId?: Id<"transacciones">;
 };
 
-interface UploadProyectoDocumentsModalStore {
-    isOpen: boolean;
-    proyectoId?: Id<"desarrollos">;
-    transactionId?: Id<"transacciones">;
-    folderId?: Id<"document_folders">;
-    initialFiles: File[];
-    onOpen: (
-        proyectoId: Id<"desarrollos">,
-        options?: UploadProyectoDocumentsModalOptions,
-    ) => void;
-    onClose: () => void;
-}
-
-export const useUploadProyectoDocumentsModal = create<UploadProyectoDocumentsModalStore>((set) => ({
-    isOpen: false,
-    proyectoId: undefined,
-    transactionId: undefined,
-    folderId: undefined,
-    initialFiles: [],
-    onOpen: (proyectoId, options = {}) => set({
-        isOpen: true,
-        proyectoId,
-        transactionId: options.transactionId,
-        folderId: options.folderId,
-        initialFiles: options.files || [],
-    }),
-    onClose: () => set({
-        isOpen: false,
-        proyectoId: undefined,
-        transactionId: undefined,
-        folderId: undefined,
-        initialFiles: [],
-    }),
-}));
+export const useUploadProyectoDocumentsModal = createPayloadModalStore(
+  {
+    proyectoId: undefined as Id<"desarrollos"> | undefined,
+    transactionId: undefined as Id<"transacciones"> | undefined,
+    folderId: undefined as Id<"document_folders"> | undefined,
+    initialFiles: [] as File[],
+  },
+  (
+    proyectoId: Id<"desarrollos">,
+    options: UploadProyectoDocumentsModalOptions = {},
+  ) => ({
+    proyectoId,
+    transactionId: options.transactionId,
+    folderId: options.folderId,
+    initialFiles: options.files || [],
+  }),
+);

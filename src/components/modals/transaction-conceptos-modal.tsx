@@ -19,6 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useTransactionConceptosModal } from "@/hooks/transaction-conceptos-modal";
+import { formatCurrency as formatCurrencyBase, formatDate } from "@/lib/format";
 
 type Partida = {
   _id: Id<"partidas">;
@@ -38,16 +39,6 @@ type LineItem = {
   partida?: Partida;
 };
 
-function formatDate(value?: string) {
-  if (!value) return "—";
-
-  return new Date(value.split("/").reverse().join("-")).toLocaleDateString("es-MX", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
 export default function TransactionConceptosModal() {
   const { isOpen, onClose, transactionId } = useTransactionConceptosModal();
 
@@ -56,17 +47,7 @@ export default function TransactionConceptosModal() {
     isOpen && transactionId ? { id: transactionId } : "skip"
   );
 
-  const formatCurrency = (amount: number) => {
-    const currency = /^[A-Z]{3}$/.test(transaction?.moneda || "")
-      ? transaction?.moneda || "MXN"
-      : "MXN";
-    return new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  };
+  const formatCurrency = (amount: number) => formatCurrencyBase(amount, transaction?.moneda || "MXN");
 
   const lineItemsTotal = transaction?.lineItems?.reduce(
     (sum: number, item: LineItem) => sum + item.monto,
@@ -109,7 +90,7 @@ export default function TransactionConceptosModal() {
             <div className="border-b border-border px-6 py-4"><p className="text-xs text-muted-foreground">Concepto</p><p className="mt-1 break-words text-sm">{transaction.concepto_adicional || "—"}</p></div>
             {!transaction.lineItems || transaction.lineItems.length === 0 ? (
               <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
-                <ListChecks className="h-7 w-7 text-disabled-foreground" />
+                <ListChecks className="h-7 w-7 text-subtle-foreground" />
                 <p className="mt-3 text-sm font-medium text-foreground">Sin conceptos</p>
                 <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                   Esta transacción todavía no tiene conceptos registrados.

@@ -72,7 +72,7 @@ export default function FeeConceptEditor({ value, approved, partidas, currency, 
           <Label htmlFor={`source-${kind}`}>Partida de {FEE_CONCEPT_LABELS[kind]}</Label>
           <Select value={current.partida_id || undefined} onValueChange={id => update(kind, { partida_id: id as Id<"partidas"> })}>
             <SelectTrigger id={`source-${kind}`}><SelectValue placeholder="Selecciona una partida" /></SelectTrigger>
-            <SelectContent>{roots.map(root => <SelectItem key={root._id} value={root._id}>{root.nombre}</SelectItem>)}</SelectContent>
+            <SelectContent data-square-modal="">{roots.map(root => <SelectItem key={root._id} value={root._id}>{root.nombre}</SelectItem>)}</SelectContent>
           </Select>
           <ConceptExclusions concept={current} roots={roots} currency={currency} onChange={ids => update(kind, { excluded_partidas: ids })} />
           {calculation && <dl className="space-y-1 text-sm" aria-live="polite">

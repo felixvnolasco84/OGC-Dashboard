@@ -24,6 +24,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export default function SalesProjectManagementPage() {
   const salesProjects = useQuery(api.sales_projects.getAll);
@@ -170,31 +172,23 @@ export default function SalesProjectManagementPage() {
   };
 
   if (!salesProjects) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
-      </div>
-    );
+    return <PageSkeleton variant="cards" label="Cargando proyectos de ventas..." className="max-w-7xl mx-auto" />;
   }
 
   return (
     <div className="bg-card min-h-screen">
       <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="mb-8 responsive-header">
-          <div>
-            <h1 className="text-3xl font-normal text-foreground mb-2">
-              Gestión de Proyectos de Ventas
-            </h1>
-            <p className="text-muted-foreground">
-              Administra los proyectos de ventas y sus configuraciones
-            </p>
-          </div>
-          <Button size="action" onClick={handleCreateNew}>
-            <Plus className="h-4 w-4" />
-            Nuevo Proyecto
-          </Button>
-        </div>
+        <PageHeader
+          className="mb-8"
+          title="Gestión de Proyectos de Ventas"
+          description="Administra los proyectos de ventas y sus configuraciones"
+          actions={
+            <Button size="action" onClick={handleCreateNew}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Nuevo Proyecto
+            </Button>
+          }
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Projects List */}
@@ -207,16 +201,17 @@ export default function SalesProjectManagementPage() {
                 {salesProjects.map((project) => (
                   <button
                     key={project._id}
+                    type="button"
                     onClick={() => handleProjectSelect(project._id)}
                     className={`w-full text-left p-3 rounded-lg border transition-colors ${
                       selectedProject === project._id
-                        ? "border-blue-500 bg-blue-50"
+                        ? "border-info bg-info-muted"
                         : "border-border hover:border-border-strong"
                     }`}
                   >
                     <div className="flex items-start gap-3">
                       <div className="mt-0.5">
-                        <Building2 className="h-4 w-4 text-muted-foreground" />
+                        <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-foreground truncate">
@@ -226,7 +221,7 @@ export default function SalesProjectManagementPage() {
                           {project.status || "Activo"}
                         </p>
                         {project.comision_porcentaje !== undefined && (
-                          <p className="text-xs text-blue-600 mt-1">
+                          <p className="text-xs text-info mt-1">
                             Comisión: {project.comision_porcentaje}%
                           </p>
                         )}

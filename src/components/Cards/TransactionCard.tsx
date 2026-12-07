@@ -79,15 +79,15 @@ export default function TransactionCard({
       <div className="p-4 border-b border-border-strong leading-none">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 flex-1">
-            <div className={`w-12 h-12 rounded-md flex items-center justify-center ${isPagado ? 'bg-[#E0F0E2]' : 'bg-orange-100'
+            <div className={`w-12 h-12 rounded-md flex items-center justify-center ${isPagado ? 'bg-success-muted' : 'bg-warning-muted'
               }`}>
               {isPagado ? (
-                <div className="w-fit bg-green-800 rounded-full p-0.5">
-                  <Check className="w-4 h-4 text-on-color" />
+                <div className="w-fit bg-success rounded-full p-0.5">
+                  <Check className="w-4 h-4 text-on-color" aria-hidden="true" />
                 </div>
               ) : (
-                <div className="w-fit bg-orange-800 rounded-full p-0.5">
-                  <Lock className="w-4 h-4 text-on-color" />
+                <div className="w-fit bg-warning rounded-full p-0.5">
+                  <Lock className="w-4 h-4 text-on-color" aria-hidden="true" />
                 </div>
               )}
             </div>
@@ -108,12 +108,14 @@ export default function TransactionCard({
           </div>
           <div className="flex">
             <Button
+              type="button"
               onClick={handleEdit}
               variant="ghost"
               size="icon"
+              aria-label="Editar transacción"
               className="justify-end ml-2 font-normal"
             >
-              <Edit className="h-4 w-4" />
+              <Edit className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -186,12 +188,12 @@ export default function TransactionCard({
               </span>
             )}
             {transaction.moneda && transaction.moneda !== 'MXN' && (
-              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-blue-100 text-blue-700">
+              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-info-muted text-info">
                 {transaction.moneda} {transaction.tipo_cambio && `(TC: ${transaction.tipo_cambio})`}
               </span>
             )}
             {transaction.tarjeta && (
-              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-purple-100 text-purple-700">
+              <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-secondary text-secondary-foreground">
                 {transaction.tarjeta}
               </span>
             )}
@@ -243,8 +245,8 @@ export default function TransactionCard({
                     <span className="text-sm text-foreground">
                       {transaction.factura.includes('http') ? 'Factura' : transaction.factura}
                     </span>
-                    <div className="w-fit bg-green-800 rounded-full p-0.5">
-                      <Check className="w-4 h-4 text-on-color" />
+                    <div className="w-fit bg-success rounded-full p-0.5">
+                      <Check className="w-4 h-4 text-on-color" aria-hidden="true" />
                     </div>
                   </div>
                 )}
@@ -253,8 +255,8 @@ export default function TransactionCard({
                     <span className="text-sm text-foreground">
                       {transaction.comprobante.includes('http') ? 'Comprobante' : transaction.comprobante}
                     </span>
-                    <div className="w-fit bg-green-800 rounded-full p-0.5">
-                      <Check className="w-4 h-4 text-on-color" />
+                    <div className="w-fit bg-success rounded-full p-0.5">
+                      <Check className="w-4 h-4 text-on-color" aria-hidden="true" />
                     </div>
                   </div>
                 )}

@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { hashFile, normalizeProviderName } from "@/lib/transactionImport";
+import { formatCurrency, formatYmdToDmy as formatDate } from "@/lib/format";
 import {
   LABOR_IMPORT_MAX_FILE_SIZE,
   LaborPaymentImportValidationError,
@@ -67,19 +68,6 @@ type UploadReport = {
   providersCreated: number;
   providersReused: number;
 };
-
-function formatCurrency(value: number, currency = "MXN") {
-  return new Intl.NumberFormat("es-MX", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-  }).format(value);
-}
-
-function formatDate(value: string) {
-  const [year, month, day] = value.split("-");
-  return `${day}/${month}/${year}`;
-}
 
 export default function UploadProjectTransactionsModal() {
   const currentUser = useQuery(api.users.getCurrentUser);
@@ -395,7 +383,7 @@ export default function UploadProjectTransactionsModal() {
           {currentStep === "upload" && (
             <>
               <div className="space-y-2">
-                <Label>Archivo Excel *</Label>
+                <Label htmlFor="labor-payment-file">Archivo Excel *</Label>
                 <div
                   className={`border-2 border-dashed rounded-none p-8 text-center transition-colors ${
                     dragActive ? "border-info-border bg-info-muted" :
@@ -426,7 +414,7 @@ export default function UploadProjectTransactionsModal() {
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      <Upload className="h-12 w-12 mx-auto text-disabled-foreground" />
+                      <Upload className="h-12 w-12 mx-auto text-subtle-foreground" />
                       <p className="font-medium">Arrastra aquí la hoja CARGA</p>
                       <Button type="button" variant="outline" onClick={() => document.getElementById("labor-payment-file")?.click()}>
                         Explorar archivos

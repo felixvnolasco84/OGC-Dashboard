@@ -11,6 +11,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { formatCurrency as formatCurrencyBase } from "@/lib/money";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -129,13 +130,8 @@ const newExistingPartida = (nombre: string): DraftPartida => ({
 
 const toNumber = (value: string) => (value === "" ? 0 : Number(value));
 
-const formatCurrency = (amount: number) => {
-    if (!Number.isFinite(amount)) return "$0.00 MXN";
-    return new Intl.NumberFormat("es-MX", {
-        style: "currency",
-        currency: "MXN",
-    }).format(amount);
-};
+const formatCurrency = (amount: number) =>
+    formatCurrencyBase(amount, "MXN", { fallback: "$0.00 MXN" });
 
 const calcTotal = (m: Metrics) => (m.cantidad || 0) * (m.precio_unitario || 0);
 
@@ -1138,7 +1134,7 @@ function FamiliaCard({
                         type="button"
                         variant="outline"
                         onClick={onAddSubPartida}
-                        size="full"
+                        fullWidth
                     >
                         <Plus className="h-3.5 w-3.5 mr-1" /> Agregar Sub-partida
                     </Button>

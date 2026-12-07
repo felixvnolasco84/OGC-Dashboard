@@ -5,6 +5,7 @@ import { api } from "../../../convex/_generated/api";
 import { useQuery } from "convex/react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { formatCurrencyCompact as formatCurrency } from "@/lib/money";
 import {
   Bell,
   CalendarDays,
@@ -78,15 +79,6 @@ const MONTHS_ES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
 ];
-
-const formatCurrency = (amount: number) => {
-  return new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency: 'MXN',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
-};
 
 type TimelineMonth = { label: string; month: number; year: number; weeks: number };
 
@@ -804,7 +796,7 @@ export default function ProgramaObra() {
                 className={cn("flex min-h-8 items-center gap-1.5 whitespace-nowrap px-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", statusFilter === "delayed" && "bg-muted ring-1 ring-inset ring-border")}
               >
                 <span className="text-muted-foreground">Retrasadas</span>
-                <strong className={cn("text-sm font-semibold", delayedCount > 0 ? "text-red-700" : "text-foreground")}>{delayedCount}</strong>
+                <strong className={cn("text-sm font-semibold", delayedCount > 0 ? "text-danger" : "text-foreground")}>{delayedCount}</strong>
               </button>
               <button
                 type="button"
@@ -815,7 +807,7 @@ export default function ProgramaObra() {
               >
                 <Bell className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
                 <span className="text-muted-foreground">Alertas</span>
-                <strong className={cn("text-sm font-semibold", actionableMilestones.length > 0 ? "text-amber-800" : "text-foreground")}>{actionableMilestones.length}</strong>
+                <strong className={cn("text-sm font-semibold", actionableMilestones.length > 0 ? "text-warning" : "text-foreground")}>{actionableMilestones.length}</strong>
                 {upcomingMilestones > 0 && <span className="text-muted-foreground">· {upcomingMilestones} próximas</span>}
               </button>
             </div>
@@ -890,15 +882,15 @@ export default function ProgramaObra() {
             <div className={cn(
               "mt-3 rounded-none border text-sm",
               hasErrors && !hasSuccess
-                ? "bg-red-50 border-red-200"
+                ? "bg-danger-muted border-danger-border"
                 : hasErrors
-                  ? "bg-amber-50 border-amber-200"
-                  : "bg-green-50 border-green-200"
+                  ? "bg-warning-muted border-warning-border"
+                  : "bg-success-muted border-success-border"
             )}>
               {/* Header row */}
               <div className="flex items-start justify-between gap-2 px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn("font-semibold", hasErrors && !hasSuccess ? "text-red-700" : hasErrors ? "text-amber-700" : "text-green-700")}>
+                  <span className={cn("font-semibold", hasErrors && !hasSuccess ? "text-danger" : hasErrors ? "text-warning" : "text-success")}>
                     {hasErrors && !hasSuccess ? "Error en la carga" : hasSuccess ? "Carga completada" : "Sin cambios"}
                   </span>
                   {hasSuccess && (
@@ -909,7 +901,8 @@ export default function ProgramaObra() {
                   )}
                 </div>
                 <button
-                  className="text-xs text-disabled-foreground hover:text-muted-foreground underline"
+                  type="button"
+                  className="text-xs text-subtle-foreground hover:text-muted-foreground underline"
                   onClick={() => setUploadResult(null)}
                 >
                   Cerrar
@@ -922,21 +915,21 @@ export default function ProgramaObra() {
                   {p && (
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-foreground">Partidas</span>
-                      <span className="text-disabled-foreground">({p.total} en archivo)</span>
-                      {p.created > 0 && <span className="bg-green-100 text-green-700 px-1.5 py-0.5">{p.created} nueva{p.created !== 1 ? "s" : ""}</span>}
-                      {p.updated > 0 && <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5">{p.updated} actualizada{p.updated !== 1 ? "s" : ""}</span>}
+                      <span className="text-subtle-foreground">({p.total} en archivo)</span>
+                      {p.created > 0 && <span className="bg-success-muted text-success px-1.5 py-0.5">{p.created} nueva{p.created !== 1 ? "s" : ""}</span>}
+                      {p.updated > 0 && <span className="bg-info-muted text-info px-1.5 py-0.5">{p.updated} actualizada{p.updated !== 1 ? "s" : ""}</span>}
                       {!!p.unchanged && <span>{p.unchanged} sin cambios</span>}
-                      {p.skipped > 0 && <span className="bg-red-100 text-red-700 px-1.5 py-0.5">{p.skipped} omitida{p.skipped !== 1 ? "s" : ""}</span>}
+                      {p.skipped > 0 && <span className="bg-danger-muted text-danger px-1.5 py-0.5">{p.skipped} omitida{p.skipped !== 1 ? "s" : ""}</span>}
                     </div>
                   )}
                   {f && (
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium text-foreground">Familias</span>
-                      <span className="text-disabled-foreground">({f.total} en archivo)</span>
-                      {f.created > 0 && <span className="bg-green-100 text-green-700 px-1.5 py-0.5">{f.created} nueva{f.created !== 1 ? "s" : ""}</span>}
-                      {f.updated > 0 && <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5">{f.updated} actualizada{f.updated !== 1 ? "s" : ""}</span>}
+                      <span className="text-subtle-foreground">({f.total} en archivo)</span>
+                      {f.created > 0 && <span className="bg-success-muted text-success px-1.5 py-0.5">{f.created} nueva{f.created !== 1 ? "s" : ""}</span>}
+                      {f.updated > 0 && <span className="bg-info-muted text-info px-1.5 py-0.5">{f.updated} actualizada{f.updated !== 1 ? "s" : ""}</span>}
                       {!!f.unchanged && <span>{f.unchanged} sin cambios</span>}
-                      {f.skipped > 0 && <span className="bg-red-100 text-red-700 px-1.5 py-0.5">{f.skipped} omitida{f.skipped !== 1 ? "s" : ""}</span>}
+                      {f.skipped > 0 && <span className="bg-danger-muted text-danger px-1.5 py-0.5">{f.skipped} omitida{f.skipped !== 1 ? "s" : ""}</span>}
                     </div>
                   )}
                 </div>
@@ -946,13 +939,13 @@ export default function ProgramaObra() {
               {hasErrors && (
                 <div className="border-t border-inherit px-4 py-2">
                   <details className="text-xs">
-                    <summary className="cursor-pointer font-medium text-red-700 select-none">
+                    <summary className="cursor-pointer font-medium text-danger select-none">
                       {uploadResult.errors.length} error{uploadResult.errors.length !== 1 ? "es" : ""}
                     </summary>
-                    <ul className="mt-1.5 space-y-0.5 text-red-600 max-h-[120px] overflow-y-auto">
+                    <ul className="mt-1.5 space-y-0.5 text-danger max-h-[120px] overflow-y-auto">
                       {uploadResult.errors.map((err, i) => (
                         <li key={i} className="flex gap-1">
-                          <span className="text-red-400 shrink-0">•</span>
+                          <span className="text-danger shrink-0">•</span>
                           <span>{err}</span>
                         </li>
                       ))}
@@ -970,7 +963,7 @@ export default function ProgramaObra() {
       {/* Search and timeline controls */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2 sm:px-6 lg:px-8" data-viewer-readonly-allow="true">
         <div className="flex h-8 min-w-[190px] flex-1 items-center gap-2 border-b border-border text-left lg:max-w-xs">
-          <Search className="h-4 w-4 shrink-0 text-disabled-foreground" />
+          <Search className="h-4 w-4 shrink-0 text-subtle-foreground" aria-hidden="true" />
           <Input
             aria-label="Buscar partida o familia"
             placeholder="Buscar partida o familia..."
@@ -1030,11 +1023,11 @@ export default function ProgramaObra() {
             <PopoverContent align="end" className="w-64 rounded-none p-3 text-xs" aria-label="Guía de colores del programa">
               <p className="mb-2 font-medium text-foreground">Guía de colores del programa</p>
               <div className="space-y-2 text-muted-foreground">
-                <span className="flex items-center gap-2"><span className="h-2 w-6 bg-green-700" /> Avance físico</span>
-                <span className="flex items-center gap-2"><span className="h-2 w-6 bg-green-300" /> Avance financiero</span>
-                <span className="flex items-center gap-2"><span className="h-2 w-6 bg-[#B17C7C]" /> Retraso o extensión</span>
-                <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full border border-blue-700 bg-blue-50" /> Hito programado</span>
-                <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full border border-red-700 bg-red-50" /> Hito requiere atención</span>
+                <span className="flex items-center gap-2"><span className="h-2 w-6 bg-success" /> Avance físico</span>
+                <span className="flex items-center gap-2"><span className="h-2 w-6 bg-success/60" /> Avance financiero</span>
+                <span className="flex items-center gap-2"><span className="h-2 w-6 bg-danger" /> Retraso o extensión</span>
+                <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full border border-info-border bg-info-muted" /> Hito programado</span>
+                <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-full border border-danger-border bg-danger-muted" /> Hito requiere atención</span>
               </div>
             </PopoverContent>
           </Popover>
@@ -1046,20 +1039,20 @@ export default function ProgramaObra() {
       <div className="flex min-h-0 flex-1 flex-col">
         {programaDataWithComentarios.length === 0 && (
           <div className="mx-4 mt-6 border border-dashed border-border px-6 py-14 text-center sm:mx-6 lg:mx-8">
-            <CalendarDays className="mx-auto h-9 w-9 text-disabled-foreground" />
+            <CalendarDays className="mx-auto h-9 w-9 text-subtle-foreground" aria-hidden="true" />
             <h2 className="mt-4 text-base font-semibold text-foreground">Aún no hay un programa cargado</h2>
             <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
               Carga el archivo de programa para generar actividades, fechas, hitos y alertas del proyecto.
             </p>
             <Button className="mt-5 rounded-none" onClick={() => fileInputRef.current?.click()} disabled={uploading || parsing || !canImportExcel}>
-              <Upload className="mr-2 h-4 w-4" /> Cargar Excel
+              <Upload className="mr-2 h-4 w-4" aria-hidden="true" /> Cargar Excel
             </Button>
           </div>
         )}
 
         {programaDataWithComentarios.length > 0 && filteredData.length === 0 && (
           <div className="mx-4 mt-6 border border-dashed border-border px-6 py-12 text-center sm:mx-6 lg:mx-8">
-            <Search className="mx-auto h-8 w-8 text-disabled-foreground" />
+            <Search className="mx-auto h-8 w-8 text-subtle-foreground" aria-hidden="true" />
             <h2 className="mt-3 text-sm font-semibold text-foreground">No hay resultados</h2>
             <p className="mt-1 text-xs text-muted-foreground">Prueba otra búsqueda o restablece los filtros.</p>
             <Button variant="outline" size="sm" className="mt-4 rounded-none" data-viewer-readonly-allow="true" onClick={() => { setSearchTerm(""); setStatusFilter("all"); }}>
@@ -1138,9 +1131,9 @@ export default function ProgramaObra() {
                             aria-expanded={isExpanded}
                           >
                             {isExpanded ? (
-                              <ChevronDown className="h-3.5 w-3.5 text-disabled-foreground" />
+                              <ChevronDown className="h-3.5 w-3.5 text-subtle-foreground" aria-hidden="true" />
                             ) : (
-                              <ChevronRight className="h-3.5 w-3.5 text-disabled-foreground" />
+                              <ChevronRight className="h-3.5 w-3.5 text-subtle-foreground" aria-hidden="true" />
                             )}
                           </button>
                         ) : (
@@ -1226,7 +1219,7 @@ export default function ProgramaObra() {
                     const mw = getMonthWidth(m.weeks);
                     return (
                       <div key={i} className="border-r border-border shrink-0 h-[40px]" style={{ width: mw }}>
-                        <div className="text-center py-1 text-[11px] font-medium text-muted-foreground tracking-wider">
+                        <div className="text-center py-1 text-xs font-medium text-muted-foreground tracking-wider">
                           {m.label}
                         </div>
                         <div className="flex">
@@ -1234,7 +1227,7 @@ export default function ProgramaObra() {
                             <div
                               key={wi}
                               className={cn(
-                                "text-center text-[10px] text-muted-foreground py-0.5",
+                                "text-center text-2xs text-muted-foreground py-0.5",
                                 wi < m.weeks - 1 && "border-r border-dashed border-border"
                               )}
                               style={{ width: WEEK_WIDTH }}
@@ -1291,7 +1284,7 @@ export default function ProgramaObra() {
                   {/* Today line */}
                   {todayPosition != null && (
                     <div
-                      className="absolute top-0 bottom-0 w-px border-l-2 border-dashed border-[#802424] z-10 pointer-events-none"
+                      className="absolute top-0 bottom-0 w-px border-l-2 border-dashed border-danger z-10 pointer-events-none"
                       style={{ left: todayPosition }}
                     />
                   )}

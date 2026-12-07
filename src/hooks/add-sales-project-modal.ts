@@ -1,19 +1,10 @@
-import { create } from "zustand";
+import { createFormModalStore } from "./create-modal-store";
 
 type SalesProjectFormData = {
   nombre: string;
   descripcion: string;
   comision_porcentaje: number;
   excel: File | null;
-};
-
-type AddSalesProjectModalStore = {
-  formData: SalesProjectFormData;
-  isOpen: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-  updateFormData: (data: Partial<SalesProjectFormData>) => void;
-  resetForm: () => void;
 };
 
 const initialFormData: SalesProjectFormData = {
@@ -23,19 +14,8 @@ const initialFormData: SalesProjectFormData = {
   excel: null,
 };
 
-export const useAddSalesProjectModal = create<AddSalesProjectModalStore>((set) => ({
-  isOpen: false,
-  formData: initialFormData,
-  onOpen: () => set({
-    isOpen: true,
-    formData: { ...initialFormData }
-  }),
-  onClose: () => set({
-    isOpen: false,
-    formData: initialFormData
-  }),
-  updateFormData: (data: Partial<SalesProjectFormData>) => set((state) => ({
-    formData: { ...state.formData, ...data }
-  })),
-  resetForm: () => set({ formData: initialFormData }),
-}));
+export const useAddSalesProjectModal = createFormModalStore({
+  initialExtra: {},
+  initialFormData,
+  onOpen: () => ({}),
+});

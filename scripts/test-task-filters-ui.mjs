@@ -229,7 +229,7 @@ try {
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
   }
-  const close = await notificationDialog.getByRole("button", { name: "Close", exact: true }).boundingBox();
+  const close = await notificationDialog.getByRole("button", { name: "Cerrar", exact: true }).boundingBox();
   const markAll = await notificationDialog.getByRole("button", { name: "Marcar leídas", exact: true }).boundingBox();
   assert(close.x >= markAll.x + markAll.width || markAll.y >= close.y + close.height);
   await page.keyboard.press("Escape");

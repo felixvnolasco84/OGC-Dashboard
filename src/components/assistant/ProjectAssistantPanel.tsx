@@ -39,16 +39,16 @@ const STARTER_PROMPTS = [
 ];
 
 const STATUS_META: Record<AssistantAnswer["overall_status"], { label: string; className: string }> = {
-  on_track: { label: "En curso", className: "border-emerald-200 bg-emerald-50 text-emerald-700" },
-  attention: { label: "Requiere atención", className: "border-amber-200 bg-amber-50 text-amber-700" },
-  critical: { label: "Crítico", className: "border-red-200 bg-red-50 text-red-700" },
+  on_track: { label: "En curso", className: "border-success-border bg-success-muted text-success" },
+  attention: { label: "Requiere atención", className: "border-warning-border bg-warning-muted text-warning" },
+  critical: { label: "Crítico", className: "border-danger-border bg-danger-muted text-danger" },
   insufficient_data: { label: "Datos insuficientes", className: "border-border bg-background text-muted-foreground" },
 };
 
 const ANSWER_STATUS_META: Record<AssistantAnswer["answer_status"], { label: string; className: string }> = {
-  answered: { label: "Respondido", className: "border-emerald-200 bg-emerald-50 text-emerald-700" },
-  partial: { label: "Respuesta parcial", className: "border-amber-200 bg-amber-50 text-amber-700" },
-  ambiguous: { label: "Requiere precisión", className: "border-blue-200 bg-blue-50 text-blue-700" },
+  answered: { label: "Respondido", className: "border-success-border bg-success-muted text-success" },
+  partial: { label: "Respuesta parcial", className: "border-warning-border bg-warning-muted text-warning" },
+  ambiguous: { label: "Requiere precisión", className: "border-info-border bg-info-muted text-info" },
   insufficient_data: { label: "Datos insuficientes", className: "border-border bg-background text-muted-foreground" },
 };
 
@@ -83,7 +83,7 @@ function EvidenceCitations({
             key={id}
             href={item.url}
             title={`${item.label}${item.observed_value ? `: ${item.observed_value}` : ""}`}
-            className="text-[10px] font-medium text-blue-600 hover:underline"
+            className="text-2xs font-medium text-info hover:underline"
           >
             [{index + 1}]
           </a>
@@ -124,7 +124,7 @@ const AnswerView = memo(function AnswerView({
 
       {answer.metrics.length > 0 && (
         <section>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-disabled-foreground">Indicadores</h4>
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle-foreground">Indicadores</h4>
           <div className="grid grid-cols-2 gap-2">
             {answer.metrics.map((metric, index) => (
               <div key={`${metric.label}-${index}`} className="rounded-xl border border-border bg-background p-3">
@@ -138,12 +138,12 @@ const AnswerView = memo(function AnswerView({
 
       {answer.risks.length > 0 && (
         <section>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-disabled-foreground">Riesgos y atención</h4>
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle-foreground">Riesgos y atención</h4>
           <div className="space-y-2">
             {answer.risks.map((risk, index) => (
-              <div key={`${risk.title}-${index}`} className="rounded-xl border border-amber-100 bg-amber-50/60 p-3">
+              <div key={`${risk.title}-${index}`} className="rounded-xl border border-warning-border bg-warning-muted/60 p-3">
                 <div className="flex items-start gap-2">
-                  <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
                   <div>
                     <p className="text-sm font-medium text-foreground">{risk.title}<EvidenceCitations ids={risk.evidence_ids} evidence={evidence} /></p>
                     <p className="mt-1 text-xs leading-5 text-muted-foreground">{risk.detail}</p>
@@ -157,11 +157,11 @@ const AnswerView = memo(function AnswerView({
 
       {answer.recommendations.length > 0 && (
         <section>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-disabled-foreground">Próximos pasos sugeridos</h4>
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle-foreground">Próximos pasos sugeridos</h4>
           <ol className="space-y-2">
             {answer.recommendations.map((recommendation, index) => (
               <li key={`${recommendation.action}-${index}`} className="flex gap-2 text-sm leading-5 text-foreground">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-inverse text-[10px] text-on-color">{index + 1}</span>
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-inverse text-2xs text-on-color">{index + 1}</span>
                 <span>{recommendation.action}<EvidenceCitations ids={recommendation.evidence_ids} evidence={evidence} /></span>
               </li>
             ))}
@@ -179,9 +179,9 @@ const AnswerView = memo(function AnswerView({
               <a key={item.id} href={item.url} className="flex items-start justify-between gap-3 rounded-lg px-2 py-2 text-xs text-muted-foreground hover:bg-background hover:text-foreground">
                 <span>
                   <span className="block font-medium">{item.label}</span>
-                  <span className="text-disabled-foreground">{item.observed_value || item.as_of}</span>
+                  <span className="text-subtle-foreground">{item.observed_value || item.as_of}</span>
                 </span>
-                <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </a>
             ))}
           </div>
@@ -196,7 +196,7 @@ const AnswerView = memo(function AnswerView({
 
       {answer.follow_up_prompts.length > 0 && (
         <section>
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-disabled-foreground">Puedes continuar con</h4>
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-subtle-foreground">Puedes continuar con</h4>
           <div className="space-y-2">
             {answer.follow_up_prompts.map((prompt, index) => (
               <button
@@ -379,7 +379,7 @@ export default function ProjectAssistantPanel({
               <Plus className="h-4 w-4" /> Nuevo chat
             </Button>
             {conversations === undefined ? (
-              <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-disabled-foreground" /></div>
+              <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-subtle-foreground" /></div>
             ) : conversations.length === 0 ? (
               <p className="py-12 text-center text-sm text-muted-foreground">Todavía no tienes conversaciones.</p>
             ) : (
@@ -399,7 +399,7 @@ export default function ProjectAssistantPanel({
                     className="w-full rounded-xl border border-border p-3 text-left transition hover:border-border hover:bg-background"
                   >
                     <p className="truncate text-sm font-medium text-foreground">{conversation.title}</p>
-                    <p className="mt-1 text-xs text-disabled-foreground">{formatConversationDate(conversation.updated_at)}</p>
+                    <p className="mt-1 text-xs text-subtle-foreground">{formatConversationDate(conversation.updated_at)}</p>
                   </button>
                 ))}
               </div>
@@ -424,14 +424,14 @@ export default function ProjectAssistantPanel({
                       </button>
                     ))}
                   </div>
-                  <div className="mt-5 flex items-center justify-center gap-2 text-xs text-disabled-foreground">
-                    <ShieldCheck className="h-3.5 w-3.5" /> No modifica registros ni consulta fuentes externas
+                  <div className="mt-5 flex items-center justify-center gap-2 text-xs text-subtle-foreground">
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> No modifica registros ni consulta fuentes externas
                   </div>
                 </div>
               ) : (
                 <div className="space-y-6">
                   {messages === undefined && activeConversationId ? (
-                    <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-disabled-foreground" /></div>
+                    <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-subtle-foreground" /></div>
                   ) : messages?.map((message) => (
                     <div key={message._id} className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}>
                       {message.role === "user" ? (
@@ -442,7 +442,7 @@ export default function ProjectAssistantPanel({
                             <div className="flex items-center gap-3 py-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Consultando datos del proyecto...</div>
                           ) : message.status === "failed" ? (
                             <div className="space-y-3">
-                              <p className="text-sm text-red-700">{message.error || "No fue posible generar la respuesta."}</p>
+                              <p className="text-sm text-danger">{message.error || "No fue posible generar la respuesta."}</p>
                               {message.reply_to_message_id && (() => {
                                 const original = messages.find((candidate) => candidate._id === message.reply_to_message_id);
                                 return original ? (
@@ -470,7 +470,7 @@ export default function ProjectAssistantPanel({
                       <div className="rounded-2xl rounded-bl-md border border-border bg-card p-4 shadow-sm">
                         {localTurn.failed ? (
                           <div className="space-y-3">
-                            <p className="text-sm text-red-700">La respuesta falló. El mensaje quedó guardado si el servidor alcanzó a iniciar la conversación.</p>
+                            <p className="text-sm text-danger">La respuesta falló. El mensaje quedó guardado si el servidor alcanzó a iniciar la conversación.</p>
                             <Button variant="outline" size="sm" className="gap-2 rounded-lg" onClick={() => void submitTurn(localTurn.text, localTurn.references)} disabled={submitting}>
                               <RotateCcw className="h-3.5 w-3.5" /> Reintentar
                             </Button>
@@ -498,7 +498,7 @@ export default function ProjectAssistantPanel({
                 onSubmit={() => void submitTurn(text, references)}
               />
               {!routeProjectId && references.every((reference) => !reference.project_id && reference.type !== "project") && (
-                <p className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-600">
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-warning">
                   <MessageSquareText className="h-3 w-3" /> Usa @Proyecto para establecer el contexto.
                 </p>
               )}

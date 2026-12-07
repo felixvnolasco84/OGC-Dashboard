@@ -49,7 +49,7 @@ const CardDescription = React.forwardRef<
 >(({ className, variant = "default", ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("text-sm text-muted-foreground", variant === "prominent" && "text-right text-base text-disabled-foreground", className)}
+    className={cn("text-sm text-muted-foreground", variant === "prominent" && "text-right text-base text-subtle-foreground", className)}
     {...props}
   />
 ))

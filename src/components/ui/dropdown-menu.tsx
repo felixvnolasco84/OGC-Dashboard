@@ -56,7 +56,7 @@ DropdownMenuSubContent.displayName =
 
 const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & { variant?: "default" | "transactionMenu" | "calendar" | "calendarLayer" | "budgetTargets" }
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content> & { variant?: "default" | "actions" | "transactionMenu" | "calendar" | "calendarLayer" | "budgetTargets" }
 >(({ className, sideOffset = 4, variant = "default", ...props }, ref) => (
   <DropdownMenuPrimitive.Portal>
     <DropdownMenuPrimitive.Content
@@ -66,6 +66,7 @@ const DropdownMenuContent = React.forwardRef<
       className={cn(
         "z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md",
         "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 origin-[--radix-dropdown-menu-content-transform-origin]",
+        variant === "actions" && "w-64 max-w-[calc(100vw-2rem)] rounded-none [&_[role=menuitem]]:min-h-11 sm:[&_[role=menuitem]]:min-h-9",
         variant === "transactionMenu" && "w-80 rounded-none p-1.5",
         variant === "calendar" && "w-auto p-0",
         variant === "calendarLayer" && "z-[9999] w-auto p-0 pointer-events-auto",
@@ -90,7 +91,7 @@ const DropdownMenuItem = React.forwardRef<
     className={cn(
       "relative flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none transition-colors focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0",
       inset && "pl-8",
-      variant === "destructive" && "text-destructive focus:bg-destructive/10 focus:text-destructive dark:text-foreground dark:focus:text-foreground",
+      variant === "destructive" && "text-destructive focus:bg-destructive/10 focus:text-destructive",
       variant === "transactionAction" && "h-auto items-start gap-3 rounded-none py-2.5",
       className
     )}
@@ -149,12 +150,15 @@ const DropdownMenuLabel = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Label>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Label> & {
     inset?: boolean
+    variant?: "default" | "group" | "section"
   }
->(({ className, inset, ...props }, ref) => (
+>(({ className, inset, variant = "default", ...props }, ref) => (
   <DropdownMenuPrimitive.Label
     ref={ref}
     className={cn(
       "px-2 py-1.5 text-sm font-semibold",
+      variant === "group" && "text-xs font-medium text-muted-foreground",
+      variant === "section" && "text-2xs font-medium uppercase text-muted-foreground",
       inset && "pl-8",
       className
     )}

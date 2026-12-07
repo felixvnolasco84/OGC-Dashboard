@@ -19,6 +19,7 @@ import { es } from "date-fns/locale";
 import { toast } from "sonner";
 import { useBitacoraModal } from "../../hooks/use-bitacora-modal";
 import { useBitacoraRepository } from "@/lib/bitacora-offline/context";
+import { formatDmyDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
@@ -68,12 +69,8 @@ function parseDate(value: string): Date | undefined {
   return Number.isNaN(result.getTime()) ? undefined : result;
 }
 
-function formatDate(value: Date) {
-  return `${String(value.getDate()).padStart(2, "0")}/${String(value.getMonth() + 1).padStart(2, "0")}/${value.getFullYear()}`;
-}
-
 function today() {
-  return formatDate(new Date());
+  return formatDmyDate(new Date());
 }
 
 function ExistingPhotoPreview({ photo, online, onDownload }: { photo: ManagedPhoto; online: boolean; onDownload: () => void }) {
@@ -379,16 +376,16 @@ export default function BitacoraModal() {
             {repository.mode === "offline" && <div className="flex items-center gap-2 border border-border-strong bg-subtle px-3 py-2 text-xs text-muted-foreground"><WifiOff className="h-4 w-4" />Los cambios y archivos se guardarán en este dispositivo.</div>}
 
             <div className="space-y-2">
-              <Label>Categoría <span className="text-destructive">*</span></Label>
+              <Label htmlFor="bitacora-categoria">Categoría <span className="text-destructive">*</span></Label>
               <Select value={categoria} onValueChange={setCategoria} disabled={fieldsLocked}>
-                <SelectTrigger><SelectValue placeholder="Selecciona una categoría" /></SelectTrigger>
+                <SelectTrigger id="bitacora-categoria"><SelectValue placeholder="Selecciona una categoría" /></SelectTrigger>
                 <SelectContent>{categoryOptions.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}</SelectContent>
               </Select>
             </div>
 
             <div className="space-y-2">
-              <Label>Partida (Nivel 1) <span className="text-destructive">*</span></Label>
-              {fieldsLocked ? <Input value={levelOne.find((item) => item.id === partidaId)?.name || existing?.departamento || "N/A"} disabled /> : (
+              <Label htmlFor={fieldsLocked ? "bitacora-partida-readonly" : "bitacora-partida"}>Partida (Nivel 1) <span className="text-destructive">*</span></Label>
+              {fieldsLocked ? <Input id="bitacora-partida-readonly" value={levelOne.find((item) => item.id === partidaId)?.name || existing?.departamento || "N/A"} disabled /> : (
                 <Select value={partidaId} onValueChange={(value) => { setPartidaId(value); setFamilias([]); }} disabled={fieldsLocked}>
                   <SelectTrigger id="bitacora-partida"><SelectValue placeholder="Selecciona una partida" /></SelectTrigger>
                   <SelectContent>{levelOne.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent>
@@ -398,10 +395,10 @@ export default function BitacoraModal() {
 
             {partidaId && (fieldsLocked ? familias.length > 0 : familyOptions.length > 0) && (
               <div className="space-y-2">
-                <Label>Familias (Tags)</Label>
+                <p className="block text-sm font-medium">Familias (Tags)</p>
                 {fieldsLocked ? <div className="flex flex-wrap gap-2">{familias.map((tag) => <Badge key={tag} variant="neutral">{tag}</Badge>)}</div> : (
                   <div className="max-h-40 space-y-2 overflow-y-auto border border-border-strong p-3">
-                    {familyOptions.map((family) => <label key={family} className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={familias.includes(family)} onCheckedChange={() => setFamilias((current) => current.includes(family) ? current.filter((item) => item !== family) : [...current, family])} />{family}</label>)}
+                    {familyOptions.map((family, familyIdx) => <label key={family} htmlFor={`bitacora-family-${familyIdx}`} className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox id={`bitacora-family-${familyIdx}`} checked={familias.includes(family)} onCheckedChange={() => setFamilias((current) => current.includes(family) ? current.filter((item) => item !== family) : [...current, family])} />{family}</label>)}
                   </div>
                 )}
               </div>
@@ -409,39 +406,39 @@ export default function BitacoraModal() {
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label>Fecha <span className="text-destructive">*</span></Label>
-                {fieldsLocked ? <Input value={fecha} disabled /> : (
+                <Label htmlFor={fieldsLocked ? "bitacora-fecha-readonly" : "bitacora-fecha"}>Fecha <span className="text-destructive">*</span></Label>
+                {fieldsLocked ? <Input id="bitacora-fecha-readonly" value={fecha} disabled /> : (
                   <div className="grid">
                     <DropdownMenu modal={false} open={calendarOpen} onOpenChange={setCalendarOpen}>
-                      <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="outline"><CalendarIcon />{fecha || "Selecciona una fecha"}</Button></DropdownMenuTrigger>
-                      <DropdownMenuContent variant="calendar" align="start"><Calendar mode="single" selected={parseDate(fecha)} onSelect={(value) => { if (value) { setFecha(formatDate(value)); setCalendarOpen(false); } }} locale={es} initialFocus /></DropdownMenuContent>
+                      <DropdownMenuTrigger asChild><Button id="bitacora-fecha" type="button" size="sm" variant="outline"><CalendarIcon />{fecha || "Selecciona una fecha"}</Button></DropdownMenuTrigger>
+                      <DropdownMenuContent variant="calendar" align="start"><Calendar mode="single" selected={parseDate(fecha)} onSelect={(value) => { if (value) { setFecha(formatDmyDate(value)); setCalendarOpen(false); } }} locale={es} initialFocus /></DropdownMenuContent>
                     </DropdownMenu>
                   </div>
                 )}
               </div>
               <div className="space-y-2">
-                <Label>Responsable <span className="text-destructive">*</span></Label>
+                <Label htmlFor="bitacora-responsable">Responsable <span className="text-destructive">*</span></Label>
                 {repository.canManageEntries && !readOnly && modal.mode === "edit" && responsibleOptions.length > 0 ? (
-                  <Select value={responsable} onValueChange={setResponsable}><SelectTrigger><SelectValue placeholder="Selecciona un responsable" /></SelectTrigger><SelectContent>{responsibleOptions.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
-                ) : <Input value={responsable} onChange={(event) => setResponsable(event.target.value)} disabled={modal.mode === "view" || modal.mode === "edit"} />}
+                  <Select value={responsable} onValueChange={setResponsable}><SelectTrigger id="bitacora-responsable"><SelectValue placeholder="Selecciona un responsable" /></SelectTrigger><SelectContent>{responsibleOptions.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
+                ) : <Input id="bitacora-responsable" value={responsable} onChange={(event) => setResponsable(event.target.value)} disabled={modal.mode === "view" || modal.mode === "edit"} />}
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label>Estado <span className="text-destructive">*</span></Label>
-              <Select value={status} onValueChange={setStatus} disabled={fieldsLocked}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Array.from(new Set(["Sin problemas", "Con retrasos", "Problemas críticos", status].filter(Boolean))).map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select>
+              <Label htmlFor="bitacora-status">Estado <span className="text-destructive">*</span></Label>
+              <Select value={status} onValueChange={setStatus} disabled={fieldsLocked}><SelectTrigger id="bitacora-status"><SelectValue /></SelectTrigger><SelectContent>{Array.from(new Set(["Sin problemas", "Con retrasos", "Problemas críticos", status].filter(Boolean))).map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select>
             </div>
 
             {(!readOnly || status !== "Sin problemas" || comentarios) && <div className="space-y-2"><Label htmlFor="bitacora-incidencias">Retos / Incidencias</Label><Textarea id="bitacora-incidencias" value={comentarios} onChange={(event) => setComentarios(event.target.value)} disabled={readOnly} rows={3} variant="plain" placeholder="Describe los retos o incidencias del día…" /></div>}
 
             <div className="space-y-2">
-              <Label>Avance del día <span className="text-destructive">*</span></Label>
+              <Label htmlFor="bitacora-avance">Avance del día <span className="text-destructive">*</span></Label>
               <Textarea id="bitacora-avance" value={avance} onChange={(event) => setAvance(event.target.value)} disabled={readOnly} rows={8} variant="code" placeholder={"TORRE I\nINSTALACIÓN DE ACCESORIOS 80%"} />
               <p className="text-xs text-muted-foreground">Describe el avance detallado del día. Puedes usar líneas separadas para cada actividad.</p>
             </div>
 
             <section className="space-y-3">
-              <Label variant="section">Fotografías {photos.length > 0 && `(${photos.length})`}</Label>
+              <h3 className="block text-sm font-medium">Fotografías {photos.length > 0 && `(${photos.length})`}</h3>
               {modal.mode === "view" && galleryPhotos.length > 0 && currentPhoto && (
                 <div className="space-y-3">
                   <div ref={imageContainerRef} className={`relative flex h-[min(42vh,24rem)] items-center justify-center overflow-hidden bg-muted ${isFullscreen ? "h-screen bg-overlay" : ""}`}>
@@ -451,14 +448,14 @@ export default function BitacoraModal() {
                     <span className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-overlay/60 px-3 py-1 text-xs text-on-color">{galleryIndex + 1} / {galleryPhotos.length}</span>
                   </div>
                   <p className="whitespace-pre-wrap text-sm text-muted-foreground">{currentPhoto.description}</p>
-                  {galleryPhotos.length > 1 && <div className="flex gap-2 overflow-x-auto overflow-y-hidden pb-2">{galleryPhotos.map((photo, index) => { const source = photo.url; return <Button key={photo.id} type="button" onClick={() => setGalleryIndex(index)} variant={index === galleryIndex ? "mediaSelectedLight" : "mediaUnselectedLight"} size="filmstripShort" aria-label={`Ver fotografía ${index + 1}`}>{source ? <img src={source} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center bg-muted"><ImageOff className="h-5 w-5" /></span>}</Button>; })}</div>}
+                  {galleryPhotos.length > 1 && <div className="flex gap-2 overflow-x-auto overflow-y-hidden pb-2">{galleryPhotos.map((photo, index) => { const source = photo.url; return <Button key={photo.id} type="button" onClick={() => setGalleryIndex(index)} variant="mediaLight" size="filmstripShort" aria-label={`Ver fotografía ${index + 1}`} aria-current={index === galleryIndex ? "true" : undefined}>{source ? <img src={source} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center bg-muted"><ImageOff className="h-5 w-5" /></span>}</Button>; })}</div>}
                 </div>
               )}
               {modal.mode === "view" && galleryPhotos.length === 0 && <p className="text-sm text-muted-foreground">{repository.isOnline ? "Sin fotografías disponibles." : "Sin fotografías disponibles en este dispositivo."}</p>}
 
               {!readOnly && (
                 <div className="space-y-4">
-                  <Button type="button" onClick={() => photoInputRef.current?.click()} variant="dropzone" size="dropzonePhoto"><Upload className="h-7 w-7 text-disabled-foreground" /><span className="block text-sm text-muted-foreground md:text-base">Haz clic para agregar fotos</span><span className="block text-xs text-muted-foreground md:text-sm">PNG, JPG, JPEG hasta 10MB</span></Button>
+                  <Button type="button" onClick={() => photoInputRef.current?.click()} variant="dropzone" size="dropzone"><Upload className="h-7 w-7 text-subtle-foreground" /><span className="block text-sm text-muted-foreground md:text-base">Haz clic para agregar fotos</span><span className="block text-xs text-muted-foreground md:text-sm">PNG, JPG, JPEG hasta 10MB</span></Button>
                   <input ref={photoInputRef} type="file" multiple accept="image/jpeg,image/png" className="hidden" onChange={(event) => addPhotos(event.target.files)} />
                   {photos.map((photo, index) => (
                     <div key={photo.id} className="border border-border p-4">
@@ -477,7 +474,7 @@ export default function BitacoraModal() {
             </section>
 
             <section className="space-y-3">
-              <Label variant="section">Documentos {documents.length > 0 && `(${documents.length})`}</Label>
+              <h3 className="block text-sm font-medium">Documentos {documents.length > 0 && `(${documents.length})`}</h3>
               {(readOnly || authorEdit) && documents.map((document) => {
                 const canOpen = document.availableOffline || repository.isOnline;
                 return <div key={document.id} className="flex items-center gap-2 border border-border p-3 text-sm"><FileText className="h-5 w-5 shrink-0 text-muted-foreground" />{canOpen && document.url ? <a href={document.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:underline">{document.name}</a> : <span className="min-w-0 flex-1 truncate text-muted-foreground">{document.name}</span>}{!document.availableOffline && <Button type="button" size="sm" variant="ghost" onClick={() => void downloadAttachment(document)} aria-label="Guardar documento offline"><Download /></Button>}</div>;
@@ -485,7 +482,7 @@ export default function BitacoraModal() {
               {(readOnly || authorEdit) && documents.length === 0 && <p className="text-sm text-muted-foreground">Sin documentos.</p>}
               {!readOnly && !authorEdit && (
                 <div className="space-y-3">
-                  <Button type="button" onClick={() => documentInputRef.current?.click()} variant="dropzone" size="dropzoneDocument"><FileText className="h-6 w-6 text-disabled-foreground" /><span className="block text-sm text-muted-foreground">Haz clic para agregar documentos</span><span className="block text-xs text-muted-foreground">PDF, DOC, DOCX, XLS, XLSX hasta 10MB</span></Button>
+                  <Button type="button" onClick={() => documentInputRef.current?.click()} variant="dropzone" size="dropzone"><FileText className="h-6 w-6 text-subtle-foreground" /><span className="block text-sm text-muted-foreground">Haz clic para agregar documentos</span><span className="block text-xs text-muted-foreground">PDF, DOC, DOCX, XLS, XLSX hasta 10MB</span></Button>
                   <input ref={documentInputRef} type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx" className="hidden" onChange={(event) => addDocuments(event.target.files)} />
                   {documents.map((document) => <div key={document.id} className="flex items-center gap-3 border border-border p-3"><FileText className="h-5 w-5 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1 truncate text-sm">{document.name}</span>{document.type === "new" && <Badge variant="success">Nuevo</Badge>}<Button type="button" size="sm" variant="destructive" onClick={() => removeDocument(document)} aria-label="Eliminar documento"><Trash2 /></Button></div>)}
                 </div>

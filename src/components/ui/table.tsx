@@ -98,7 +98,7 @@ const TableCell = React.forwardRef<
     className={cn(
       "p-2 align-middle [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
       variant === "budget" && "border-r border-border px-4 py-4 text-base text-foreground last:border-r-0",
-      variant === "budgetMuted" && "border-r border-border px-4 py-4 text-base font-light text-disabled-foreground last:border-r-0",
+      variant === "budgetMuted" && "border-r border-border px-4 py-4 text-base font-light text-subtle-foreground last:border-r-0",
       variant === "ledgerCompact" && "px-3 py-2.5",
       variant === "ledgerCompactMuted" && "px-3 py-2.5 text-sm text-muted-foreground",
       variant === "ledgerCompactSubtle" && "px-3 py-2.5 text-xs tabular-nums text-muted-foreground",

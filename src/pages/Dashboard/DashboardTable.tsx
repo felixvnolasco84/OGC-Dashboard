@@ -4,6 +4,7 @@ import * as React from "react"
 import { Search, FileText, ExternalLink, Download, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { formatCurrencyCompact as formatCurrency } from "@/lib/money"
 import { Input } from "@/components/ui/input"
 import {
     Table,
@@ -151,15 +152,6 @@ export function DashboardTable({ proyectoId, isSalesProject = false }: { proyect
         return dateStr;
     };
 
-    const formatCurrency = (amount: number) => {
-        return new Intl.NumberFormat('es-MX', {
-            style: 'currency',
-            currency: 'MXN',
-            minimumFractionDigits: 0,
-            maximumFractionDigits: 0,
-        }).format(amount);
-    };
-
     const renderTabContent = () => {
         // Show loading state
         if (isLoading) {
@@ -228,7 +220,7 @@ export function DashboardTable({ proyectoId, isSalesProject = false }: { proyect
                                                         </span>
                                                     </>
                                                 ) : (
-                                                    <span className="text-disabled-foreground">Sin partida</span>
+                                                    <span className="text-subtle-foreground">Sin partida</span>
                                                 )}
                                             </div>
                                         </TableCell>
@@ -257,18 +249,18 @@ export function DashboardTable({ proyectoId, isSalesProject = false }: { proyect
                                         <TableCell className="px-4 py-4 text-sm">
                                             {transaction.documentUrl || transaction.factura ? (
                                                 <div className="flex items-start gap-2 text-left">
-                                                    <FileText className="w-4 h-4 text-disabled-foreground mt-0.5 flex-shrink-0" />
+                                                    <FileText className="w-4 h-4 text-subtle-foreground mt-0.5 flex-shrink-0" aria-hidden="true" />
                                                     <div className="flex flex-col">
                                                         <span className="text-foreground font-medium">
                                                             {transaction.factura || 'Documento'}
                                                         </span>
-                                                        <span className="text-xs text-disabled-foreground">
+                                                        <span className="text-xs text-subtle-foreground">
                                                             {transaction.fecha ? `Subido el ${formatDateDisplay(transaction.fecha)}` : ''}
                                                         </span>
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <span className="text-disabled-foreground">-</span>
+                                                <span className="text-subtle-foreground">-</span>
                                             )}
                                         </TableCell>
 
@@ -278,21 +270,25 @@ export function DashboardTable({ proyectoId, isSalesProject = false }: { proyect
                                                 {/* Open Document */}
                                                 {transaction.documentUrl && (
                                                     <Button
+                                                        type="button"
                                                         variant="ghost"
                                                         size="icon"
+                                                        aria-label={`Abrir documento ${transaction.factura || ""}`.trim()}
                                                         className="h-8 w-8 text-foreground hover:text-foreground"
                                                         onClick={() => window.open(transaction.documentUrl!, '_blank')}
                                                         title="Abrir documento"
                                                     >
-                                                        <ExternalLink className="h-4 w-4" />
+                                                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
                                                     </Button>
                                                 )}
 
                                                 {/* Download Document */}
                                                 {transaction.documentUrl && (
                                                     <Button
+                                                        type="button"
                                                         variant="ghost"
                                                         size="icon"
+                                                        aria-label={`Descargar documento ${transaction.factura || ""}`.trim()}
                                                         className="h-8 w-8 text-foreground hover:text-foreground"
                                                         onClick={() => {
                                                             const link = document.createElement('a');
@@ -303,7 +299,7 @@ export function DashboardTable({ proyectoId, isSalesProject = false }: { proyect
                                                         }}
                                                         title="Descargar documento"
                                                     >
-                                                        <Download className="h-4 w-4" />
+                                                        <Download className="h-4 w-4" aria-hidden="true" />
                                                     </Button>
                                                 )}
 
@@ -311,13 +307,15 @@ export function DashboardTable({ proyectoId, isSalesProject = false }: { proyect
                                                 <AlertDialog>
                                                     <AlertDialogTrigger asChild>
                                                         <Button
+                                                            type="button"
                                                             variant="ghost"
                                                             size="icon"
-                                                            className="h-8 w-8 text-muted-foreground hover:text-red-600"
+                                                            aria-label="Eliminar transacción"
+                                                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
                                                             title="Eliminar transacción"
                                                             disabled={deletingId === transaction._id}
                                                         >
-                                                            <Trash2 className="h-4 w-4" />
+                                                            <Trash2 className="h-4 w-4" aria-hidden="true" />
                                                         </Button>
                                                     </AlertDialogTrigger>
                                                     <AlertDialogContent>
@@ -331,7 +329,7 @@ export function DashboardTable({ proyectoId, isSalesProject = false }: { proyect
                                                         <AlertDialogFooter>
                                                             <AlertDialogCancel>Cancelar</AlertDialogCancel>
                                                             <AlertDialogAction
-                                                                className="bg-red-600 hover:bg-red-700"
+                                                                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                                                 onClick={() => handleDeleteTransaction(transaction._id)}
                                                             >
                                                                 Eliminar

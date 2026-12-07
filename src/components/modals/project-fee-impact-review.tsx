@@ -89,7 +89,7 @@ export default function ProjectFeeImpactReview({ impact, partidas }: { impact: F
         <Label htmlFor="fee-impact-month">Periodo de revisión de P&amp;L</Label>
         <Select value={selectedMonth} onValueChange={setMonth}>
           <SelectTrigger id="fee-impact-month"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">Acumulado completo</SelectItem>{months.map(key => <SelectItem key={key} value={key}>{key.split("-")[0]}-{key.split("-")[1].padStart(2, "0")}</SelectItem>)}</SelectContent>
+          <SelectContent data-square-modal=""><SelectItem value="all">Acumulado completo</SelectItem>{months.map(key => <SelectItem key={key} value={key}>{key.split("-")[0]}-{key.split("-")[1].padStart(2, "0")}</SelectItem>)}</SelectContent>
         </Select>
         <p className="text-xs text-muted-foreground">El filtro mensual no limita el alcance del guardado.</p>
       </div>

@@ -200,7 +200,7 @@ function FileCell({
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
             >
-              <FileText className="w-4 h-4 text-disabled-foreground shrink-0" />
+              <FileText className="w-4 h-4 text-subtle-foreground shrink-0" aria-hidden="true" />
               <span className="font-normal truncate max-w-[150px]">{nombre}</span>
             </a>
             <DocumentActions
@@ -215,7 +215,7 @@ function FileCell({
             />
           </div>
           {uploadedAt && (
-            <span className="text-xs text-disabled-foreground mt-0.5 ml-5.5 font-light text-left">
+            <span className="text-xs text-subtle-foreground mt-0.5 ml-5.5 font-light text-left">
               {formatFileDate(uploadedAt)}
             </span>
           )}
@@ -224,7 +224,7 @@ function FileCell({
               <div className="text-xs font-normal text-muted-foreground mb-1">Historial de archivos</div>
               {historial.map((h: HistorialEntry) => (
                 <div key={h._id} className="flex flex-wrap items-center gap-2 py-1 text-xs text-muted-foreground">
-                  <FileText className="w-3 h-3 shrink-0" />
+                  <FileText className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <a
                     href={h.url || "#"}
                     target="_blank"
@@ -233,11 +233,11 @@ function FileCell({
                   >
                     {h.documento_nombre}
                   </a>
-                  <span className="shrink-0 text-disabled-foreground">
+                  <span className="shrink-0 text-subtle-foreground">
                     {new Date(h.replaced_at).toLocaleDateString("es-MX")}
                   </span>
                   {h.replaced_by_name && (
-                    <span className="shrink-0 text-disabled-foreground">por {h.replaced_by_name}</span>
+                    <span className="shrink-0 text-subtle-foreground">por {h.replaced_by_name}</span>
                   )}
                 </div>
               ))}
@@ -246,7 +246,7 @@ function FileCell({
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1">
-          {!canUpload && <span className="text-sm text-disabled-foreground">{placeholder || "Por confirmar"}</span>}
+          {!canUpload && <span className="text-sm text-subtle-foreground">{placeholder || "Por confirmar"}</span>}
           <DocumentActions
             context={documentLabel}
             uploading={uploading}
@@ -327,7 +327,7 @@ function PagoCuotaTableRow({
           value={pago.cuota_tipo || ""}
           onValueChange={(val) => onUpdate({ cuota_tipo: val })}
         >
-          <SelectTrigger className="h-12 rounded-none border-border text-sm text-disabled-foreground">
+          <SelectTrigger className={`h-12 rounded-none border-border text-sm ${pago.cuota_tipo ? "text-foreground" : "text-subtle-foreground"}`}>
             <SelectValue placeholder="Tipo">
               {pago.cuota_tipo || "Tipo"}
             </SelectValue>
@@ -361,12 +361,14 @@ function PagoCuotaTableRow({
 
       {/* Delete */}
       <button
+        type="button"
         disabled={!canManage}
-        className="text-disabled-foreground hover:text-red-500 p-1"
+        aria-label="Eliminar pago"
+        className="text-subtle-foreground hover:text-destructive p-1"
         onClick={onDelete}
         title="Eliminar pago"
       >
-        <Trash2 className="w-4 h-4" />
+        <Trash2 className="w-4 h-4" aria-hidden="true" />
       </button>
     </ResponsiveFields>
   );
@@ -430,18 +432,19 @@ function PagosCuotaSection({
       ))}
 
       {pagos.length === 0 && (
-        <div className="py-4 text-center text-sm text-disabled-foreground">
+        <div className="py-4 text-center text-sm text-subtle-foreground">
           No hay pagos de cuota registrados
         </div>
       )}
 
       {/* Add button */}
       <button
+        type="button"
         disabled={!canManage}
-        className="mt-3 w-full flex items-center justify-center gap-2 text-sm text-disabled-foreground hover:text-muted-foreground border border-dashed border-border-strong px-3 py-2 hover:border-border-strong transition-colors"
+        className="mt-3 w-full flex items-center justify-center gap-2 text-sm text-subtle-foreground hover:text-muted-foreground border border-dashed border-border-strong px-3 py-2 hover:border-border-strong transition-colors"
         onClick={onCreatePago}
       >
-        <Plus className="w-4 h-4" />
+        <Plus className="w-4 h-4" aria-hidden="true" />
         Agregar Pago de Cuota
       </button>
     </div>
@@ -514,11 +517,12 @@ function SubPagoCuotaRow({
         <DropdownMenuTrigger asChild>
           <button
             disabled={!canManage}
-            className="text-disabled-foreground hover:text-muted-foreground p-1"
+            aria-label="Acciones del pago"
+            className="text-subtle-foreground hover:text-muted-foreground p-1"
             type="button"
             title="Acciones del pago"
           >
-            <MoreHorizontal className="w-4 h-4" />
+            <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-44 p-1" align="end">
@@ -579,7 +583,7 @@ function SubPagosCuotaSection({
         ))}
 
         {pagos.length === 0 && (
-          <div className="py-6 text-center text-sm text-disabled-foreground">
+          <div className="py-6 text-center text-sm text-subtle-foreground">
             No hay pagos de cuota registrados
           </div>
         )}
@@ -588,11 +592,12 @@ function SubPagosCuotaSection({
       {/* Add button */}
       <div className="px-5 py-3 border-t border-border">
         <button
+          type="button"
           disabled={!canManage}
-          className="w-full flex items-center justify-center gap-2 text-sm text-disabled-foreground hover:text-muted-foreground border border-dashed border-border px-3 py-2.5 hover:border-border-strong transition-colors rounded-sm"
+          className="w-full flex items-center justify-center gap-2 text-sm text-subtle-foreground hover:text-muted-foreground border border-dashed border-border px-3 py-2.5 hover:border-border-strong transition-colors rounded-sm"
           onClick={onCreatePago}
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-4 h-4" aria-hidden="true" />
           Agregar Pago de Cuota
         </button>
       </div>
@@ -637,16 +642,22 @@ function SubcontratistaImssRow({
 
   const avanceTotal = pagos.reduce((sum, p) => sum + p.monto, 0);
   const progressPercent = totalSubsMonto > 0 ? Math.min((avanceTotal / totalSubsMonto) * 100, 100) : 0;
-  const barColor = progressPercent > 50 ? "bg-[#4CC684]" : progressPercent > 25 ? "bg-yellow-400" : "bg-orange-400";
+  const barColor = progressPercent > 50 ? "bg-success" : progressPercent > 25 ? "bg-warning" : "bg-warning/75";
 
   return (
     <div className="text-left">
       {/* Row */}
       <ResponsiveFields labels={["Subcontratista","Partida","SIROC","Avance","Monto avance","Acciones"]} summary={[0,1,3,4,5]}
-        className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr_0.8fr_1.5fr_1fr_auto] gap-4 items-center px-4 py-6 border border-border cursor-pointer bg-card mt-2 rounded-sm"
-        onClick={() => setExpanded(!expanded)}
+        className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr_0.8fr_1.5fr_1fr_auto] gap-4 items-center px-4 py-6 border border-border bg-card mt-2 rounded-sm"
       >
-        <span className="text-sm text-foreground">{sub.nombre || "Sin nombre"}</span>
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+          className="text-left text-sm text-foreground hover:underline"
+        >
+          {sub.nombre || "Sin nombre"}
+        </button>
         <span className="text-sm text-muted-foreground">{sub.partida_nombre || "—"}</span>
         <span className="text-sm text-foreground font-normal">{sub.siroc_numero || "—"}</span>
         {/* Progress bar */}
@@ -657,11 +668,17 @@ function SubcontratistaImssRow({
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <span className="text-xs text-disabled-foreground shrink-0">{Math.round(progressPercent)}%</span>
+          <span className="text-xs text-subtle-foreground shrink-0">{Math.round(progressPercent)}%</span>
         </div>
         <span className="text-sm text-foreground text-right">{formatCurrencyMXN(avanceTotal)}</span>
-        <button className="text-disabled-foreground hover:text-muted-foreground">
-          {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+          aria-label={expanded ? `Contraer ${sub.nombre || "subcontratista"}` : `Expandir ${sub.nombre || "subcontratista"}`}
+          className="text-subtle-foreground hover:text-muted-foreground p-1"
+        >
+          {expanded ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
         </button>
       </ResponsiveFields>
 
@@ -706,11 +723,11 @@ function SubcontratistaImssRow({
                     rel="noopener noreferrer"
                     className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
                   >
-                    <FileText className="w-4 h-4 text-disabled-foreground shrink-0" />
+                    <FileText className="w-4 h-4 text-subtle-foreground shrink-0" aria-hidden="true" />
                     <span className="font-normal truncate max-w-[140px]">{sub.contrato_nombre}</span>
                   </a>
                 ) : (
-                  <span className="text-sm text-disabled-foreground">Sin contrato</span>
+                  <span className="text-sm text-subtle-foreground">Sin contrato</span>
                 )}
               </div>
             </div>
@@ -1133,7 +1150,15 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
             <p className="text-xs text-muted-foreground mb-1">Costo Total Obra IMSS</p>
             {
               !canManage || !isEditingCostoTotal ? (
-                <p className={`text-3xl font-light text-foreground mt-2 ${canManage ? "cursor-pointer" : ""}`} onClick={canManage ? handleEditCostoTotal : undefined}>{formatCurrencyMXN(costoTotal)}</p>
+                <button
+                  type="button"
+                  disabled={!canManage}
+                  aria-label="Editar costo total de obra IMSS"
+                  className={`text-3xl font-light text-foreground mt-2 text-left disabled:cursor-default ${canManage ? "hover:underline" : ""}`}
+                  onClick={canManage ? handleEditCostoTotal : undefined}
+                >
+                  {formatCurrencyMXN(costoTotal)}
+                </button>
               ) : (
                 <Input
                   disabled={!canManage}
@@ -1164,9 +1189,9 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
 
         {/* Progress bar */}
         <div>
-          <div className="w-full h-3 bg-[#C9EEDA] overflow-hidden">
+          <div className="w-full h-3 bg-success-muted overflow-hidden">
             <div
-              className="h-full bg-[#4CC684] transition-all duration-300"
+              className="h-full bg-success transition-all duration-300"
               style={{ width: `${liquidadoPercent}%` }}
             />
           </div>
@@ -1177,7 +1202,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
         </div>
 
         {/* Info banner */}
-        <div className="bg-[#FBFAF2] border px-4 py-3 text-sm text-foreground rounded-md border-none  flex items-center gap-2">
+        <div className="bg-muted px-4 py-3 text-sm text-foreground rounded-md flex items-center gap-2">
           <span className="text-left">
             Las cuotas IMSS se estiman en función de la base de obra registrada y los salarios reportados.
             Incluyen aportaciones obrero-patronales, INFONAVIT y SAR, y se determinan mediante el SUA.
@@ -1257,8 +1282,12 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
                 <span className="text-sm text-foreground text-right">{formatCurrencyMXN(cgTotal)}</span>
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
-                    <button className="text-disabled-foreground hover:text-muted-foreground p-1">
-                      <MoreHorizontal className="w-4 h-4" />
+                    <button
+                      type="button"
+                      aria-label={`Acciones de ${cg.nombre || "contratista general"}`}
+                      className="text-subtle-foreground hover:text-muted-foreground p-1"
+                    >
+                      <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="w-48 p-1" align="end">
@@ -1297,7 +1326,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
           })}
 
           {cgs.length === 0 && (
-            <div className="py-6 text-center text-sm text-disabled-foreground">
+            <div className="py-6 text-center text-sm text-subtle-foreground">
               No hay contratistas generales registrados
             </div>
           )}
@@ -1334,28 +1363,28 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
                       <p className="text-lg  text-foreground">{formatCurrencyMXN(montoCG)}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-xs text-disabled-foreground mb-1">Avance Mano de Obra</p>
-                      <p className="text-lg  text-disabled-foreground">{formatCurrencyMXN(avanceManoObraCG)}</p>
+                      <p className="text-xs text-subtle-foreground mb-1">Avance Mano de Obra</p>
+                      <p className="text-lg text-subtle-foreground">{formatCurrencyMXN(avanceManoObraCG)}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-xs text-disabled-foreground mb-1">Avance Material</p>
-                      <p className="text-lg  text-disabled-foreground">{formatCurrencyMXN(avanceMaterialCG)}</p>
+                      <p className="text-xs text-subtle-foreground mb-1">Avance Material</p>
+                      <p className="text-lg text-subtle-foreground">{formatCurrencyMXN(avanceMaterialCG)}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-xs text-muted-foreground mb-1">Avance Total</p>
-                      <p className="text-lg  text-foreground">{formatCurrencyMXN(avanceTotalCG)}</p>
+                      <p className="text-lg text-foreground">{formatCurrencyMXN(avanceTotalCG)}</p>
                     </div>
                   </div>
 
                   {/* Progress bar */}
-                  <div className="w-full h-2 bg-[#C9EEDA] overflow-hidden">
+                  <div className="w-full h-2 bg-success-muted overflow-hidden">
                     <div
-                      className="h-full bg-[#4CC684] transition-all duration-300"
+                      className="h-full bg-success transition-all duration-300"
                       style={{ width: `${progressCG}%` }}
                     />
                   </div>
                   <div className="text-right mt-1">
-                    <span className="text-xs text-disabled-foreground">{Math.round(progressCG)}%</span>
+                    <span className="text-xs text-subtle-foreground">{Math.round(progressCG)}%</span>
                   </div>
                 </div>
               </div>
@@ -1419,7 +1448,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
                     rel="noopener noreferrer"
                     className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
                   >
-                    <FileText className="w-4 h-4 text-disabled-foreground shrink-0" />
+                    <FileText className="w-4 h-4 text-subtle-foreground shrink-0" aria-hidden="true" />
                     <span className="font-normal">{mainCG.siroc_nombre}</span>
                   </a>
                 )}
@@ -1436,14 +1465,14 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
                     <p className="text-lg font-normal text-foreground">{formatCurrencyMXN(totalPagosSubs)}</p>
                   </div>
                 </div>
-                <div className="w-full h-2 bg-[#C9EEDA] overflow-hidden">
+                <div className="w-full h-2 bg-success-muted overflow-hidden">
                   <div
-                    className="h-full bg-[#4CC684] transition-all duration-300"
+                    className="h-full bg-success transition-all duration-300"
                     style={{ width: `${progressSubs}%` }}
                   />
                 </div>
                 <div className="text-right mt-1">
-                  <span className="text-xs text-disabled-foreground">{Math.round(progressSubs)}%</span>
+                  <span className="text-xs text-subtle-foreground">{Math.round(progressSubs)}%</span>
                 </div>
               </div>
             </div>
@@ -1493,7 +1522,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
           })}
 
           {subs.length === 0 && (
-            <div className="py-6 text-center text-sm text-disabled-foreground">
+            <div className="py-6 text-center text-sm text-subtle-foreground">
               No hay subcontratistas registrados
             </div>
           )}
@@ -1524,7 +1553,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
                 void handleConfirmDeletePago();
               }}
               disabled={!canManage || isDeletingPago}
-              className="bg-red-600 hover:bg-red-700 focus:ring-red-600"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus:ring-destructive"
             >
               {isDeletingPago ? (
                 <>
@@ -1566,7 +1595,7 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
                 void handleConfirmDeleteCG();
               }}
               disabled={!canManage || (isDeletingCG || Boolean(cgToDelete?.linkedSubsCount))}
-              className="bg-red-600 hover:bg-red-700 focus:ring-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus:ring-destructive disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isDeletingCG ? (
                 <>

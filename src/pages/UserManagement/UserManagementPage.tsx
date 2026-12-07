@@ -28,6 +28,8 @@ import { toast } from "sonner";
 import { Loader2, Shield, User, Eye, DollarSign, UserPlus, Trash2, Package } from "lucide-react";
 import { Id } from "../../../convex/_generated/dataModel";
 import WhatsappContactSettings from "@/components/Whatsapp/WhatsappContactSettings";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export default function UserManagementPage() {
   const users = useQuery(api.users.getAllUsers);
@@ -121,50 +123,42 @@ export default function UserManagementPage() {
   const getRoleIcon = (role: string) => {
     switch (role) {
       case "admin":
-        return <Shield className="h-4 w-4 text-purple-600" />;
+        return <Shield className="h-4 w-4 text-primary" aria-hidden="true" />;
       case "user":
-        return <User className="h-4 w-4 text-blue-600" />;
+        return <User className="h-4 w-4 text-info" aria-hidden="true" />;
       case "viewer":
-        return <Eye className="h-4 w-4 text-muted-foreground" />;
+        return <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />;
       case "contratista":
-        return <User className="h-4 w-4 text-orange-600" />;
+        return <User className="h-4 w-4 text-warning" aria-hidden="true" />;
       case "finance":
-        return <DollarSign className="h-4 w-4 text-green-600" />;
+        return <DollarSign className="h-4 w-4 text-success" aria-hidden="true" />;
       case "almacenista":
-        return <Package className="h-4 w-4 text-amber-600" />;
+        return <Package className="h-4 w-4 text-warning" aria-hidden="true" />;
       default:
         return null;
     }
   };
 
   if (!users || !desarrollos) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="h-8 w-8 animate-spin text-disabled-foreground" />
-      </div>
-    );
+    return <PageSkeleton variant="cards" label="Cargando usuarios..." className="max-w-7xl mx-auto" />;
   }
 
   return (
     <div className="bg-card min-h-screen">
       <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-          <h1 className="text-3xl font-normal text-foreground mb-2">
-            Gestión de Usuarios
-          </h1>
-          <p className="text-muted-foreground">
-            Administra roles y permisos de acceso a proyectos
-          </p>
-          </div>
-          <Button asChild size="action">
-            <Link to="/usuarios/nuevo">
-              <UserPlus className="h-4 w-4" />
-              Agregar Usuario
-            </Link>
-          </Button>
-        </div>
+        <PageHeader
+          className="mb-8"
+          title="Gestión de Usuarios"
+          description="Administra roles y permisos de acceso a proyectos"
+          actions={
+            <Button asChild size="action">
+              <Link to="/usuarios/nuevo">
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                Agregar Usuario
+              </Link>
+            </Button>
+          }
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* User List */}
@@ -177,10 +171,11 @@ export default function UserManagementPage() {
                 {users.map((user) => (
                   <button
                     key={user._id}
+                    type="button"
                     onClick={() => handleUserSelect(user._id)}
                     className={`w-full text-left p-3 rounded-lg border transition-colors ${
                       selectedUser === user._id
-                        ? "border-blue-500 bg-blue-50"
+                        ? "border-info bg-info-muted"
                         : "border-border hover:border-border-strong"
                     }`}
                   >
@@ -279,37 +274,37 @@ export default function UserManagementPage() {
                       <SelectContent>
                         <SelectItem value="admin">
                           <div className="flex items-center gap-2">
-                            <Shield className="h-4 w-4 text-purple-600" />
+                            <Shield className="h-4 w-4 text-primary" aria-hidden="true" />
                             Administrador (acceso completo)
                           </div>
                         </SelectItem>
                         <SelectItem value="user">
                           <div className="flex items-center gap-2">
-                            <User className="h-4 w-4 text-blue-600" />
+                            <User className="h-4 w-4 text-info" aria-hidden="true" />
                             Usuario (proyectos asignados)
                           </div>
                         </SelectItem>
                         <SelectItem value="contratista">
                           <div className="flex items-center gap-2">
-                            <User className="h-4 w-4 text-orange-600" />
+                            <User className="h-4 w-4 text-warning" aria-hidden="true" />
                             Contratista (bitácora, requisiciones y programa de obra)
                           </div>
                         </SelectItem>
                         <SelectItem value="finance">
                           <div className="flex items-center gap-2">
-                            <DollarSign className="h-4 w-4 text-green-600" />
+                            <DollarSign className="h-4 w-4 text-success" aria-hidden="true" />
                             Finanzas (solo requisiciones)
                           </div>
                         </SelectItem>
                         <SelectItem value="almacenista">
                           <div className="flex items-center gap-2">
-                            <Package className="h-4 w-4 text-amber-600" />
+                            <Package className="h-4 w-4 text-warning" aria-hidden="true" />
                             Almacenista (requisiciones y notas de remisión)
                           </div>
                         </SelectItem>
                         <SelectItem value="viewer">
                           <div className="flex items-center gap-2">
-                            <Eye className="h-4 w-4 text-muted-foreground" />
+                            <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                             Visualizador (solo lectura)
                           </div>
                         </SelectItem>
@@ -351,7 +346,7 @@ export default function UserManagementPage() {
                   {/* Project Access - Show for user, contratista, and viewer roles */}
                   {selectedRole !== "admin" && (
                     <div className="space-y-2">
-                      <Label>Proyectos con acceso</Label>
+                      <p className="text-sm font-medium leading-none">Proyectos con acceso</p>
                       <div className="border rounded-lg p-4 max-h-80 overflow-y-auto space-y-3">
                         {desarrollos.length === 0 ? (
                           <p className="text-sm text-muted-foreground">No hay proyectos disponibles</p>

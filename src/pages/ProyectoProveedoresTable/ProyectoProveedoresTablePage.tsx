@@ -8,7 +8,10 @@ import { Search } from "lucide-react";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/money";
 import { hasProviderManagementAccess } from "../../../convex/providerRules";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export default function ProyectoProveedoresTablePage() {
   const { proyectoId } = useParams<{ proyectoId: string }>();
@@ -32,52 +35,40 @@ export default function ProyectoProveedoresTablePage() {
     proveedor.banco?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("es-MX", {
-      style: "currency",
-      currency: "MXN",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  };
-
   if (!proyecto) {
-    return (
-      <div className="bg-card min-h-screen flex items-center justify-center">
-        <p className="text-muted-foreground">Cargando...</p>
-      </div>
-    );
+    return <PageSkeleton variant="page" label="Cargando proveedores..." className="max-w-full mx-auto" />;
   }
 
   return (
     <div className="bg-card min-h-screen">
       <div className="max-w-full mx-auto py-8 text-left">
         <div className="flex flex-col gap-4 px-4 sm:px-6 xl:px-12">
-          <div className="mb-8 responsive-header">
-            <div>
-              <p className="text-sm text-muted-foreground mb-1">Proveedores</p>
-              <h1 className="text-2xl text-foreground">{proyecto.nombre}</h1>
-            </div>
-            <div className="flex gap-2">
-              {canManageProviders && (
-                <Button variant="outline" asChild>
-                  <Link to="/proveedores">Gestionar proveedores</Link>
-                </Button>
-              )}
-              <Badge variant="outline" className="rounded-none px-4 py-2 bg-muted">
-                <span className="text-sm font-normal">
-                  Total: {proyectoProveedoresData.length}
-                </span>
-              </Badge>
-            </div>
-          </div>
+          <PageHeader
+            className="mb-8"
+            eyebrow="Proveedores"
+            title={proyecto.nombre}
+            actions={
+              <div className="flex gap-2">
+                {canManageProviders && (
+                  <Button variant="outline" asChild>
+                    <Link to="/proveedores">Gestionar proveedores</Link>
+                  </Button>
+                )}
+                <Badge variant="outline" className="rounded-none px-4 py-2 bg-muted">
+                  <span className="text-sm font-normal">
+                    Total: {proyectoProveedoresData.length}
+                  </span>
+                </Badge>
+              </div>
+            }
+          />
 
           {/* Search Bar */}
           {!canManageProviders && (
             <p className="mb-4 text-sm text-muted-foreground">Solo consulta. La gestión de proveedores está disponible para administradores.</p>
           )}
           <div className="mb-8 relative">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-disabled-foreground h-5 w-5" />
+            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-subtle-foreground h-5 w-5" />
             <Input
               type="text"
               placeholder="Buscar por razón social, RFC, contacto o banco..."

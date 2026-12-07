@@ -1,22 +1,16 @@
-import { create } from "zustand";
 import { Id } from "../../convex/_generated/dataModel";
+import { createPayloadModalStore } from "./create-modal-store";
 
-interface UploadDocumentsModalStore {
-    isOpen: boolean;
+export const useUploadDocumentsModal = createPayloadModalStore(
+  {
+    transactionId: undefined as Id<"transacciones"> | undefined,
+    projectId: undefined as Id<"desarrollos"> | undefined,
+  },
+  (data?: {
     transactionId?: Id<"transacciones">;
     projectId?: Id<"desarrollos">;
-    onOpen: (data?: { transactionId?: Id<"transacciones">; projectId?: Id<"desarrollos"> }) => void;
-    onClose: () => void;
-}
-
-export const useUploadDocumentsModal = create<UploadDocumentsModalStore>((set) => ({
-    isOpen: false,
-    transactionId: undefined,
-    projectId: undefined,
-    onOpen: (data) => set({ 
-        isOpen: true, 
-        transactionId: data?.transactionId, 
-        projectId: data?.projectId 
-    }),
-    onClose: () => set({ isOpen: false, transactionId: undefined, projectId: undefined }),
-}));
+  }) => ({
+    transactionId: data?.transactionId,
+    projectId: data?.projectId,
+  }),
+);
