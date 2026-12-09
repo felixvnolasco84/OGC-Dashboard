@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { Doc } from "convex/_generated/dataModel";
-import { MoreHorizontal, Pencil, CreditCard, MoreHorizontalIcon, FileText } from "lucide-react";
+import { MoreHorizontal, Pencil, CreditCard, MoreHorizontalIcon, FileText, History } from "lucide-react";
+import { EntityChangeHistoryDialog } from "@/components/history/EntityChangeHistoryDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "../ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -32,6 +34,7 @@ export default function DropdownMenuComponentSalesPartida({
   const seeSalesPaymentDetailsModal = useSeeSalesPaymentDetailsModal();
   const aggregatedDetailsModal = useAggregatedDetailsModal();
   const navigate = useNavigate();
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   // Query payments based on level with proper sales project filtering
   // Note: level 0 = nivel 1 (partida), level 1 = nivel 2 (familia), level 2 = nivel 3 (sub-partida)
@@ -165,11 +168,24 @@ export default function DropdownMenuComponentSalesPartida({
     seeSalesPaymentDetailsModal.onOpen(paymentContext);
   };
 
+  const isRealSalesPartida = Boolean(partida?._id && !partida._id.toString().startsWith("temp-"));
+
   return (
+    <>
+    {isRealSalesPartida && (
+      <EntityChangeHistoryDialog
+        open={historyOpen}
+        onOpenChange={setHistoryOpen}
+        title={`Historial · ${rowData.displayName}`}
+        subtitle="Cambios registrados en esta partida de ventas."
+        entityType="sales_partida"
+        entityId={partida._id}
+      />
+    )}
     <Dialog>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button className="border-none border-transparent" variant="ghost" size={"icon"}>
+          <Button data-viewer-readonly-allow="true" className="border-none border-transparent" variant="ghost" size={"icon"}>
             <span className="sr-only">Open menu</span>
             <MoreHorizontal className="h-4 w-4" />
           </Button>
@@ -187,6 +203,7 @@ export default function DropdownMenuComponentSalesPartida({
 
             {/* View payments option */}
             <DropdownMenuItem
+              data-viewer-readonly-allow="true"
               className="w-full justify-start flex items-center gap-2 text-wrap "
               onSelect={handleViewTransactions}
             >
@@ -196,6 +213,7 @@ export default function DropdownMenuComponentSalesPartida({
 
             {/* View details option */}
             <DropdownMenuItem
+              data-viewer-readonly-allow="true"
               className="w-full justify-start flex items-center gap-2 text-wrap"
               onSelect={handleViewDetails}
             >
@@ -203,6 +221,17 @@ export default function DropdownMenuComponentSalesPartida({
               {(level === 2 || (level === 1 && !hasSubPartidas)) ? <FileText className="h-4 w-4" /> : <MoreHorizontalIcon className="h-4 w-4" />}
               {labels.viewDetailsText}
             </DropdownMenuItem>
+
+            {isRealSalesPartida && (
+              <DropdownMenuItem
+                data-viewer-readonly-allow="true"
+                className="w-full justify-start flex items-center gap-2 text-wrap"
+                onSelect={() => setHistoryOpen(true)}
+              >
+                <History className="h-4 w-4" />
+                Historial de cambios
+              </DropdownMenuItem>
+            )}
         </DropdownMenuContent>
       </DropdownMenu>
       {/* Edit dialog for all levels */}
@@ -217,5 +246,6 @@ export default function DropdownMenuComponentSalesPartida({
           <EditSalesPartidaForm partida={partida} level={level} onClose={() => { }} />}
       </DialogContent>
     </Dialog>
+    </>
   );
 }

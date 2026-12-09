@@ -14,6 +14,31 @@ import {
 import { canCreateBitacora, validateBitacoraAttachmentMetadata } from "./bitacoraRules";
 import { assertCommentRevision, canManagePhotoComment, commentError, commentText } from "./commentRules";
 import { commentOperation } from "./commentOperations";
+import {
+  createMentionNotifications,
+  getMentionableProjectUsers,
+  mentionInputValidator,
+  removeMentionNotificationsByComment,
+  removeMentionNotificationsByEntity,
+  resolveMentionsFromUsers,
+  syncMentionNotificationsOnEdit,
+  type ResolvedMention,
+} from "./mentions";
+
+function mentionsEqual(
+  existing: Array<{ user_id: Id<"users">; start?: number; end?: number; label?: string }> | undefined,
+  next: ResolvedMention[],
+) {
+  const prev = existing ?? [];
+  if (prev.length !== next.length) return false;
+  return prev.every(
+    (item, index) =>
+      item.user_id === next[index].user_id &&
+      item.start === next[index].start &&
+      item.end === next[index].end &&
+      item.label === next[index].label,
+  );
+}
 
 // Helper to check authentication
 async function getUserIdentity(ctx: { auth: Auth }) {
@@ -589,6 +614,7 @@ export const deleteLogEntry = mutation({
       .collect();
     
     for (const photo of photos) {
+      await removeMentionNotificationsByEntity(ctx, "bitacora_foto", String(photo._id));
       if (photo.storage_id) await ctx.storage.delete(photo.storage_id);
       await ctx.db.delete(photo._id);
     }
@@ -638,6 +664,7 @@ export const deletePhoto = mutation({
     }
 
     // Delete the document entry
+    await removeMentionNotificationsByEntity(ctx, "bitacora_foto", String(args.photoId));
     await ctx.db.delete(args.photoId);
     await touchLog(ctx, parentLog._id, user.clerkId);
 
@@ -692,7 +719,11 @@ export const getPhotoCommentContext = query({
   handler: async (ctx, args) => {
     const user = await getCurrentUserOrThrow(ctx);
     const photo = await photoCommentDestination(ctx, args.photoId, true);
-    return { available: Boolean(photo), canCreate: Boolean(photo && canCreateBitacora(user.role)) };
+    return {
+      available: Boolean(photo),
+      canCreate: Boolean(photo && canCreateBitacora(user.role)),
+      proyectoId: photo?.proyecto,
+    };
   },
 });
 
@@ -701,6 +732,7 @@ export const addPhotoComment = mutation({
     photoId: v.id("documentos"),
     comment: v.string(),
     operationId: v.string(),
+    mentions: v.optional(v.array(mentionInputValidator)),
   },
   handler: async (ctx, args) => {
     const identity = await getUserIdentity(ctx);
@@ -719,15 +751,52 @@ export const addPhotoComment = mutation({
     const photo = await photoCommentDestination(ctx, args.photoId);
     if (!photo?.proyecto) commentError("DESTINATION", "La fotografía o su reporte ya no están disponibles.");
     const text = commentText(args.comment);
+    const resolvedMentions: ResolvedMention[] =
+      args.mentions && args.mentions.length > 0
+        ? resolveMentionsFromUsers(
+            await getMentionableProjectUsers(ctx, photo.proyecto),
+            args.comment,
+            text,
+            args.mentions,
+            (msg) => commentError("INVALID", msg),
+          )
+        : [];
+    const fingerprint = resolvedMentions.length > 0
+      ? JSON.stringify(["photo-add", args.photoId, text, resolvedMentions])
+      : JSON.stringify(["photo-add", args.photoId, text]);
     return commentOperation(ctx, user._id, photo.proyecto, args.operationId,
-      JSON.stringify(["photo-add", args.photoId, text]), () => ctx.db.insert("photo_comments", {
-      photo_id: args.photoId,
-      user_id: user._id,
-      user_name: user.name,
-      comment: text,
-      created_at: Date.now(),
-      revision: 1,
-    }));
+      fingerprint, async () => {
+        const now = Date.now();
+        const commentId = await ctx.db.insert("photo_comments", {
+          photo_id: args.photoId,
+          user_id: user._id,
+          user_name: user.name,
+          comment: text,
+          ...(resolvedMentions.length > 0
+            ? {
+                mentioned_user_ids: resolvedMentions.map((mention) => mention.user_id),
+                mentioned_users: resolvedMentions,
+              }
+            : {}),
+          created_at: now,
+          revision: 1,
+        });
+        if (resolvedMentions.length > 0) {
+          await createMentionNotifications(ctx, {
+            module: "bitacora_foto",
+            proyecto: photo.proyecto!,
+            sourceEntityId: String(args.photoId),
+            sourceCommentId: String(commentId),
+            sourceSubId: photo.bitacora_id ? String(photo.bitacora_id) : undefined,
+            targetTitle: photo.nombre || "Fotografía de bitácora",
+            actor: user,
+            text,
+            mentions: resolvedMentions,
+            createdAt: now,
+          });
+        }
+        return commentId;
+      });
   },
 });
 
@@ -772,6 +841,7 @@ export const deletePhotoComment = mutation({
       if (comment.photo_id !== args.photoId) commentError("DESTINATION", "El comentario pertenece a otra fotografía.");
       if (!canManagePhotoComment(user.role, user._id, comment.user_id)) commentError("FORBIDDEN", "Solo el autor o un administrador puede eliminar este comentario.");
       assertCommentRevision(comment.revision, args.expectedRevision);
+      await removeMentionNotificationsByComment(ctx, "bitacora_foto", String(args.commentId));
       await ctx.db.delete(args.commentId);
       return args.commentId;
     });
@@ -786,6 +856,7 @@ export const editPhotoComment = mutation({
     photoId: v.id("documentos"),
     expectedRevision: v.number(),
     operationId: v.string(),
+    mentions: v.optional(v.array(mentionInputValidator)),
   },
   handler: async (ctx, args) => {
     const user = await getCurrentUserOrThrow(ctx);
@@ -793,16 +864,59 @@ export const editPhotoComment = mutation({
     const photo = await photoCommentDestination(ctx, args.photoId);
     if (!photo?.proyecto) commentError("DESTINATION", "La fotografía o su reporte ya no están disponibles.");
     const text = commentText(args.comment);
+    const hasMentionsArg = args.mentions !== undefined;
+    const resolvedMentions: ResolvedMention[] =
+      hasMentionsArg && args.mentions && args.mentions.length > 0
+        ? resolveMentionsFromUsers(
+            await getMentionableProjectUsers(ctx, photo.proyecto),
+            args.comment,
+            text,
+            args.mentions,
+            (msg) => commentError("INVALID", msg),
+          )
+        : [];
+    const fingerprint = hasMentionsArg && resolvedMentions.length > 0
+      ? JSON.stringify(["photo-edit", args.photoId, args.commentId, args.expectedRevision, text, resolvedMentions])
+      : JSON.stringify(["photo-edit", args.photoId, args.commentId, args.expectedRevision, text]);
     return commentOperation(ctx, user._id, photo.proyecto, args.operationId,
-      JSON.stringify(["photo-edit", args.photoId, args.commentId, args.expectedRevision, text]), async () => {
+      fingerprint, async () => {
       const existingComment = await ctx.db.get(args.commentId);
       if (!existingComment) commentError("DELETED", "El comentario ya fue eliminado.");
       if (existingComment.photo_id !== args.photoId) commentError("DESTINATION", "El comentario pertenece a otra fotografía.");
       if (!canManagePhotoComment(user.role, user._id, existingComment.user_id)) commentError("FORBIDDEN", "Solo el autor o un administrador puede editar este comentario.");
       assertCommentRevision(existingComment.revision, args.expectedRevision);
-      if (existingComment.comment !== text) await ctx.db.patch(args.commentId, {
-        comment: text, revision: (existingComment.revision ?? 1) + 1,
-      });
+      const nextMentions = hasMentionsArg ? resolvedMentions : undefined;
+      const mentionsChanged = hasMentionsArg && !mentionsEqual(existingComment.mentioned_users, resolvedMentions);
+      if (existingComment.comment !== text || mentionsChanged) {
+        const patch: {
+          comment: string;
+          revision: number;
+          mentioned_user_ids?: Id<"users">[];
+          mentioned_users?: ResolvedMention[];
+        } = {
+          comment: text,
+          revision: (existingComment.revision ?? 1) + 1,
+        };
+        if (hasMentionsArg) {
+          patch.mentioned_user_ids = resolvedMentions.length > 0 ? resolvedMentions.map((m) => m.user_id) : undefined;
+          patch.mentioned_users = resolvedMentions.length > 0 ? resolvedMentions : undefined;
+        }
+        await ctx.db.patch(args.commentId, patch);
+        if (resolvedMentions.length > 0 || (existingComment.mentioned_user_ids?.length ?? 0) > 0) {
+          await syncMentionNotificationsOnEdit(ctx, {
+            module: "bitacora_foto",
+            proyecto: photo.proyecto!,
+            sourceEntityId: String(args.photoId),
+            sourceCommentId: String(args.commentId),
+            sourceSubId: photo.bitacora_id ? String(photo.bitacora_id) : undefined,
+            targetTitle: photo.nombre || "Fotografía de bitácora",
+            actor: user,
+            text,
+            mentions: nextMentions ?? [],
+            updatedAt: Date.now(),
+          });
+        }
+      }
       return args.commentId;
     });
   },

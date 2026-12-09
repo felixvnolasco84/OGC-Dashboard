@@ -1,0 +1,7 @@
+Hola, buenas tardes, Ro. Espero que te encuentres muy bien.
+
+Reuní las menciones y los avisos de Tareas, RFIs, Requisiciones y Planos en una bandeja en el encabezado. Desde ahí puedes buscar, filtrar por módulo y marcar avisos como leídos. Si una mención en Tareas también genera un aviso de actividad para ti, aparece una sola vez.
+
+En RFIs agregué la vista «Sin leer» y un indicador en el menú del proyecto. Cuando abres un registro desde un aviso, el estado de lectura se sincroniza con el módulo correspondiente. También incorporé correos de RFIs para eventos como el envío a revisión, las respuestas y el cierre, además de recordatorios de vencimiento.
+
+Te adjunto la bandeja, los indicadores de RFIs y una vista previa de un correo.

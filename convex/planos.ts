@@ -11,10 +11,39 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
   canUserAccessDesarrollo,
   getCurrentUserOrThrow,
+  withComputedPermissions,
 } from "./permissions";
+import { mapReadBatches } from "./queryReads";
+import { deleteStorageIfUnreferenced } from "./documentos";
+import { diffFields, recordEntityHistory } from "./changeHistory";
+import { commentOperation } from "./commentOperations";
+import {
+  assertCommentRevision,
+  commentError,
+  commentText,
+} from "./commentRules";
+import {
+  buildMentionExcerpt,
+  createMentionNotifications as createUnifiedMentionNotifications,
+  getMentionableProjectUsers,
+  mentionInputValidator,
+  mentionsEqual,
+  removeMentionNotificationsByComment,
+  removeMentionNotificationsByEntity,
+  removePlanoAnnotationMentionNotifications,
+  resolveMentionsFromUsers,
+  syncMentionNotificationsOnEdit,
+  type MentionInput,
+  type ResolvedMention,
+} from "./mentions";
+import {
+  createInAppNotifications,
+  isActiveNotificationRecipient,
+  removeInAppNotificationsByEntity,
+  removeInAppNotificationsByItem,
+} from "./inAppNotifications";
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
-const MAX_MENTIONS_PER_COMMENT = 20;
 const ALLOWED_FILE_TYPES = new Set([
   "application/pdf",
   "image/jpeg",
@@ -23,13 +52,6 @@ const ALLOWED_FILE_TYPES = new Set([
 ]);
 
 type AppCtx = QueryCtx | MutationCtx;
-
-type MentionInput = {
-  user_id: Id<"users">;
-  start: number;
-  end: number;
-  label: string;
-};
 
 async function ensureProjectAccess(
   ctx: AppCtx,
@@ -73,6 +95,31 @@ async function getWritablePlanOrThrow(
 
 function canManageRecord(user: Doc<"users">, ownerId: Id<"users">) {
   return user.role === "admin" || user._id === ownerId;
+}
+
+async function getWritablePlanForComment(
+  ctx: MutationCtx,
+  planoId: Id<"planos">,
+) {
+  const user = await getCurrentUserOrThrow(ctx);
+  if (user.role === "viewer") {
+    commentError(
+      "FORBIDDEN",
+      "No tienes permiso para publicar o modificar comentarios.",
+    );
+  }
+  const plano = await ctx.db.get(planoId);
+  if (!plano || plano.deleting_at) {
+    commentError("DESTINATION", "El plano ya no está disponible.");
+  }
+  const project = await ctx.db.get(plano.proyecto);
+  if (!project || !canUserAccessDesarrollo(user, project)) {
+    commentError(
+      "DESTINATION",
+      "El plano ya no está disponible o perdiste el acceso.",
+    );
+  }
+  return { user, plano };
 }
 
 function requiredText(value: string, label: string, maxLength: number) {
@@ -120,47 +167,6 @@ function normalizedCoordinate(value: number | undefined, field: string) {
   return value;
 }
 
-function isPlaceholderEmail(value: string) {
-  return !value || value.endsWith("@pending.invalid");
-}
-
-function fallbackNameFromEmail(email: string) {
-  const localPart = email.split("@")[0]?.trim();
-  if (!localPart) return "Usuario sin perfil";
-  return localPart
-    .replace(/[._-]+/g, " ")
-    .trim()
-    .split(/\s+/)
-    .map((part) => part.charAt(0).toLocaleUpperCase("es") + part.slice(1))
-    .join(" ");
-}
-
-async function getMentionableProjectUsers(
-  ctx: AppCtx,
-  proyecto: Id<"desarrollos">,
-) {
-  const { project } = await ensureProjectAccess(ctx, proyecto);
-  const users = await ctx.db.query("users").collect();
-
-  return users
-    .filter((user) => canUserAccessDesarrollo(user, project))
-    .map((user) => {
-      const email = user.email.trim().toLocaleLowerCase("es");
-      const storedName = user.name.trim();
-      const hasPlaceholderName =
-        !storedName || storedName === email || storedName.endsWith("@pending.invalid");
-      return {
-        _id: user._id,
-        clerkId: user.clerkId,
-        name: hasPlaceholderName ? fallbackNameFromEmail(email) : storedName,
-        email: email || "Correo no disponible",
-        role: user.role,
-        identity_incomplete: hasPlaceholderName || isPlaceholderEmail(email),
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, "es"));
-}
-
 async function resolveMentions(
   ctx: AppCtx,
   proyecto: Id<"desarrollos">,
@@ -168,121 +174,14 @@ async function resolveMentions(
   normalizedText: string,
   requestedMentions: MentionInput[],
 ) {
-  if (requestedMentions.length > MAX_MENTIONS_PER_COMMENT) {
-    throw new Error(
-      `Puedes mencionar hasta ${MAX_MENTIONS_PER_COMMENT} integrantes por comentario`,
-    );
-  }
-
-  const leadingWhitespace = rawText.length - rawText.trimStart().length;
-  const normalizedMentions = requestedMentions
-    .map((mention) => ({
-      ...mention,
-      start: mention.start - leadingWhitespace,
-      end: mention.end - leadingWhitespace,
-    }))
-    .sort((a, b) => a.start - b.start);
-
-  const uniqueMentionedUserIds = new Set<string>();
-  let previousMentionEnd = -1;
-  for (const mention of normalizedMentions) {
-    if (
-      !Number.isInteger(mention.start) ||
-      !Number.isInteger(mention.end) ||
-      mention.start < 0 ||
-      mention.end <= mention.start ||
-      mention.end > normalizedText.length
-    ) {
-      throw new Error("La posición de una mención no es válida");
-    }
-    if (mention.start < previousMentionEnd) {
-      throw new Error("Las menciones no pueden superponerse");
-    }
-    if (normalizedText.slice(mention.start, mention.end) !== mention.label) {
-      throw new Error("El texto de una mención fue modificado");
-    }
-    if (uniqueMentionedUserIds.has(mention.user_id)) {
-      throw new Error("No puedes mencionar dos veces al mismo integrante");
-    }
-    uniqueMentionedUserIds.add(mention.user_id);
-    previousMentionEnd = mention.end;
-  }
-
+  if (requestedMentions.length === 0) return [];
   const mentionableUsers = await getMentionableProjectUsers(ctx, proyecto);
-  const mentionableUsersById = new Map(
-    mentionableUsers.map((user) => [user._id, user]),
+  return resolveMentionsFromUsers(
+    mentionableUsers,
+    rawText,
+    normalizedText,
+    requestedMentions,
   );
-
-  return normalizedMentions.map((mention) => {
-    const mentionedUser = mentionableUsersById.get(mention.user_id);
-    if (!mentionedUser) {
-      throw new Error("Solo puedes mencionar integrantes con acceso al proyecto");
-    }
-
-    const normalizedLabel = mention.label.toLocaleLowerCase("es");
-    const validLabels = [mentionedUser.name, mentionedUser.email]
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .map((value) => `@${value}`.toLocaleLowerCase("es"));
-    const labelName = mention.label.startsWith("@")
-      ? mention.label.slice(1).trim()
-      : "";
-    const canUseIdentityFallback =
-      mentionedUser.identity_incomplete &&
-      Boolean(labelName) &&
-      labelName.length <= 160 &&
-      !/[\r\n]/.test(labelName);
-    if (!validLabels.includes(normalizedLabel) && !canUseIdentityFallback) {
-      throw new Error(
-        `La etiqueta de ${mentionedUser.name} ya no coincide con su perfil`,
-      );
-    }
-
-    return {
-      user_id: mentionedUser._id,
-      name: validLabels.includes(normalizedLabel)
-        ? mentionedUser.name
-        : labelName,
-      email: mentionedUser.email,
-      start: mention.start,
-      end: mention.end,
-      label: mention.label,
-    };
-  });
-}
-
-async function createMentionNotifications(
-  ctx: MutationCtx,
-  args: {
-    proyecto: Id<"desarrollos">;
-    planoId: Id<"planos">;
-    annotationId?: Id<"plano_anotaciones">;
-    commentId?: Id<"plano_comentarios">;
-    actor: Doc<"users">;
-    text: string;
-    mentions: Array<{
-      user_id: Id<"users">;
-      name: string;
-      email: string;
-    }>;
-    createdAt: number;
-  },
-) {
-  for (const mentionedUser of args.mentions) {
-    if (mentionedUser.user_id === args.actor._id) continue;
-    await ctx.db.insert("plano_mention_notifications", {
-      proyecto: args.proyecto,
-      plano_id: args.planoId,
-      anotacion_id: args.annotationId,
-      comentario_id: args.commentId,
-      recipient_user_id: mentionedUser.user_id,
-      actor_id: args.actor._id,
-      actor_name: args.actor.name,
-      comment_excerpt:
-        args.text.length > 180 ? `${args.text.slice(0, 177)}...` : args.text,
-      created_at: args.createdAt,
-    });
-  }
 }
 
 async function adjustPlanCounters(
@@ -318,6 +217,7 @@ async function adjustPlanCounters(
 
 async function removeCommentNotifications(
   ctx: MutationCtx,
+  planoId: Id<"planos">,
   commentId: Id<"plano_comentarios">,
 ) {
   const notifications = await ctx.db
@@ -325,6 +225,42 @@ async function removeCommentNotifications(
     .withIndex("by_comment", (q) => q.eq("comentario_id", commentId))
     .collect();
   for (const notification of notifications) await ctx.db.delete(notification._id);
+  await removeMentionNotificationsByComment(ctx, "planos", String(commentId));
+  await removeInAppNotificationsByItem(
+    ctx,
+    "planos",
+    String(planoId),
+    String(commentId),
+  );
+}
+
+async function resolvePlanParticipants(
+  ctx: MutationCtx,
+  plano: Doc<"planos">,
+  candidateIds: Id<"users">[],
+  actorId: Id<"users">,
+  excludeIds: Id<"users">[] = [],
+) {
+  const excluded = new Set<string>([actorId, ...excludeIds].map(String));
+  const uniqueIds = Array.from(
+    new Set(candidateIds.filter((id) => !excluded.has(String(id)))),
+  );
+  if (uniqueIds.length === 0) return [];
+  const project = await ctx.db.get(plano.proyecto);
+  if (!project) return [];
+  const users = await mapReadBatches(
+    uniqueIds,
+    (id): Promise<Doc<"users"> | null> => ctx.db.get(id),
+  );
+  return users
+    .filter((candidate): candidate is Doc<"users"> => {
+      if (!candidate || !isActiveNotificationRecipient(candidate)) return false;
+      return canUserAccessDesarrollo(
+        withComputedPermissions(candidate),
+        project,
+      );
+    })
+    .map((candidate) => candidate._id);
 }
 
 async function canSeeProject(
@@ -373,24 +309,34 @@ export const getMentionNotifications = query({
       if (visible.length === limit) break;
     }
 
-    return Promise.all(
-      visible.map(async (notification) => {
-        const [plano, annotation, project] = await Promise.all([
-          ctx.db.get(notification.plano_id),
-          notification.anotacion_id
-            ? ctx.db.get(notification.anotacion_id)
-            : Promise.resolve(null),
-          ctx.db.get(notification.proyecto),
-        ]);
-        return {
-          ...notification,
-          plano_titulo: plano?.titulo || "Plano no disponible",
-          proyecto_nombre: project?.nombre || "Proyecto no disponible",
-          pagina: annotation?.pagina,
-          is_unread: !notification.read_at,
-        };
-      }),
+    const planoIds = Array.from(new Set(visible.map((n) => n.plano_id)));
+    const anotacionIds = Array.from(
+      new Set(visible.flatMap((n) => (n.anotacion_id ? [n.anotacion_id] : []))),
     );
+    const proyectoIds = Array.from(new Set(visible.map((n) => n.proyecto)));
+    const [planosDocs, anotacionDocs, proyectoDocs] = await Promise.all([
+      mapReadBatches(planoIds, (id): Promise<Doc<"planos"> | null> => ctx.db.get(id)),
+      mapReadBatches(anotacionIds, (id): Promise<Doc<"plano_anotaciones"> | null> => ctx.db.get(id)),
+      mapReadBatches(proyectoIds, (id): Promise<Doc<"desarrollos"> | null> => ctx.db.get(id)),
+    ]);
+    const planoById = new Map(planosDocs.flatMap((p) => (p ? [[String(p._id), p] as const] : [])));
+    const anotacionById = new Map(anotacionDocs.flatMap((a) => (a ? [[String(a._id), a] as const] : [])));
+    const proyectoById = new Map(proyectoDocs.flatMap((p) => (p ? [[String(p._id), p] as const] : [])));
+
+    return visible.map((notification) => {
+      const plano = planoById.get(String(notification.plano_id)) ?? null;
+      const annotation = notification.anotacion_id
+        ? anotacionById.get(String(notification.anotacion_id)) ?? null
+        : null;
+      const project = proyectoById.get(String(notification.proyecto)) ?? null;
+      return {
+        ...notification,
+        plano_titulo: plano?.titulo || "Plano no disponible",
+        proyecto_nombre: project?.nombre || "Proyecto no disponible",
+        pagina: annotation?.pagina,
+        is_unread: !notification.read_at,
+      };
+    });
   },
 });
 
@@ -441,7 +387,7 @@ export const markMentionNotificationsRead = mutation({
     }
 
     const candidates = args.notification_ids
-      ? (await Promise.all(args.notification_ids.map((id) => ctx.db.get(id))))
+      ? (await mapReadBatches(args.notification_ids, (id): Promise<Doc<"plano_mention_notifications"> | null> => ctx.db.get(id)))
           .filter(
             (item): item is Doc<"plano_mention_notifications"> =>
               Boolean(
@@ -510,7 +456,7 @@ export const getByProject = query({
               ? Promise.resolve([])
               : ctx.db
                   .query("plano_anotaciones")
-                  .withIndex("by_plano", (q) => q.eq("plano_id", plano._id))
+                  .withIndex("by_plano_pagina", (q) => q.eq("plano_id", plano._id))
                   .collect(),
             hasCounters
               ? Promise.resolve([])
@@ -547,7 +493,7 @@ export const getFoldersByProject = query({
         .collect(),
       ctx.db
         .query("planos")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+        .withIndex("by_proyecto_created", (q) => q.eq("proyecto", args.proyecto))
         .collect(),
     ]);
     const planCountByFolder = new Map<string, number>();
@@ -571,10 +517,11 @@ export const getDetail = query({
   args: { plano_id: v.id("planos") },
   handler: async (ctx, args) => {
     const plano = await getPlanOrThrow(ctx, args.plano_id);
+    const user = await getCurrentUserOrThrow(ctx);
     const [annotations, comments, url] = await Promise.all([
       ctx.db
         .query("plano_anotaciones")
-        .withIndex("by_plano", (q) => q.eq("plano_id", args.plano_id))
+        .withIndex("by_plano_pagina", (q) => q.eq("plano_id", args.plano_id))
         .collect(),
       ctx.db
         .query("plano_comentarios")
@@ -603,7 +550,14 @@ export const getDetail = query({
           if (a.status !== b.status) return a.status === "Abierta" ? -1 : 1;
           return b.created_at - a.created_at;
         }),
-      comments: comments.sort((a, b) => a.created_at - b.created_at),
+      comments: comments
+        .sort((a, b) => a.created_at - b.created_at)
+        .map((comment) => ({
+          ...comment,
+          revision: comment.revision ?? 1,
+          can_manage:
+            user.role !== "viewer" && canManageRecord(user, comment.user_id),
+        })),
     };
   },
 });
@@ -630,7 +584,7 @@ export const createFolder = mutation({
     const normalizedName = normalizeFolderName(nombre);
     const folders = await ctx.db
       .query("plano_carpetas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_created", (q) => q.eq("proyecto", args.proyecto))
       .collect();
     const existing = folders.find(
       (folder) => normalizeFolderName(folder.nombre) === normalizedName,
@@ -680,7 +634,7 @@ export const create = mutation({
       throw new Error("El archivo debe pesar menos de 50 MB");
     }
 
-    return ctx.db.insert("planos", {
+    const planoId = await ctx.db.insert("planos", {
       proyecto: args.proyecto,
       carpeta_id: args.carpeta_id,
       ruta_relativa: optionalRelativePath(args.ruta_relativa),
@@ -700,6 +654,23 @@ export const create = mutation({
       comment_count: 0,
       created_at: Date.now(),
     });
+    const createdPlano = await ctx.db.get(planoId);
+    if (createdPlano) {
+      await recordEntityHistory(ctx, {
+        entity_type: "plano",
+        entity_id: String(planoId),
+        entity_label: createdPlano.titulo,
+        proyecto: args.proyecto,
+        action: "created",
+        changes: diffFields(
+          {},
+          createdPlano,
+          ["numero", "disciplina", "revision", "status", "nombre_archivo"],
+        ),
+        actor: user,
+      });
+    }
+    return planoId;
   },
 });
 
@@ -723,11 +694,115 @@ export const updateMetadata = mutation({
       numero: optionalText(args.numero, 80),
       disciplina: optionalText(args.disciplina, 80),
       revision: optionalText(args.revision, 40),
-      status: ["Vigente", "Borrador", "Archivado"].includes(args.status)
-        ? args.status
-        : plano.status,
+      status:
+        args.status === "Vigente" ||
+        args.status === "Borrador" ||
+        args.status === "Archivado"
+          ? args.status
+          : plano.status,
       updated_at: Date.now(),
     });
+    const updatedPlano = await ctx.db.get(args.plano_id);
+    if (updatedPlano) {
+      const changes = diffFields(
+        plano,
+        updatedPlano,
+        ["titulo", "numero", "disciplina", "revision", "status"],
+      );
+      await recordEntityHistory(ctx, {
+        entity_type: "plano",
+        entity_id: String(args.plano_id),
+        entity_label: updatedPlano.titulo,
+        proyecto: plano.proyecto,
+        action: changes.length === 1 && changes[0].field === "status" ? "status_changed" : "updated",
+        changes,
+        actor: user,
+      });
+    }
+  },
+});
+
+export const getRevisions = query({
+  args: { plano_id: v.id("planos") },
+  handler: async (ctx, args) => {
+    await getPlanOrThrow(ctx, args.plano_id);
+    const revisions = await ctx.db
+      .query("plano_revisiones")
+      .withIndex("by_plano_replaced", (q) => q.eq("plano_id", args.plano_id))
+      .order("desc")
+      .collect();
+
+    return mapReadBatches(revisions, async (revision) => ({
+      ...revision,
+      url: await ctx.storage.getUrl(revision.storage_id),
+    }));
+  },
+});
+
+export const replacePlanFile = mutation({
+  args: {
+    plano_id: v.id("planos"),
+    storage_id: v.id("_storage"),
+    nombre_archivo: v.string(),
+    type: v.string(),
+    size: v.number(),
+    revision: v.optional(v.string()),
+    nota: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const plano = await getWritablePlanOrThrow(ctx, args.plano_id);
+    const { user } = await ensureProjectWriteAccess(ctx, plano.proyecto);
+    if (!canManageRecord(user, plano.uploaded_by_id)) {
+      throw new Error("Solo el autor o un administrador puede reemplazar el archivo del plano");
+    }
+    if (!ALLOWED_FILE_TYPES.has(args.type)) {
+      throw new Error("Formato no compatible. Usa PDF, JPG, PNG o WebP");
+    }
+    if (plano.carpeta_id && args.type !== "application/pdf") {
+      throw new Error("Las carpetas de planos solo admiten archivos PDF");
+    }
+    if (!Number.isFinite(args.size) || args.size <= 0 || args.size > MAX_FILE_SIZE) {
+      throw new Error("El archivo debe pesar menos de 50 MB");
+    }
+
+    const now = Date.now();
+    await ctx.db.insert("plano_revisiones", {
+      plano_id: plano._id,
+      proyecto: plano.proyecto,
+      storage_id: plano.storage_id,
+      nombre_archivo: plano.nombre_archivo,
+      revision: plano.revision,
+      type: plano.type,
+      size: plano.size,
+      nota: optionalText(args.nota, 300),
+      replaced_at: now,
+      replaced_by_id: user._id,
+      replaced_by_name: user.name || user.email,
+    });
+
+    await ctx.db.patch(plano._id, {
+      storage_id: args.storage_id,
+      nombre_archivo: requiredText(args.nombre_archivo, "El nombre del archivo", 240),
+      type: args.type,
+      size: args.size,
+      ...(args.revision !== undefined ? { revision: optionalText(args.revision, 40) } : {}),
+      updated_at: now,
+    });
+    const updatedPlano = await ctx.db.get(plano._id);
+    if (updatedPlano) {
+      await recordEntityHistory(ctx, {
+        entity_type: "plano",
+        entity_id: String(plano._id),
+        entity_label: updatedPlano.titulo,
+        proyecto: plano.proyecto,
+        action: "file_replaced",
+        reason: optionalText(args.nota, 300),
+        changes: diffFields(plano, updatedPlano, ["nombre_archivo", "revision"]),
+        actor: user,
+      });
+    }
+
+    return plano._id;
   },
 });
 
@@ -741,6 +816,15 @@ export const remove = mutation({
     }
     if (!plano.deleting_at) {
       await ctx.db.patch(args.plano_id, { deleting_at: Date.now() });
+      await recordEntityHistory(ctx, {
+        entity_type: "plano",
+        entity_id: String(args.plano_id),
+        entity_label: plano.titulo,
+        proyecto: plano.proyecto,
+        action: "deleted",
+        changes: diffFields(plano, {}, ["numero", "revision", "nombre_archivo"]),
+        actor: user,
+      });
     }
     await ctx.scheduler.runAfter(0, internal.planos.removePlanBatch, {
       plano_id: args.plano_id,
@@ -754,10 +838,10 @@ export const removePlanBatch = internalMutation({
   handler: async (ctx, args): Promise<null> => {
     const plano = await ctx.db.get(args.plano_id);
     if (!plano) return null;
-    const [annotations, comments, notifications] = await Promise.all([
+    const [annotations, comments, notifications, revisions] = await Promise.all([
       ctx.db
         .query("plano_anotaciones")
-        .withIndex("by_plano", (q) => q.eq("plano_id", args.plano_id))
+        .withIndex("by_plano_pagina", (q) => q.eq("plano_id", args.plano_id))
         .take(50),
       ctx.db
         .query("plano_comentarios")
@@ -767,17 +851,33 @@ export const removePlanBatch = internalMutation({
         .query("plano_mention_notifications")
         .withIndex("by_plano", (q) => q.eq("plano_id", args.plano_id))
         .take(50),
+      ctx.db
+        .query("plano_revisiones")
+        .withIndex("by_plano_replaced", (q) => q.eq("plano_id", args.plano_id))
+        .take(50),
     ]);
     for (const notification of notifications) await ctx.db.delete(notification._id);
     for (const comment of comments) await ctx.db.delete(comment._id);
     for (const annotation of annotations) await ctx.db.delete(annotation._id);
+    const revisionStorageIds = new Set<Id<"_storage">>();
+    for (const revision of revisions) {
+      revisionStorageIds.add(revision.storage_id);
+      await ctx.db.delete(revision._id);
+    }
+    for (const storageId of revisionStorageIds) {
+      if (storageId !== plano.storage_id) {
+        await deleteStorageIfUnreferenced(ctx, storageId);
+      }
+    }
 
-    if (annotations.length || comments.length || notifications.length) {
+    if (annotations.length || comments.length || notifications.length || revisions.length) {
       await ctx.scheduler.runAfter(0, internal.planos.removePlanBatch, args);
       return null;
     }
+    await removeMentionNotificationsByEntity(ctx, "planos", String(args.plano_id));
+    await removeInAppNotificationsByEntity(ctx, "planos", String(args.plano_id));
     await ctx.db.delete(args.plano_id);
-    await ctx.storage.delete(plano.storage_id);
+    await deleteStorageIfUnreferenced(ctx, plano.storage_id);
     return null;
   },
 });
@@ -798,12 +898,7 @@ export const createAnnotation = mutation({
     height: v.optional(v.number()),
     puntos: v.optional(v.array(v.object({ x: v.number(), y: v.number() }))),
     comentario: v.string(),
-    mentions: v.optional(v.array(v.object({
-      user_id: v.id("users"),
-      start: v.number(),
-      end: v.number(),
-      label: v.string(),
-    }))),
+    mentions: v.optional(v.array(mentionInputValidator)),
   },
   handler: async (ctx, args) => {
     const plano = await getWritablePlanOrThrow(ctx, args.plano_id);
@@ -872,15 +967,55 @@ export const createAnnotation = mutation({
       annotations: 1,
       openAnnotations: 1,
     });
-    await createMentionNotifications(ctx, {
+    await recordEntityHistory(ctx, {
+      entity_type: "plano",
+      entity_id: String(plano._id),
+      entity_label: plano.titulo,
       proyecto: plano.proyecto,
-      planoId: plano._id,
-      annotationId,
+      action: "annotation_created",
+      changes: [{
+        field: "anotacion",
+        new_value: `Pág. ${args.pagina}: ${comment.slice(0, 140)}`,
+      }],
+      actor: user,
+    });
+    await createUnifiedMentionNotifications(ctx, {
+      module: "planos",
+      proyecto: plano.proyecto,
+      sourceEntityId: String(plano._id),
+      sourceCommentId: String(annotationId),
+      sourceSubId: String(annotationId),
+      targetTitle: plano.titulo,
       actor: user,
       text: comment,
       mentions: mentionedUsers,
       createdAt: now,
     });
+    const participantIds = await resolvePlanParticipants(
+      ctx,
+      plano,
+      [plano.uploaded_by_id],
+      user._id,
+      mentionedUsers.map((mention) => mention.user_id),
+    );
+    if (participantIds.length > 0) {
+      await createInAppNotifications(ctx, {
+        module: "planos",
+        eventType: "annotation_created",
+        proyecto: plano.proyecto,
+        sourceEntityId: String(plano._id),
+        sourceItemId: String(annotationId),
+        sourceSubId: String(annotationId),
+        targetTitle: plano.titulo,
+        title: `creó una anotación en página ${args.pagina}`,
+        excerpt: buildMentionExcerpt(comment),
+        recipientIds: participantIds,
+        actorId: user._id,
+        actorName: user.name?.trim() || user.email,
+        dedupePrefix: `plano:annotation:${annotationId}`,
+        createdAt: now,
+      });
+    }
     return annotationId;
   },
 });
@@ -895,19 +1030,68 @@ export const setAnnotationStatus = mutation({
     if (!annotation || annotation.deleting_at) {
       throw new Error("Anotación no encontrada");
     }
-    await getWritablePlanOrThrow(ctx, annotation.plano_id);
+    const plano = await getWritablePlanOrThrow(ctx, annotation.plano_id);
     const user = await getCurrentUserOrThrow(ctx);
+    const now = Date.now();
     const isResolved = args.status === "Resuelta";
     await ctx.db.patch(args.anotacion_id, {
       status: args.status,
-      updated_at: Date.now(),
-      resolved_at: isResolved ? Date.now() : undefined,
+      updated_at: now,
+      resolved_at: isResolved ? now : undefined,
       resolved_by_id: isResolved ? user._id : undefined,
     });
     if (annotation.status !== args.status) {
+      await recordEntityHistory(ctx, {
+        entity_type: "plano",
+        entity_id: String(plano._id),
+        entity_label: plano.titulo,
+        proyecto: plano.proyecto,
+        action: isResolved ? "annotation_resolved" : "annotation_reopened",
+        reason: annotation.comentario.slice(0, 140),
+        changes: [{
+          field: "anotacion_status",
+          old_value: annotation.status,
+          new_value: args.status,
+        }],
+        actor: user,
+      });
       await adjustPlanCounters(ctx, annotation.plano_id, {
         openAnnotations: args.status === "Abierta" ? 1 : -1,
       });
+      const annotationComments = await ctx.db
+        .query("plano_comentarios")
+        .withIndex("by_anotacion", (q) => q.eq("anotacion_id", annotation._id))
+        .collect();
+      const participantIds = await resolvePlanParticipants(
+        ctx,
+        plano,
+        [
+          plano.uploaded_by_id,
+          annotation.created_by_id,
+          ...annotationComments.map((comment) => comment.user_id),
+        ],
+        user._id,
+      );
+      if (participantIds.length > 0) {
+        await createInAppNotifications(ctx, {
+          module: "planos",
+          eventType: isResolved ? "annotation_resolved" : "annotation_reopened",
+          proyecto: plano.proyecto,
+          sourceEntityId: String(plano._id),
+          sourceItemId: String(annotation._id),
+          sourceSubId: String(annotation._id),
+          targetTitle: plano.titulo,
+          title: isResolved
+            ? `resolvió una anotación en página ${annotation.pagina}`
+            : `reabrió una anotación en página ${annotation.pagina}`,
+          excerpt: buildMentionExcerpt(annotation.comentario),
+          recipientIds: participantIds,
+          actorId: user._id,
+          actorName: user.name?.trim() || user.email,
+          dedupePrefix: `plano:status:${annotation._id}:${args.status}:${now}`,
+          createdAt: now,
+        });
+      }
     }
   },
 });
@@ -924,6 +1108,17 @@ export const removeAnnotation = mutation({
     }
     if (!annotation.deleting_at) {
       await ctx.db.patch(args.anotacion_id, { deleting_at: Date.now() });
+      await recordEntityHistory(ctx, {
+        entity_type: "plano",
+        entity_id: String(annotation.plano_id),
+        proyecto: annotation.proyecto,
+        action: "annotation_deleted",
+        changes: [{
+          field: "anotacion",
+          old_value: `Pág. ${annotation.pagina}: ${annotation.comentario.slice(0, 140)}`,
+        }],
+        actor: user,
+      });
       await ctx.scheduler.runAfter(0, internal.planos.removeAnnotationBatch, {
         anotacion_id: args.anotacion_id,
         deleted_comments: 0,
@@ -961,6 +1156,18 @@ export const removeAnnotationBatch = internalMutation({
       });
       return null;
     }
+    await removePlanoAnnotationMentionNotifications(
+      ctx,
+      annotation.plano_id,
+      args.anotacion_id,
+    );
+    await removeInAppNotificationsByItem(
+      ctx,
+      "planos",
+      String(annotation.plano_id),
+      String(args.anotacion_id),
+      true,
+    );
     await ctx.db.delete(args.anotacion_id);
     await adjustPlanCounters(ctx, annotation.plano_id, {
       annotations: -1,
@@ -976,69 +1183,306 @@ export const addComment = mutation({
     plano_id: v.id("planos"),
     anotacion_id: v.optional(v.id("plano_anotaciones")),
     comentario: v.string(),
-    mentions: v.optional(v.array(v.object({
-      user_id: v.id("users"),
-      start: v.number(),
-      end: v.number(),
-      label: v.string(),
-    }))),
+    operationId: v.string(),
+    mentions: v.optional(v.array(mentionInputValidator)),
   },
   handler: async (ctx, args) => {
-    const plano = await getWritablePlanOrThrow(ctx, args.plano_id);
-    const user = await getCurrentUserOrThrow(ctx);
-    const comment = requiredText(args.comentario, "El comentario", 3000);
+    const { user, plano } = await getWritablePlanForComment(ctx, args.plano_id);
+    const text = commentText(args.comentario);
+    let targetAnnotation: Doc<"plano_anotaciones"> | null = null;
     if (args.anotacion_id) {
       const annotation = await ctx.db.get(args.anotacion_id);
-      if (!annotation || annotation.deleting_at || annotation.plano_id !== plano._id) {
-        throw new Error("La anotación no pertenece a este plano");
+      if (
+        !annotation ||
+        annotation.deleting_at ||
+        annotation.plano_id !== plano._id
+      ) {
+        commentError(
+          "DESTINATION",
+          "La anotación ya no está disponible en este plano.",
+        );
       }
+      targetAnnotation = annotation;
     }
-    const mentionedUsers = await resolveMentions(
+    const resolvedMentions: ResolvedMention[] =
+      args.mentions && args.mentions.length > 0
+        ? resolveMentionsFromUsers(
+            await getMentionableProjectUsers(ctx, plano.proyecto),
+            args.comentario,
+            text,
+            args.mentions,
+            (msg) => commentError("INVALID", msg),
+          )
+        : [];
+    const fingerprint =
+      resolvedMentions.length > 0
+        ? JSON.stringify([
+            "plano-add",
+            args.plano_id,
+            args.anotacion_id ?? null,
+            text,
+            resolvedMentions,
+          ])
+        : JSON.stringify([
+            "plano-add",
+            args.plano_id,
+            args.anotacion_id ?? null,
+            text,
+          ]);
+    return commentOperation(
       ctx,
+      user._id,
       plano.proyecto,
-      args.comentario,
-      comment,
-      args.mentions || [],
+      args.operationId,
+      fingerprint,
+      async () => {
+        const now = Date.now();
+        const commentId = await ctx.db.insert("plano_comentarios", {
+          plano_id: plano._id,
+          anotacion_id: args.anotacion_id,
+          proyecto: plano.proyecto,
+          user_id: user._id,
+          user_name: user.name,
+          comentario: text,
+          mentioned_user_ids: resolvedMentions.map((mention) => mention.user_id),
+          mentioned_users: resolvedMentions,
+          created_at: now,
+          revision: 1,
+        });
+        await adjustPlanCounters(ctx, plano._id, { comments: 1 });
+        await createUnifiedMentionNotifications(ctx, {
+          module: "planos",
+          proyecto: plano.proyecto,
+          sourceEntityId: String(plano._id),
+          sourceCommentId: String(commentId),
+          sourceSubId: args.anotacion_id ? String(args.anotacion_id) : undefined,
+          targetTitle: plano.titulo,
+          actor: user,
+          text,
+          mentions: resolvedMentions,
+          createdAt: now,
+        });
+        const priorComments = args.anotacion_id
+          ? await ctx.db
+              .query("plano_comentarios")
+              .withIndex("by_anotacion", (q) => q.eq("anotacion_id", args.anotacion_id))
+              .collect()
+          : (
+              await ctx.db
+                .query("plano_comentarios")
+                .withIndex("by_plano", (q) => q.eq("plano_id", plano._id))
+                .collect()
+            ).filter((item) => !item.anotacion_id);
+        const candidateParticipantIds = [
+          plano.uploaded_by_id,
+          ...(targetAnnotation ? [targetAnnotation.created_by_id] : []),
+          ...priorComments
+            .filter((item) => item._id !== commentId)
+            .map((item) => item.user_id),
+        ];
+        const participantIds = await resolvePlanParticipants(
+          ctx,
+          plano,
+          candidateParticipantIds,
+          user._id,
+          resolvedMentions.map((mention) => mention.user_id),
+        );
+        if (participantIds.length > 0) {
+          await createInAppNotifications(ctx, {
+            module: "planos",
+            eventType: "comment_added",
+            proyecto: plano.proyecto,
+            sourceEntityId: String(plano._id),
+            sourceItemId: String(commentId),
+            sourceSubId: args.anotacion_id ? String(args.anotacion_id) : undefined,
+            targetTitle: plano.titulo,
+            title: targetAnnotation
+              ? `comentó en anotación (página ${targetAnnotation.pagina})`
+              : "comentó en el plano",
+            excerpt: buildMentionExcerpt(text),
+            recipientIds: participantIds,
+            actorId: user._id,
+            actorName: user.name?.trim() || user.email,
+            dedupePrefix: `plano:comment:${commentId}`,
+            createdAt: now,
+          });
+        }
+        return commentId;
+      },
     );
-    const now = Date.now();
-    const commentId = await ctx.db.insert("plano_comentarios", {
-      plano_id: plano._id,
-      anotacion_id: args.anotacion_id,
-      proyecto: plano.proyecto,
-      user_id: user._id,
-      user_name: user.name,
-      comentario: comment,
-      mentioned_user_ids: mentionedUsers.map((mention) => mention.user_id),
-      mentioned_users: mentionedUsers,
-      created_at: now,
-    });
-    await adjustPlanCounters(ctx, plano._id, { comments: 1 });
-    await createMentionNotifications(ctx, {
-      proyecto: plano.proyecto,
-      planoId: plano._id,
-      annotationId: args.anotacion_id,
-      commentId,
-      actor: user,
-      text: comment,
-      mentions: mentionedUsers,
-      createdAt: now,
-    });
-    return commentId;
+  },
+});
+
+export const editComment = mutation({
+  args: {
+    comentario_id: v.id("plano_comentarios"),
+    plano_id: v.id("planos"),
+    comentario: v.string(),
+    expectedRevision: v.number(),
+    operationId: v.string(),
+    mentions: v.optional(v.array(mentionInputValidator)),
+  },
+  handler: async (ctx, args) => {
+    const { user, plano } = await getWritablePlanForComment(ctx, args.plano_id);
+    const text = commentText(args.comentario);
+    const hasMentionsArg = args.mentions !== undefined;
+    const resolvedMentions: ResolvedMention[] =
+      hasMentionsArg && args.mentions && args.mentions.length > 0
+        ? resolveMentionsFromUsers(
+            await getMentionableProjectUsers(ctx, plano.proyecto),
+            args.comentario,
+            text,
+            args.mentions,
+            (msg) => commentError("INVALID", msg),
+          )
+        : [];
+    const fingerprint =
+      hasMentionsArg && resolvedMentions.length > 0
+        ? JSON.stringify([
+            "plano-edit",
+            args.plano_id,
+            args.comentario_id,
+            args.expectedRevision,
+            text,
+            resolvedMentions,
+          ])
+        : JSON.stringify([
+            "plano-edit",
+            args.plano_id,
+            args.comentario_id,
+            args.expectedRevision,
+            text,
+          ]);
+    return commentOperation(
+      ctx,
+      user._id,
+      plano.proyecto,
+      args.operationId,
+      fingerprint,
+      async () => {
+        const existing = await ctx.db.get(args.comentario_id);
+        if (!existing) {
+          commentError("DELETED", "El comentario ya fue eliminado.");
+        }
+        if (existing.plano_id !== plano._id) {
+          commentError("DESTINATION", "El comentario pertenece a otro plano.");
+        }
+        if (existing.anotacion_id) {
+          const annotation = await ctx.db.get(existing.anotacion_id);
+          if (
+            !annotation ||
+            annotation.deleting_at ||
+            annotation.plano_id !== plano._id
+          ) {
+            commentError(
+              "DESTINATION",
+              "La anotación del comentario ya no está disponible.",
+            );
+          }
+        }
+        if (!canManageRecord(user, existing.user_id)) {
+          commentError(
+            "FORBIDDEN",
+            "Solo el autor o un administrador puede editar este comentario.",
+          );
+        }
+        assertCommentRevision(existing.revision, args.expectedRevision);
+        const mentionsChanged =
+          hasMentionsArg &&
+          !mentionsEqual(existing.mentioned_users, resolvedMentions);
+        if (existing.comentario !== text || mentionsChanged) {
+          const now = Date.now();
+          const patch: {
+            comentario: string;
+            revision: number;
+            updated_at: number;
+            mentioned_user_ids?: Id<"users">[];
+            mentioned_users?: ResolvedMention[];
+          } = {
+            comentario: text,
+            revision: (existing.revision ?? 1) + 1,
+            updated_at: now,
+          };
+          if (hasMentionsArg) {
+            patch.mentioned_user_ids =
+              resolvedMentions.length > 0
+                ? resolvedMentions.map((m) => m.user_id)
+                : undefined;
+            patch.mentioned_users =
+              resolvedMentions.length > 0 ? resolvedMentions : undefined;
+          }
+          await ctx.db.patch(args.comentario_id, patch);
+          if (
+            resolvedMentions.length > 0 ||
+            (existing.mentioned_user_ids?.length ?? 0) > 0
+          ) {
+            const nextMentions = hasMentionsArg
+              ? resolvedMentions
+              : (existing.mentioned_users ?? []).map((m) => ({
+                  user_id: m.user_id,
+                }));
+            await syncMentionNotificationsOnEdit(ctx, {
+              module: "planos",
+              proyecto: plano.proyecto,
+              sourceEntityId: String(plano._id),
+              sourceCommentId: String(existing._id),
+              sourceSubId: existing.anotacion_id
+                ? String(existing.anotacion_id)
+                : undefined,
+              targetTitle: plano.titulo,
+              actor: user,
+              text,
+              mentions: nextMentions,
+              updatedAt: now,
+            });
+          }
+        }
+        return args.comentario_id;
+      },
+    );
   },
 });
 
 export const removeComment = mutation({
-  args: { comentario_id: v.id("plano_comentarios") },
+  args: {
+    comentario_id: v.id("plano_comentarios"),
+    plano_id: v.id("planos"),
+    expectedRevision: v.number(),
+    operationId: v.string(),
+  },
   handler: async (ctx, args) => {
-    const comment = await ctx.db.get(args.comentario_id);
-    if (!comment) throw new Error("Comentario no encontrado");
-    await getWritablePlanOrThrow(ctx, comment.plano_id);
-    const user = await getCurrentUserOrThrow(ctx);
-    if (!canManageRecord(user, comment.user_id)) {
-      throw new Error("Solo el autor o un administrador puede eliminar el comentario");
-    }
-    await removeCommentNotifications(ctx, comment._id);
-    await ctx.db.delete(args.comentario_id);
-    await adjustPlanCounters(ctx, comment.plano_id, { comments: -1 });
+    const { user, plano } = await getWritablePlanForComment(ctx, args.plano_id);
+    return commentOperation(
+      ctx,
+      user._id,
+      plano.proyecto,
+      args.operationId,
+      JSON.stringify([
+        "plano-delete",
+        args.plano_id,
+        args.comentario_id,
+        args.expectedRevision,
+      ]),
+      async () => {
+        const comment = await ctx.db.get(args.comentario_id);
+        if (!comment) {
+          commentError("DELETED", "El comentario ya fue eliminado.");
+        }
+        if (comment.plano_id !== plano._id) {
+          commentError("DESTINATION", "El comentario pertenece a otro plano.");
+        }
+        if (!canManageRecord(user, comment.user_id)) {
+          commentError(
+            "FORBIDDEN",
+            "Solo el autor o un administrador puede eliminar este comentario.",
+          );
+        }
+        assertCommentRevision(comment.revision, args.expectedRevision);
+        await removeCommentNotifications(ctx, plano._id, comment._id);
+        await ctx.db.delete(args.comentario_id);
+        await adjustPlanCounters(ctx, comment.plano_id, { comments: -1 });
+        return args.comentario_id;
+      },
+    );
   },
 });

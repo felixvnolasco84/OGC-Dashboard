@@ -66,7 +66,7 @@ export async function upsertPaymentAccount(
 ): Promise<{ status: "created" | "existing" | "conflict" | "archived"; accountId: Id<"payment_accounts"> }> {
   const cleaned = cleanAccount(args.input);
   const accounts = await ctx.db.query("payment_accounts")
-    .withIndex("by_scope_provider", q => q.eq("scope_key", args.scopeKey).eq("provider_id", args.providerId)).collect();
+    .withIndex("by_scope_provider_key", q => q.eq("scope_key", args.scopeKey).eq("provider_id", args.providerId)).collect();
   const existing = accounts.find(account => account.identity_key === cleaned.identity_key ||
     Boolean(account.clabe && cleaned.clabe && account.clabe === cleaned.clabe &&
       normalizeBank(account.banco) === normalizeBank(cleaned.banco)));
@@ -134,7 +134,7 @@ export const listForProvider = query({
     await getCurrentUserOrThrow(ctx);
     const scope = await projectScope(ctx, args.projectId);
     const accounts = await ctx.db.query("payment_accounts")
-      .withIndex("by_scope_provider", q => q.eq("scope_key", scope).eq("provider_id", args.providerId)).collect();
+      .withIndex("by_scope_provider_key", q => q.eq("scope_key", scope).eq("provider_id", args.providerId)).collect();
     return accounts.filter(account => account.status === "active").map(account => ({
       _id: account._id, alias: account.alias, banco: account.banco,
       account_mask: maskAccount(account.numero_cuenta), clabe_mask: maskAccount(account.clabe),
@@ -175,7 +175,7 @@ export const listManagement = query({
     await assertInvoiceReviewer(ctx);
     const scope = await projectScope(ctx, args.projectId);
     const accounts = args.providerId
-      ? await ctx.db.query("payment_accounts").withIndex("by_scope_provider", q =>
+      ? await ctx.db.query("payment_accounts").withIndex("by_scope_provider_key", q =>
         q.eq("scope_key", scope).eq("provider_id", args.providerId!)).collect()
       : [];
     const candidates = await ctx.db.query("payment_account_candidates")
@@ -193,7 +193,7 @@ export const update = mutation({
     if (!existing || existing.scope_key !== scope || existing.provider_id !== args.providerId) throw new Error("Cuenta no encontrada.");
     const cleaned = cleanAccount({ banco: args.banco, numero_cuenta: args.numeroCuenta, clabe: args.clabe, alias: args.alias });
     const peers = await ctx.db.query("payment_accounts")
-      .withIndex("by_scope_provider", q => q.eq("scope_key", scope).eq("provider_id", args.providerId)).collect();
+      .withIndex("by_scope_provider_key", q => q.eq("scope_key", scope).eq("provider_id", args.providerId)).collect();
     if (peers.some(account => account._id !== existing._id && account.status !== "archived" &&
       (account.identity_key === cleaned.identity_key ||
         Boolean(account.clabe && cleaned.clabe && account.clabe === cleaned.clabe &&
@@ -238,7 +238,7 @@ export const resolveCandidate = mutation({
       numero_cuenta: args.numeroCuenta ?? candidate.numero_cuenta,
       clabe: args.clabe ?? candidate.clabe });
     const peers = await ctx.db.query("payment_accounts")
-      .withIndex("by_scope_provider", q => q.eq("scope_key", scope).eq("provider_id", providerId)).collect();
+      .withIndex("by_scope_provider_key", q => q.eq("scope_key", scope).eq("provider_id", providerId)).collect();
     const existing = peers.find(account => account.identity_key === cleaned.identity_key);
     if (peers.some(account => account._id !== existing?._id && account.status !== "archived" &&
       (accountsConflict(account, cleaned) ||

@@ -8,6 +8,7 @@ import { deriveFeeConcepts, canonicalFeeConcepts, FEE_CONCEPT_CALCULATION_VERSIO
 import { feeConceptInputValidator } from "./feeConceptValidators";
 import { calculatePresupuestoMetrics } from "./presupuestoRules";
 import { repairProjectPaymentTotals } from "./budgetMaintenance";
+import { mapReadBatches } from "./queryReads";
 
 export const feeConfigValidators = {
   honorarios_porcentaje: v.optional(v.number()),
@@ -61,7 +62,7 @@ export function feeConfigChanged(before: Doc<"desarrollos">, after: Doc<"desarro
 }
 
 export async function loadFeeImpactRecords(ctx: Pick<QueryCtx, "db">, project: Doc<"desarrollos">): Promise<FeeImpactRecords> {
-  const partidas = await ctx.db.query("partidas").withIndex("by_proyecto", q => q.eq("proyecto", project._id)).take(FEE_IMPACT_LIMIT + 1);
+  const partidas = await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", project._id)).take(FEE_IMPACT_LIMIT + 1);
   let count = partidas.length;
   if (count > FEE_IMPACT_LIMIT) throw new Error(TOO_LARGE);
   const transactions = await ctx.db.query("transacciones").withIndex("by_proyecto", q => q.eq("proyecto", project._id))
@@ -73,12 +74,17 @@ export async function loadFeeImpactRecords(ctx: Pick<QueryCtx, "db">, project: D
   if (count > FEE_IMPACT_LIMIT) throw new Error(TOO_LARGE);
   const pagos: Doc<"pagos">[] = [];
   // Historical payments may lack proyecto_id, so never use that index alone.
-  for (const transaction of transactions) {
-    const rows = await ctx.db.query("pagos").withIndex("by_transaccion", q => q.eq("transaccion_id", transaction._id))
-      .take(FEE_IMPACT_LIMIT - count + 1);
-    count += rows.length;
-    if (count > FEE_IMPACT_LIMIT) throw new Error(TOO_LARGE);
-    pagos.push(...rows);
+  for (let offset = 0; offset < transactions.length; offset += 32) {
+    const batch = transactions.slice(offset, offset + 32);
+    const groups = await mapReadBatches(batch, transaction =>
+      ctx.db.query("pagos").withIndex("by_transaccion", q => q.eq("transaccion_id", transaction._id))
+        .take(FEE_IMPACT_LIMIT - count + 1)
+    );
+    for (const rows of groups) {
+      count += rows.length;
+      if (count > FEE_IMPACT_LIMIT) throw new Error(TOO_LARGE);
+      pagos.push(...rows);
+    }
   }
   const records = { partidas, transactions, movements, pagos };
   if (new TextEncoder().encode(JSON.stringify(records)).byteLength > 8 * 1024 * 1024) throw new Error(TOO_LARGE);

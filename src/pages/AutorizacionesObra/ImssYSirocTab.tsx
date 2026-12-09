@@ -1,7 +1,8 @@
-import { useWorkDocumentUploadAccess, useWorkAccess, useWorkMutation } from "./useWorkAccess";
-import { DocumentActions } from "./DocumentActions";
+import { useWorkAccess, useWorkMutation } from "./useWorkAccess";
+import { AutorizacionesFileCell } from "./AutorizacionesFileCell";
+import { InlinePreviewButton } from "./DocumentPreviewTrigger";
 import { ResponsiveFields } from "@/components/ui/responsive-fields";
-import { useState, useCallback, useRef, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
@@ -101,16 +102,6 @@ interface PartidaNivel1 {
   nombre: string;
 }
 
-interface HistorialEntry {
-  _id: string;
-  documento_nombre: string;
-  documento_type: string;
-  documento_size: number;
-  replaced_at: number;
-  replaced_by_name?: string;
-  url?: string | null;
-}
-
 // ============================================================
 // Helpers
 // ============================================================
@@ -157,105 +148,20 @@ function FileCell({
   parentType: string;
   parentId: string;
 }) {
-  const canUpload = useWorkDocumentUploadAccess();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const replaceInputRef = useRef<HTMLInputElement>(null);
-  const [showHistory, setShowHistory] = useState(false);
-
-  const historial = useQuery(
-    api.autorizaciones_obra.getHistorial,
-    parentId ? { parent_type: parentType, parent_id: parentId } : "skip"
-  );
-
   return (
-    <div>
-      <input
-        disabled={!canUpload || uploading}
-        ref={fileInputRef}
-        type="file"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f && canUpload && !uploading) onUpload(f);
-          if (fileInputRef.current) fileInputRef.current.value = "";
-        }}
-      />
-      <input
-        disabled={!canUpload || uploading}
-        ref={replaceInputRef}
-        type="file"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f && canUpload && !uploading) onUpload(f);
-          if (replaceInputRef.current) replaceInputRef.current.value = "";
-        }}
-      />
-      {nombre ? (
-        <div className="flex flex-col">
-          <div className="flex flex-wrap items-center gap-1 min-w-0">
-            <a
-              href={url || "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
-            >
-              <FileText className="w-4 h-4 text-subtle-foreground shrink-0" aria-hidden="true" />
-              <span className="font-normal truncate max-w-[150px]">{nombre}</span>
-            </a>
-            <DocumentActions
-              nombre={nombre}
-              context={`${documentLabel}: ${nombre}`}
-              uploading={uploading}
-              canUpload={canUpload}
-              onChooseFile={() => replaceInputRef.current?.click()}
-              onDelete={onDelete}
-              onToggleHistory={historial?.length ? () => setShowHistory((open) => !open) : undefined}
-              historyOpen={showHistory}
-            />
-          </div>
-          {uploadedAt && (
-            <span className="text-xs text-subtle-foreground mt-0.5 ml-5.5 font-light text-left">
-              {formatFileDate(uploadedAt)}
-            </span>
-          )}
-          {showHistory && historial && historial.length > 0 && (
-            <div className="mt-2 border border-border rounded p-2 bg-background">
-              <div className="text-xs font-normal text-muted-foreground mb-1">Historial de archivos</div>
-              {historial.map((h: HistorialEntry) => (
-                <div key={h._id} className="flex flex-wrap items-center gap-2 py-1 text-xs text-muted-foreground">
-                  <FileText className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <a
-                    href={h.url || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:underline truncate max-w-[120px]"
-                  >
-                    {h.documento_nombre}
-                  </a>
-                  <span className="shrink-0 text-subtle-foreground">
-                    {new Date(h.replaced_at).toLocaleDateString("es-MX")}
-                  </span>
-                  {h.replaced_by_name && (
-                    <span className="shrink-0 text-subtle-foreground">por {h.replaced_by_name}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-1">
-          {!canUpload && <span className="text-sm text-subtle-foreground">{placeholder || "Por confirmar"}</span>}
-          <DocumentActions
-            context={documentLabel}
-            uploading={uploading}
-            canUpload={canUpload}
-            onChooseFile={() => fileInputRef.current?.click()}
-          />
-        </div>
-      )}
-    </div>
+    <AutorizacionesFileCell
+      nombre={nombre}
+      uploadedAt={uploadedAt}
+      url={url}
+      onUpload={onUpload}
+      onDelete={onDelete}
+      uploading={uploading}
+      placeholder={placeholder}
+      documentLabel={documentLabel}
+      parentType={parentType}
+      parentId={parentId}
+      formatDateLabel={formatFileDate}
+    />
   );
 }
 
@@ -717,15 +623,20 @@ function SubcontratistaImssRow({
               <div className="mt-4">
                 <div className="text-xs text-muted-foreground mb-1">Contrato</div>
                 {sub.contrato_nombre ? (
-                  <a
-                    href={sub.contrato_url || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
+                  <InlinePreviewButton
+                    items={[
+                      {
+                        id: `${sub._id}-contrato`,
+                        name: sub.contrato_nombre,
+                        url: sub.contrato_url,
+                        subtitle: "Contrato",
+                      },
+                    ]}
+                    className="flex items-center gap-1.5 text-left text-sm text-foreground hover:text-muted-foreground"
                   >
                     <FileText className="w-4 h-4 text-subtle-foreground shrink-0" aria-hidden="true" />
                     <span className="font-normal truncate max-w-[140px]">{sub.contrato_nombre}</span>
-                  </a>
+                  </InlinePreviewButton>
                 ) : (
                   <span className="text-sm text-subtle-foreground">Sin contrato</span>
                 )}
@@ -1442,15 +1353,20 @@ export default function ImssYSirocTab({ proyectoId }: { proyectoId: string }) {
                   </span>
                 </div>
                 {mainCG?.siroc_nombre && (
-                  <a
-                    href={mainCG.siroc_url || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
+                  <InlinePreviewButton
+                    items={[
+                      {
+                        id: `${mainCG._id}-siroc`,
+                        name: mainCG.siroc_nombre,
+                        url: mainCG.siroc_url,
+                        subtitle: "SIROC Contratista General",
+                      },
+                    ]}
+                    className="flex items-center gap-1.5 text-left text-sm text-foreground hover:text-muted-foreground"
                   >
                     <FileText className="w-4 h-4 text-subtle-foreground shrink-0" aria-hidden="true" />
                     <span className="font-normal">{mainCG.siroc_nombre}</span>
-                  </a>
+                  </InlinePreviewButton>
                 )}
               </div>
 

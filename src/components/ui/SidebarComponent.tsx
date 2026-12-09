@@ -27,7 +27,7 @@ import {
 } from "./sidebar/sidebar-menus";
 import { SidebarDocumentTreeSection } from "./sidebar/SidebarDocumentTreeSection";
 import { SidebarGlobalMenu } from "./sidebar/SidebarGlobalMenu";
-import { RequisicionNotificationDot } from "./sidebar/SidebarNotificationDots";
+import { RequisicionNotificationDot, RfiNotificationDot } from "./sidebar/SidebarNotificationDots";
 import { SidebarPlanTreeSection } from "./sidebar/SidebarPlanTreeSection";
 import { SidebarProjectSelector } from "./sidebar/SidebarProjectSelector";
 import { SidebarUserCard } from "./sidebar/SidebarUserCard";
@@ -246,6 +246,9 @@ function AuthenticatedSidebar() {
                                   userId={currentUser?._id}
                                   userRole={currentUser?.role}
                                 />
+                              )}
+                              {item.id === "rfis" && (
+                                <RfiNotificationDot proyectoId={currentProject._id} />
                               )}
                             </span>
                           </Link>

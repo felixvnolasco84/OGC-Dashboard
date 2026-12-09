@@ -3,7 +3,8 @@ import { BudgetRecordSource } from "@/components/Presupuesto/BudgetOriginal";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Doc } from "convex/_generated/dataModel";
-import { MoreHorizontal, Pencil, CreditCard, Loader2, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, CreditCard, Loader2, Trash2, History } from "lucide-react";
+import { EntityChangeHistoryDialog } from "@/components/history/EntityChangeHistoryDialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -39,11 +40,13 @@ export default function DropdownMenuComponentPartida({
   partida,
   level,
   rowData,
+  currency,
   onRequestDelete,
 }: DropdownMenuComponentPartidaProps) {
   const seePaymentDetailsModal = useSeePaymentDetailsModal();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const closeEditRequest = useRef<(() => void) | null>(null);
 
@@ -163,6 +166,17 @@ export default function DropdownMenuComponentPartida({
   return (
     <>
       <Dialog open={sourceOpen} onOpenChange={setSourceOpen}><DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Excel de origen</DialogTitle><DialogDescription>Archivo usado al crear este concepto presupuestario.</DialogDescription></DialogHeader>{sourceOpen && <BudgetRecordSource partidaId={partida._id} />}</DialogContent></Dialog>
+      {isRealPartida && (
+        <EntityChangeHistoryDialog
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          title={`Historial · ${rowData.displayName}`}
+          subtitle="Cambios registrados en esta subpartida."
+          entityType="partida"
+          entityId={partida._id}
+          currency={currency || "MXN"}
+        />
+      )}
       <Dialog open={isEditOpen} onOpenChange={open => {
         if (open) setIsEditOpen(true);
         else if (closeEditRequest.current) closeEditRequest.current();
@@ -196,6 +210,12 @@ export default function DropdownMenuComponentPartida({
                 {isLoadingPayments ? "Cargando..." : level === 2 ? "Ver pagos" : "Ver transacciones"}
               </DropdownMenuItem>
               <DropdownMenuItem data-viewer-readonly-allow="true" onSelect={() => { setIsMenuOpen(false); window.setTimeout(() => setSourceOpen(true), 100); }}>Excel de origen</DropdownMenuItem>
+              {isRealPartida && (
+                <DropdownMenuItem data-viewer-readonly-allow="true" onSelect={() => { setIsMenuOpen(false); window.setTimeout(() => setHistoryOpen(true), 100); }}>
+                  <History className="h-4 w-4" />
+                  Historial de cambios
+                </DropdownMenuItem>
+              )}
               {isRealPartida && <DropdownMenuItem asChild data-viewer-readonly-allow="true">
                 <Link to={`/proyecto/${partida.proyecto}/partidas/${partida._id}`}>Detalle de partida</Link>
               </DropdownMenuItem>}

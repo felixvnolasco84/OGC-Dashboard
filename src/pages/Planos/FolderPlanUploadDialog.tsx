@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { collectDroppedPlanFiles, type IncomingPlanFile } from "./folderPlanFiles";
+import { formatFileSize, PLAN_UPLOAD_RULE } from "@/lib/attachments";
 
 const COLORS = {
   green: "hsl(var(--status-success))",
@@ -49,7 +50,7 @@ const COLORS = {
   muted: "hsl(var(--subtle-foreground))",
   danger: "hsl(var(--status-danger))",
 };
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_FILE_SIZE = PLAN_UPLOAD_RULE.maxSizeBytes;
 const MAX_FOLDER_NAME_LENGTH = 160;
 const MAX_FILE_NAME_LENGTH = 160;
 const UPLOAD_CONCURRENCY = 3;
@@ -63,10 +64,7 @@ type PreparedPlanFile = IncomingPlanFile & {
 };
 type DiscardedPlanFile = IncomingPlanFile & { id: string; reason: string };
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+const formatBytes = formatFileSize;
 
 function stripExtension(fileName: string) {
   return fileName.replace(/\.[^/.]+$/, "");

@@ -2,12 +2,36 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import {
   canUserAccessDesarrollo,
   getCurrentUserOrThrow,
+  withComputedPermissions,
 } from "./permissions";
-import { canDeleteRfi, canEditRfi, nextRfiNumber } from "./rfiRules";
+import { canDeleteRfi, canEditRfi, canViewRfi, nextRfiNumber } from "./rfiRules";
 import { rfiReviewSnapshot, RFI_REVIEW_CONFLICT } from "./rfiReviewSnapshot";
+import {
+  createMentionNotifications,
+  getMentionableRfiUsers,
+  markEntityMentionNotificationsRead,
+  mentionInputValidator,
+  removeMentionNotificationsByEntity,
+  resolveMentionsFromUsers,
+  type ResolvedMention,
+} from "./mentions";
+import {
+  createInAppNotifications,
+  isActiveNotificationRecipient,
+  markEntityInAppNotificationsRead,
+  removeInAppNotificationsByEntity,
+} from "./inAppNotifications";
+import type { RfiEmailNotificationType } from "./rfiEmailTemplates";
+import { mapReadBatches } from "./queryReads";
+import { commentOperation } from "./commentOperations";
+import { commentError, commentText } from "./commentRules";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const convexInternal = internal as any;
 
 const CREATE_ROLES = new Set(["admin", "user", "contratista"]);
 const RESPONSIBLE_ROLES = new Set(["admin", "user"]);
@@ -87,24 +111,6 @@ function historyReference(value: string | undefined) {
   return undefined;
 }
 
-function isInAudience(user: RfiUser, rfi: Doc<"rfis">) {
-  return (
-    rfi.creator_id === user._id ||
-    rfi.rfi_manager_id === user._id ||
-    rfi.assignee_ids.includes(user._id) ||
-    rfi.distribution_user_ids.includes(user._id)
-  );
-}
-
-function canViewRfi(user: RfiUser, rfi: Doc<"rfis">) {
-  if (user.role === "admin") return true;
-  if (rfi.status === "draft" || rfi.status === "pending_manager_review") {
-    return rfi.creator_id === user._id || rfi.rfi_manager_id === user._id;
-  }
-  if (user.role === "finance") return isInAudience(user, rfi);
-  return !rfi.is_private || isInAudience(user, rfi);
-}
-
 function canManageRfi(user: RfiUser, rfi: Doc<"rfis">) {
   return (
     user.role === "admin" ||
@@ -149,6 +155,133 @@ function derivedStatus(
 function rfiCode(rfi: Pick<Doc<"rfis">, "prefix" | "number" | "revision_number">) {
   const base = `${rfi.prefix}-${String(rfi.number).padStart(3, "0")}`;
   return rfi.revision_number > 0 ? `${base}.R${rfi.revision_number}` : base;
+}
+
+const RFI_IN_APP_TITLES: Record<
+  Exclude<RfiEmailNotificationType, "due_soon" | "due_today" | "overdue">,
+  string
+> = {
+  submitted_for_review: "envió una RFI a tu revisión",
+  opened: "abrió la RFI",
+  response_added: "respondió en la RFI",
+  official_response_selected: "marcó una respuesta oficial en",
+  closed: "cerró la RFI",
+  reopened: "reabrió la RFI",
+};
+
+async function upsertRfiReadStatus(
+  ctx: MutationCtx,
+  rfi: Pick<Doc<"rfis">, "_id" | "proyecto">,
+  userId: Id<"users">,
+  now: number,
+) {
+  const existing = await ctx.db
+    .query("rfi_read_status")
+    .withIndex("by_rfi_user", (q) =>
+      q.eq("rfi_id", rfi._id).eq("user_id", userId),
+    )
+    .first();
+  if (existing) {
+    if (existing.last_read_at < now) {
+      await ctx.db.patch(existing._id, { last_read_at: now });
+    }
+  } else {
+    await ctx.db.insert("rfi_read_status", {
+      rfi_id: rfi._id,
+      proyecto: rfi.proyecto,
+      user_id: userId,
+      last_read_at: now,
+    });
+  }
+}
+
+async function resolveEligibleRfiRecipients(
+  ctx: MutationCtx,
+  rfi: Doc<"rfis">,
+  candidateIds: Id<"users">[],
+  actorId: Id<"users">,
+) {
+  const uniqueIds = Array.from(
+    new Set(candidateIds.filter((id) => id !== actorId)),
+  );
+  if (uniqueIds.length === 0) return [];
+  const project = await ctx.db.get(rfi.proyecto);
+  if (!project) return [];
+  const candidates = await mapReadBatches(
+    uniqueIds,
+    (id): Promise<Doc<"users"> | null> => ctx.db.get(id),
+  );
+  return candidates
+    .filter((candidate): candidate is Doc<"users"> => {
+      if (!candidate || !isActiveNotificationRecipient(candidate)) return false;
+      const effective = withComputedPermissions(candidate);
+      return (
+        canUserAccessDesarrollo(effective, project) &&
+        canViewRfi(effective, rfi)
+      );
+    })
+    .map((candidate) => candidate._id);
+}
+
+async function emitRfiNotifications(
+  ctx: MutationCtx,
+  args: {
+    rfi: Doc<"rfis">;
+    type: Exclude<RfiEmailNotificationType, "due_soon" | "due_today" | "overdue">;
+    actor: RfiUser;
+    candidateRecipientIds: Id<"users">[];
+    excludeInAppRecipientIds?: Id<"users">[];
+    detail?: string;
+    sourceItemId?: string;
+    now: number;
+    operationKey: string;
+  },
+) {
+  const eligibleRecipientIds = await resolveEligibleRfiRecipients(
+    ctx,
+    args.rfi,
+    args.candidateRecipientIds,
+    args.actor._id,
+  );
+  if (eligibleRecipientIds.length === 0) return;
+
+  const trimmedDetail = args.detail?.trim();
+  const excerpt = trimmedDetail
+    ? trimmedDetail.length > 180
+      ? `${trimmedDetail.slice(0, 177)}...`
+      : trimmedDetail
+    : undefined;
+
+  await createInAppNotifications(ctx, {
+    module: "rfis",
+    eventType: args.type,
+    proyecto: args.rfi.proyecto,
+    sourceEntityId: String(args.rfi._id),
+    sourceItemId: args.sourceItemId,
+    targetTitle: `${rfiCode(args.rfi)} · ${args.rfi.subject}`,
+    title: RFI_IN_APP_TITLES[args.type],
+    excerpt,
+    recipientIds: eligibleRecipientIds,
+    actorId: args.actor._id,
+    actorName: displayUserName(args.actor),
+    excludeUserIds: args.excludeInAppRecipientIds,
+    dedupePrefix: `rfi:${args.operationKey}`,
+    createdAt: args.now,
+  });
+
+  await ctx.scheduler.runAfter(
+    0,
+    convexInternal.rfiNotifications.dispatchRfiEmail,
+    {
+      rfiId: args.rfi._id,
+      type: args.type,
+      actorId: args.actor._id,
+      recipientIds: eligibleRecipientIds,
+      detail: trimmedDetail,
+      occurredAt: args.now,
+      operationKey: args.operationKey,
+    },
+  );
 }
 
 async function ensureProjectAccess(
@@ -205,10 +338,15 @@ async function ensureUsersBelongToProject(
 ) {
   const { project } = await ensureProjectAccess(ctx, proyecto);
   const uniqueIds = uniqueUserIds(userIds);
+  const users = await mapReadBatches(
+    uniqueIds,
+    (userId): Promise<Doc<"users"> | null> => ctx.db.get(userId),
+  );
   const rolesByUser = new Map<string, string>();
 
-  for (const userId of uniqueIds) {
-    const user = await ctx.db.get(userId);
+  for (let i = 0; i < uniqueIds.length; i++) {
+    const userId = uniqueIds[i];
+    const user = users[i];
     const isPending =
       user?.invitation_status === "pending" ||
       user?.clerkId.startsWith("pending:");
@@ -266,7 +404,7 @@ async function ensurePartidaBelongsToProject(
   if (cleanFamilia) {
     const familias = await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto_nivel_partida", (q) =>
+      .withIndex("by_proyecto_nivel_partida_familia", (q) =>
         q.eq("proyecto", proyecto).eq("nivel", 2).eq("partida_nombre", partida.nombre),
       )
       .collect();
@@ -322,7 +460,7 @@ async function insertHistory(
 
 async function assertReviewedRfi(ctx: MutationCtx, rfi: Doc<"rfis">, expected: string) {
   const [responses, attachments] = await Promise.all([
-    ctx.db.query("rfi_responses").withIndex("by_rfi", (q) => q.eq("rfi_id", rfi._id)).collect(),
+    ctx.db.query("rfi_responses").withIndex("by_rfi_official", (q) => q.eq("rfi_id", rfi._id)).collect(),
     ctx.db.query("rfi_attachments").withIndex("by_rfi", (q) => q.eq("rfi_id", rfi._id)).collect(),
   ]);
   if (rfiReviewSnapshot(rfi, responses, attachments) !== expected) {
@@ -330,62 +468,158 @@ async function assertReviewedRfi(ctx: MutationCtx, rfi: Doc<"rfis">, expected: s
   }
 }
 
-async function enrichRfi(ctx: QueryCtx, rfi: Doc<"rfis">, user: RfiUser) {
-  const [manager, creator, assignees, responses, attachments, readStatus] = await Promise.all([
-    rfi.rfi_manager_id ? ctx.db.get(rfi.rfi_manager_id) : null,
-    ctx.db.get(rfi.creator_id),
-    Promise.all(rfi.assignee_ids.map((id) => ctx.db.get(id))),
-    ctx.db
-      .query("rfi_responses")
-      .withIndex("by_rfi", (q) => q.eq("rfi_id", rfi._id))
-      .collect(),
-    ctx.db
-      .query("rfi_attachments")
-      .withIndex("by_rfi", (q) => q.eq("rfi_id", rfi._id))
-      .collect(),
-    ctx.db
-      .query("rfi_read_status")
-      .withIndex("by_rfi_user", (q) =>
-        q.eq("rfi_id", rfi._id).eq("user_id", user._id),
-      )
-      .first(),
-  ]);
-
-  const lastActivityAt = Math.max(
-    rfi.updated_at,
-    ...responses.map((response) => response.updated_at),
+async function enrichRfisBatch(ctx: QueryCtx, rfis: readonly Doc<"rfis">[], user: RfiUser) {
+  if (rfis.length === 0) return [];
+  const userIds = Array.from(
+    new Set(
+      rfis.flatMap((rfi) => [
+        ...(rfi.rfi_manager_id ? [rfi.rfi_manager_id] : []),
+        rfi.creator_id,
+        ...rfi.assignee_ids,
+      ]),
+    ),
   );
-  const officialResponseCount = responses.filter((response) => response.is_official).length;
+  const [users, responseGroups, attachmentGroups, readStatuses] = await Promise.all([
+    mapReadBatches(userIds, (id): Promise<Doc<"users"> | null> => ctx.db.get(id)),
+    mapReadBatches(
+      rfis,
+      (rfi): Promise<Doc<"rfi_responses">[]> =>
+        ctx.db.query("rfi_responses").withIndex("by_rfi_official", (q) => q.eq("rfi_id", rfi._id)).collect(),
+    ),
+    mapReadBatches(
+      rfis,
+      (rfi): Promise<Doc<"rfi_attachments">[]> =>
+        ctx.db.query("rfi_attachments").withIndex("by_rfi", (q) => q.eq("rfi_id", rfi._id)).collect(),
+    ),
+    mapReadBatches(
+      rfis,
+      (rfi): Promise<Doc<"rfi_read_status"> | null> =>
+        ctx.db
+          .query("rfi_read_status")
+          .withIndex("by_rfi_user", (q) => q.eq("rfi_id", rfi._id).eq("user_id", user._id))
+          .first(),
+    ),
+  ]);
+  const userById = new Map(users.flatMap((u) => (u ? [[String(u._id), u] as const] : [])));
 
-  return {
-    ...rfi,
-    code: rfiCode(rfi),
-    derived_status: derivedStatus(rfi, responses.length, officialResponseCount),
-    official_response_count: officialResponseCount,
-    response_count: responses.length,
-    attachment_count: attachments.filter((attachment) => !attachment.response_id).length,
-    first_attachment:
-      attachments.find((attachment) => !attachment.response_id) ?? null,
-    last_activity_at: lastActivityAt,
-    is_unread: (readStatus?.last_read_at ?? 0) < lastActivityAt,
-    is_my_responsibility:
-      rfi.rfi_manager_id === user._id ||
-      rfi.assignee_ids.includes(user._id),
-    manager: manager
-      ? { _id: manager._id, name: displayUserName(manager), email: manager.email }
-      : null,
-    creator: creator
-      ? { _id: creator._id, name: displayUserName(creator), email: creator.email }
-      : null,
-    assignees: assignees
-      .filter((assigned): assigned is Doc<"users"> => assigned !== null)
-      .map((assigned) => ({
+  return rfis.map((rfi, index) => {
+    const manager = rfi.rfi_manager_id ? userById.get(String(rfi.rfi_manager_id)) ?? null : null;
+    const creator = userById.get(String(rfi.creator_id)) ?? null;
+    const assignees = rfi.assignee_ids
+      .map((id) => userById.get(String(id)) ?? null)
+      .filter((assigned): assigned is Doc<"users"> => assigned !== null);
+    const responses = responseGroups[index];
+    const attachments = attachmentGroups[index];
+    const readStatus = readStatuses[index];
+
+    const lastActivityAt = Math.max(
+      rfi.updated_at,
+      ...responses.map((response) => response.updated_at),
+    );
+    const officialResponseCount = responses.filter((response) => response.is_official).length;
+
+    return {
+      ...rfi,
+      code: rfiCode(rfi),
+      derived_status: derivedStatus(rfi, responses.length, officialResponseCount),
+      official_response_count: officialResponseCount,
+      response_count: responses.length,
+      attachment_count: attachments.filter((attachment) => !attachment.response_id).length,
+      first_attachment: attachments.find((attachment) => !attachment.response_id) ?? null,
+      last_activity_at: lastActivityAt,
+      is_unread: (readStatus?.last_read_at ?? 0) < lastActivityAt,
+      is_my_responsibility:
+        rfi.rfi_manager_id === user._id || rfi.assignee_ids.includes(user._id),
+      manager: manager
+        ? { _id: manager._id, name: displayUserName(manager), email: manager.email }
+        : null,
+      creator: creator
+        ? { _id: creator._id, name: displayUserName(creator), email: creator.email }
+        : null,
+      assignees: assignees.map((assigned) => ({
         _id: assigned._id,
         name: displayUserName(assigned),
         email: assigned.email,
       })),
-  };
+    };
+  });
 }
+
+async function enrichRfi(ctx: QueryCtx, rfi: Doc<"rfis">, user: RfiUser) {
+  const [enriched] = await enrichRfisBatch(ctx, [rfi], user);
+  return enriched;
+}
+
+export const getUnreadSummary = query({
+  args: { proyecto: v.id("desarrollos") },
+  handler: async (ctx, args) => {
+    const { user } = await ensureProjectAccess(ctx, args.proyecto);
+    const [rfis, readStatuses, responses] = await Promise.all([
+      ctx.db
+        .query("rfis")
+        .withIndex("by_proyecto_number", (q) => q.eq("proyecto", args.proyecto))
+        .collect(),
+      ctx.db
+        .query("rfi_read_status")
+        .withIndex("by_user_proyecto", (q) =>
+          q.eq("user_id", user._id).eq("proyecto", args.proyecto),
+        )
+        .collect(),
+      ctx.db
+        .query("rfi_responses")
+        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+        .collect(),
+    ]);
+
+    const visible = rfis.filter((rfi) => canViewRfi(user, rfi));
+    const readByRfiId = new Map(
+      readStatuses.map((status) => [String(status.rfi_id), status.last_read_at]),
+    );
+    const responsesByRfiId = new Map<string, Doc<"rfi_responses">[]>();
+    for (const response of responses) {
+      const key = String(response.rfi_id);
+      const list = responsesByRfiId.get(key) ?? [];
+      list.push(response);
+      responsesByRfiId.set(key, list);
+    }
+
+    let total = 0;
+    let hasOverdue = false;
+    let hasActionRequired = false;
+
+    for (const rfi of visible) {
+      const rfiResponses = responsesByRfiId.get(String(rfi._id)) ?? [];
+      const lastActivityAt = Math.max(
+        rfi.updated_at,
+        ...rfiResponses.map((response) => response.updated_at),
+      );
+      const lastReadAt = readByRfiId.get(String(rfi._id)) ?? 0;
+      if (lastReadAt >= lastActivityAt) continue;
+
+      total += 1;
+      const officialCount = rfiResponses.filter(
+        (response) => response.is_official,
+      ).length;
+      if (derivedStatus(rfi, rfiResponses.length, officialCount) === "overdue") {
+        hasOverdue = true;
+      }
+      if (
+        (rfi.status === "pending_manager_review" &&
+          rfi.rfi_manager_id === user._id) ||
+        (rfi.status === "open" && rfi.assignee_ids.includes(user._id))
+      ) {
+        hasActionRequired = true;
+      }
+    }
+
+    return {
+      total,
+      hasOverdue,
+      hasActionRequired,
+      hasUpdates: total > 0,
+    };
+  },
+});
 
 export const listByProject = query({
   args: { proyecto: v.id("desarrollos") },
@@ -393,13 +627,11 @@ export const listByProject = query({
     const { user } = await ensureProjectAccess(ctx, args.proyecto);
     const rfis = await ctx.db
       .query("rfis")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_number", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     const visible = rfis.filter((rfi) => canViewRfi(user, rfi));
-    const enriched = await Promise.all(
-      visible.map((rfi) => enrichRfi(ctx, rfi, user)),
-    );
+    const enriched = await enrichRfisBatch(ctx, visible, user);
     return enriched.sort(
       (a, b) =>
         b.number - a.number ||
@@ -416,7 +648,7 @@ export const getFormOptions = query({
       ctx.db.query("users").collect(),
       ctx.db
         .query("partidas")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+        .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyecto))
         .collect(),
     ]);
     const users = allUsers
@@ -474,7 +706,7 @@ export const getDetail = query({
       enrichRfi(ctx, rfi, user),
       ctx.db
         .query("rfi_responses")
-        .withIndex("by_rfi", (q) => q.eq("rfi_id", rfi._id))
+        .withIndex("by_rfi_official", (q) => q.eq("rfi_id", rfi._id))
         .collect(),
       ctx.db
         .query("rfi_attachments")
@@ -616,7 +848,7 @@ export const create = mutation({
     const [existing, numberSequence] = await Promise.all([
       ctx.db
         .query("rfis")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+        .withIndex("by_proyecto_number", (q) => q.eq("proyecto", args.proyecto))
         .collect(),
       ctx.db
         .query("rfi_number_sequences")
@@ -685,6 +917,20 @@ export const create = mutation({
         oldValue: "draft",
         newValue: status,
       });
+    }
+    await upsertRfiReadStatus(ctx, rfi, user._id, now);
+    if (args.submit_for_review && args.rfi_manager_id) {
+      const createdRfi = await ctx.db.get(rfiId);
+      if (createdRfi) {
+        await emitRfiNotifications(ctx, {
+          rfi: createdRfi,
+          type: "submitted_for_review",
+          actor: user,
+          candidateRecipientIds: [args.rfi_manager_id],
+          now,
+          operationKey: `submitted_for_review:${rfiId}:${now}`,
+        });
+      }
     }
     return rfiId;
   },
@@ -835,9 +1081,10 @@ export const updateDraft = mutation({
       return rfi._id;
     }
 
+    const now = Date.now();
     await ctx.db.patch(rfi._id, {
       ...nextValues,
-      updated_at: Date.now(),
+      updated_at: now,
     });
 
     for (const field of changedFields) {
@@ -867,6 +1114,26 @@ export const updateDraft = mutation({
         },
       });
     }
+    await upsertRfiReadStatus(ctx, rfi, user._id, now);
+    if (
+      nextStatus === "pending_manager_review" &&
+      rfi.status === "draft" &&
+      nextValues.rfi_manager_id
+    ) {
+      const updatedRfi = (await ctx.db.get(rfi._id)) ?? {
+        ...rfi,
+        ...nextValues,
+        updated_at: now,
+      };
+      await emitRfiNotifications(ctx, {
+        rfi: updatedRfi,
+        type: "submitted_for_review",
+        actor: user,
+        candidateRecipientIds: [nextValues.rfi_manager_id],
+        now,
+        operationKey: `submitted_for_review:${rfi._id}:${now}`,
+      });
+    }
     return rfi._id;
   },
 });
@@ -892,7 +1159,7 @@ export const deleteRfi = mutation({
     const [responses, attachments, history, readStatuses] = await Promise.all([
       ctx.db
         .query("rfi_responses")
-        .withIndex("by_rfi", (q) => q.eq("rfi_id", rfi._id))
+        .withIndex("by_rfi_official", (q) => q.eq("rfi_id", rfi._id))
         .collect(),
       ctx.db
         .query("rfi_attachments")
@@ -917,6 +1184,8 @@ export const deleteRfi = mutation({
     for (const response of responses) {
       await ctx.db.delete(response._id);
     }
+    await removeMentionNotificationsByEntity(ctx, "rfis", String(rfi._id));
+    await removeInAppNotificationsByEntity(ctx, "rfis", String(rfi._id));
     for (const item of history) {
       await ctx.db.delete(item._id);
     }
@@ -962,6 +1231,20 @@ export const submitForReview = mutation({
       oldValue: rfi.status,
       newValue: "pending_manager_review",
     });
+    await upsertRfiReadStatus(ctx, rfi, user._id, now);
+    const updatedRfi = (await ctx.db.get(rfi._id)) ?? {
+      ...rfi,
+      status: "pending_manager_review" as const,
+      updated_at: now,
+    };
+    await emitRfiNotifications(ctx, {
+      rfi: updatedRfi,
+      type: "submitted_for_review",
+      actor: user,
+      candidateRecipientIds: rfi.rfi_manager_id ? [rfi.rfi_manager_id] : [],
+      now,
+      operationKey: `submitted_for_review:${rfi._id}:${now}`,
+    });
   },
 });
 
@@ -994,42 +1277,132 @@ export const openRfi = mutation({
       oldValue: rfi.status,
       newValue: "open",
     });
+    await upsertRfiReadStatus(ctx, rfi, user._id, now);
+    const updatedRfi = (await ctx.db.get(rfi._id)) ?? {
+      ...rfi,
+      status: "open" as const,
+      opened_at: now,
+      closed_at: undefined,
+      updated_at: now,
+    };
+    await emitRfiNotifications(ctx, {
+      rfi: updatedRfi,
+      type: "opened",
+      actor: user,
+      candidateRecipientIds: [
+        rfi.creator_id,
+        ...(rfi.rfi_manager_id ? [rfi.rfi_manager_id] : []),
+        ...rfi.assignee_ids,
+        ...rfi.distribution_user_ids,
+      ],
+      now,
+      operationKey: `opened:${rfi._id}:${now}`,
+    });
   },
 });
 
 export const addResponse = mutation({
-  args: { rfi_id: v.id("rfis"), body: v.string() },
+  args: {
+    rfi_id: v.id("rfis"),
+    body: v.string(),
+    operationId: v.string(),
+    mentions: v.optional(v.array(mentionInputValidator)),
+  },
   handler: async (ctx, args) => {
     const { rfi, user } = await getRfiOrThrow(ctx, args.rfi_id);
     if (!canRespondToRfi(user, rfi)) {
-      throw new Error("No puedes responder esta RFI");
+      commentError("FORBIDDEN", "No puedes responder esta RFI");
     }
-    const body = args.body.trim();
-    if (!body) throw new Error("La respuesta no puede estar vacía");
-    const now = Date.now();
-    const responseId = await ctx.db.insert("rfi_responses", {
-      rfi_id: rfi._id,
-      proyecto: rfi.proyecto,
-      author_id: user._id,
-      author_name: displayUserName(user),
-      body,
-      is_official: false,
-      created_at: now,
-      updated_at: now,
-    });
-    await ctx.db.patch(rfi._id, { updated_at: now });
-    await insertHistory(ctx, {
-      rfi,
-      user,
-      action: "response_added",
-      fieldChanged: "responses",
-      newValue: {
-        response_id: responseId,
+    const body = commentText(args.body);
+    let resolvedMentions: ResolvedMention[] = [];
+    if (args.mentions && args.mentions.length > 0) {
+      const mentionableUsers = await getMentionableRfiUsers(ctx, rfi._id);
+      resolvedMentions = resolveMentionsFromUsers(
+        mentionableUsers,
+        args.body,
         body,
-        author_name: displayUserName(user),
+        args.mentions,
+        (msg) => commentError("INVALID", msg),
+      );
+    }
+    const fingerprint =
+      resolvedMentions.length > 0
+        ? JSON.stringify(["rfi-response", args.rfi_id, body, resolvedMentions])
+        : JSON.stringify(["rfi-response", args.rfi_id, body]);
+    const resultId = await commentOperation(
+      ctx,
+      user._id,
+      rfi.proyecto,
+      args.operationId,
+      fingerprint,
+      async () => {
+        const now = Date.now();
+        const responseId = await ctx.db.insert("rfi_responses", {
+          rfi_id: rfi._id,
+          proyecto: rfi.proyecto,
+          author_id: user._id,
+          author_name: displayUserName(user),
+          body,
+          ...(resolvedMentions.length > 0
+            ? {
+                mentioned_user_ids: resolvedMentions.map(
+                  (mention) => mention.user_id,
+                ),
+                mentioned_users: resolvedMentions,
+              }
+            : {}),
+          is_official: false,
+          created_at: now,
+          updated_at: now,
+        });
+        await ctx.db.patch(rfi._id, { updated_at: now });
+        await insertHistory(ctx, {
+          rfi,
+          user,
+          action: "response_added",
+          fieldChanged: "responses",
+          newValue: {
+            response_id: responseId,
+            body,
+            author_name: displayUserName(user),
+          },
+        });
+        if (resolvedMentions.length > 0) {
+          await createMentionNotifications(ctx, {
+            module: "rfis",
+            proyecto: rfi.proyecto,
+            sourceEntityId: String(rfi._id),
+            sourceCommentId: String(responseId),
+            targetTitle: `${rfiCode(rfi)} · ${rfi.subject}`,
+            actor: user,
+            text: body,
+            mentions: resolvedMentions,
+            createdAt: now,
+          });
+        }
+        await upsertRfiReadStatus(ctx, rfi, user._id, now);
+        await emitRfiNotifications(ctx, {
+          rfi,
+          type: "response_added",
+          actor: user,
+          candidateRecipientIds: [
+            rfi.creator_id,
+            ...(rfi.rfi_manager_id ? [rfi.rfi_manager_id] : []),
+            ...rfi.assignee_ids,
+            ...rfi.distribution_user_ids,
+          ],
+          excludeInAppRecipientIds: resolvedMentions.map(
+            (mention) => mention.user_id,
+          ),
+          detail: body,
+          sourceItemId: String(responseId),
+          now,
+          operationKey: `response_added:${rfi._id}:${responseId}`,
+        });
+        return responseId;
       },
-    });
-    return responseId;
+    );
+    return resultId as Id<"rfi_responses">;
   },
 });
 
@@ -1062,6 +1435,23 @@ export const markResponseOfficial = mutation({
           author_name: response.author_name,
         },
       });
+      await upsertRfiReadStatus(ctx, rfi, user._id, now);
+      await emitRfiNotifications(ctx, {
+        rfi,
+        type: "official_response_selected",
+        actor: user,
+        candidateRecipientIds: [
+          rfi.creator_id,
+          ...(rfi.rfi_manager_id ? [rfi.rfi_manager_id] : []),
+          ...rfi.assignee_ids,
+          ...rfi.distribution_user_ids,
+          response.author_id,
+        ],
+        detail: response.body,
+        sourceItemId: String(response._id),
+        now,
+        operationKey: `official_response_selected:${rfi._id}:${response._id}`,
+      });
     }
     return { changed: true };
   },
@@ -1076,8 +1466,7 @@ export const closeRfi = mutation({
     }
     const official = await ctx.db
       .query("rfi_responses")
-      .withIndex("by_rfi", (q) => q.eq("rfi_id", rfi._id))
-      .filter((q) => q.eq(q.field("is_official"), true))
+      .withIndex("by_rfi_official", (q) => q.eq("rfi_id", rfi._id).eq("is_official", true))
       .first();
     if (!official) {
       throw new Error("Selecciona al menos una respuesta oficial antes de cerrar");
@@ -1096,6 +1485,26 @@ export const closeRfi = mutation({
       fieldChanged: "status",
       oldValue: rfi.status,
       newValue: "closed",
+    });
+    await upsertRfiReadStatus(ctx, rfi, user._id, now);
+    const updatedRfi = (await ctx.db.get(rfi._id)) ?? {
+      ...rfi,
+      status: "closed" as const,
+      closed_at: now,
+      updated_at: now,
+    };
+    await emitRfiNotifications(ctx, {
+      rfi: updatedRfi,
+      type: "closed",
+      actor: user,
+      candidateRecipientIds: [
+        rfi.creator_id,
+        ...(rfi.rfi_manager_id ? [rfi.rfi_manager_id] : []),
+        ...rfi.assignee_ids,
+        ...rfi.distribution_user_ids,
+      ],
+      now,
+      operationKey: `closed:${rfi._id}:${now}`,
     });
   },
 });
@@ -1121,6 +1530,26 @@ export const reopenRfi = mutation({
       fieldChanged: "status",
       oldValue: rfi.status,
       newValue: "open",
+    });
+    await upsertRfiReadStatus(ctx, rfi, user._id, now);
+    const updatedRfi = (await ctx.db.get(rfi._id)) ?? {
+      ...rfi,
+      status: "open" as const,
+      closed_at: undefined,
+      updated_at: now,
+    };
+    await emitRfiNotifications(ctx, {
+      rfi: updatedRfi,
+      type: "reopened",
+      actor: user,
+      candidateRecipientIds: [
+        rfi.creator_id,
+        ...(rfi.rfi_manager_id ? [rfi.rfi_manager_id] : []),
+        ...rfi.assignee_ids,
+        ...rfi.distribution_user_ids,
+      ],
+      now,
+      operationKey: `reopened:${rfi._id}:${now}`,
     });
   },
 });
@@ -1188,6 +1617,7 @@ export const addAttachment = mutation({
       },
     });
     await ctx.db.patch(attachmentId, { history_id: historyId });
+    await upsertRfiReadStatus(ctx, rfi, user._id, now);
     return attachmentId;
   },
 });
@@ -1196,21 +1626,21 @@ export const markAsRead = mutation({
   args: { id: v.id("rfis") },
   handler: async (ctx, args) => {
     const { rfi, user } = await getRfiOrThrow(ctx, args.id);
-    const existing = await ctx.db
-      .query("rfi_read_status")
-      .withIndex("by_rfi_user", (q) =>
-        q.eq("rfi_id", rfi._id).eq("user_id", user._id),
-      )
-      .first();
-    if (existing) {
-      await ctx.db.patch(existing._id, { last_read_at: Date.now() });
-    } else {
-      await ctx.db.insert("rfi_read_status", {
-        rfi_id: rfi._id,
-        proyecto: rfi.proyecto,
-        user_id: user._id,
-        last_read_at: Date.now(),
-      });
-    }
+    const now = Date.now();
+    await upsertRfiReadStatus(ctx, rfi, user._id, now);
+    await Promise.all([
+      markEntityInAppNotificationsRead(ctx, {
+        userId: user._id,
+        module: "rfis",
+        sourceEntityId: String(rfi._id),
+        now,
+      }),
+      markEntityMentionNotificationsRead(ctx, {
+        userId: user._id,
+        module: "rfis",
+        sourceEntityId: String(rfi._id),
+        now,
+      }),
+    ]);
   },
 });

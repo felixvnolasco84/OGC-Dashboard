@@ -106,7 +106,7 @@ export async function markInvoicesStaleForCategory(
 ) {
   const items = await ctx.db
     .query("invoice_items")
-    .withIndex("by_category", (q) => q.eq("category_id", categoryId))
+    .withIndex("by_category_status", (q) => q.eq("category_id", categoryId))
     .collect();
   const invoiceIds = new Set(items.map((item) => item.invoice_id));
   for (const invoiceId of invoiceIds) await markInvoiceStale(ctx, invoiceId);

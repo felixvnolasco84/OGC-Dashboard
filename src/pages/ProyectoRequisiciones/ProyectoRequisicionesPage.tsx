@@ -8,8 +8,13 @@ import {
   type MouseEvent,
 } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { useParams, useSearchParams } from "react-router";
+import { useParams } from "react-router";
 import { toast } from "sonner";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import {
+  parseBooleanParam,
+  parseEnumParam,
+} from "@/lib/deepLinks";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { hasProviderManagementAccess } from "../../../convex/providerRules";
@@ -24,9 +29,15 @@ import {
 import RequisicionContextMenu from "./RequisicionContextMenu";
 import { RequisicionesHeader } from "./RequisicionesHeader";
 import {
+  REQUISICION_EXTRA_COLUMNS,
+  RequisicionesCompactTable,
+} from "./RequisicionesCompactTable";
+import {
   RequisicionesList,
   type RequisicionesListHandle,
 } from "./RequisicionesList";
+import { type ActiveFilterChip } from "@/components/Tables/ActiveFilterChips";
+import { useOptionalTableColumns } from "@/hooks/use-optional-table-columns";
 import { RequisicionNotificationsDialog } from "./RequisicionNotificationsDialog";
 import { RequisicionProviderDialog } from "./RequisicionProviderDialog";
 import { RequisicionStatusDialogs } from "./RequisicionStatusDialogs";
@@ -38,22 +49,99 @@ import {
 } from "./requisicionesTypes";
 import { useRequisicionDialogs } from "./useRequisicionDialogs";
 
+const REQUISICION_TABS: readonly RequisicionTabKey[] = [
+  "por_revisar",
+  "aprobadas",
+  "pagadas",
+  "recibidas",
+];
+const REQUISICION_SORT_FIELDS = ["fecha_solicitud", "tipo", "monto"] as const;
+const REQUISICION_SORT_DIRS = ["asc", "desc"] as const;
+const REQUISICION_VIEWS = ["cards", "table"] as const;
+
+type RequisicionSortField = (typeof REQUISICION_SORT_FIELDS)[number];
+type RequisicionSortDir = (typeof REQUISICION_SORT_DIRS)[number];
+type RequisicionViewMode = (typeof REQUISICION_VIEWS)[number];
+
 export default function ProyectoRequisicionesPage() {
   const { proyectoId } = useParams<{ proyectoId: string }>();
-  const [searchParams] = useSearchParams();
-  const openedDeepLinkRef = useRef<string>();
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
+  const invalidReqToastRef = useRef<string | null>(null);
+  const invalidHistoryToastRef = useRef<string | null>(null);
+  const prevReqStateRef = useRef<{
+    urlReq: string | null;
+    isOpen: boolean;
+    reqId: Id<"requisiciones"> | null;
+  }>({
+    urlReq: null,
+    isOpen: false,
+    reqId: null,
+  });
+  const prevHistoryStateRef = useRef<{
+    urlHistory: string | null;
+    isOpen: boolean;
+  }>({
+    urlHistory: null,
+    isOpen: false,
+  });
+  const prevNotificationsStateRef = useRef<{
+    urlNotifications: boolean;
+    isOpen: boolean;
+  }>({
+    urlNotifications: false,
+    isOpen: false,
+  });
   const listRef = useRef<RequisicionesListHandle>(null);
 
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [tipoFilter, setTipoFilter] = useState<string>("all");
-  const [sortField, setSortField] = useState<"fecha_solicitud" | "tipo">(
+  const urlSearchQuery = searchParams.get("q") || "";
+  const [searchTerm, setSearchTerm] = useState(urlSearchQuery);
+  const statusFilter = searchParams.get("status") || "all";
+  const tipoFilter = searchParams.get("tipo") || "all";
+  const proveedorFilter = searchParams.get("proveedor") || "all";
+  const dateFrom = searchParams.get("desde") || "";
+  const dateTo = searchParams.get("hasta") || "";
+  const sortField = parseEnumParam<RequisicionSortField>(
+    searchParams.get("sort"),
+    REQUISICION_SORT_FIELDS,
     "fecha_solicitud",
   );
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [showFilters, setShowFilters] = useState(false);
-  const [activeTab, setActiveTab] =
-    useState<RequisicionTabKey>("por_revisar");
+  const sortDirection = parseEnumParam<RequisicionSortDir>(
+    searchParams.get("dir"),
+    REQUISICION_SORT_DIRS,
+    "desc",
+  );
+  const viewMode = parseEnumParam<RequisicionViewMode>(
+    searchParams.get("view"),
+    REQUISICION_VIEWS,
+    "cards",
+  );
+  const [showFilters, setShowFilters] = useState(() =>
+    Boolean(
+      (searchParams.get("status") && searchParams.get("status") !== "all") ||
+        (searchParams.get("tipo") && searchParams.get("tipo") !== "all") ||
+        (searchParams.get("proveedor") && searchParams.get("proveedor") !== "all") ||
+        searchParams.get("desde") ||
+        searchParams.get("hasta"),
+    ),
+  );
+  const extraColumns = useOptionalTableColumns(REQUISICION_EXTRA_COLUMNS, {
+    storageKey: "proyecto-requisiciones-table",
+  });
+
+  useEffect(() => {
+    setSearchTerm((current) => (current === urlSearchQuery ? current : urlSearchQuery));
+  }, [urlSearchQuery]);
+
+  const handleSearchTermChange = useCallback(
+    (value: string) => {
+      setSearchTerm(value);
+      updateParams({ q: value.trim() ? value : null }, { replace: true });
+    },
+    [updateParams],
+  );
+  const [activeTab, setActiveTab] = useState<RequisicionTabKey>(() =>
+    parseEnumParam(searchParams.get("tab"), REQUISICION_TABS, "por_revisar"),
+  );
   const [expandedCards, setExpandedCards] = useState<Set<string>>(
     () => new Set(),
   );
@@ -115,38 +203,202 @@ export default function ProyectoRequisicionesPage() {
   }, [headerContext]);
 
   const canManageProviders = hasProviderManagementAccess(currentUser);
+  const defaultTab: RequisicionTabKey =
+    currentUser?.role === "almacenista" ? "pagadas" : "por_revisar";
+
   useEffect(() => {
-    if (currentUser?.role === "almacenista") setActiveTab("pagadas");
-  }, [currentUser?.role]);
+    const rawTab = searchParams.get("tab");
+    const nextTab = rawTab
+      ? parseEnumParam(rawTab, REQUISICION_TABS, defaultTab)
+      : defaultTab;
+    setActiveTab(nextTab);
+  }, [defaultTab, searchParams]);
+
+  const handleActiveTabChange = useCallback(
+    (nextTab: RequisicionTabKey) => {
+      setActiveTab(nextTab);
+      updateParams(
+        { tab: nextTab === defaultTab ? null : nextTab },
+        { replace: true },
+      );
+    },
+    [defaultTab, updateParams],
+  );
 
   const requisicionModal = useRequisicionModal();
   const historyModal = useRequisicionHistoryModal();
 
   useEffect(() => {
-    const requestedId = searchParams.get("requisicion");
-    if (
-      !requestedId ||
-      openedDeepLinkRef.current === requestedId ||
-      !proyectoId ||
-      !requisiciones
-    ) {
+    const urlReq = searchParams.get("requisicion");
+    const isModalOpen = requisicionModal.isOpen;
+    const modalMode = requisicionModal.mode;
+    const modalReqId = requisicionModal.context?.requisicionId ?? null;
+    const prev = prevReqStateRef.current;
+
+    const urlChanged = urlReq !== prev.urlReq;
+    const modalJustClosed = prev.isOpen && !isModalOpen;
+    const modalOpenedOrChanged =
+      isModalOpen &&
+      (modalMode === "view" || modalMode === "edit") &&
+      modalReqId &&
+      (!prev.isOpen || modalReqId !== prev.reqId);
+
+    prevReqStateRef.current = {
+      urlReq,
+      isOpen: isModalOpen,
+      reqId: modalReqId,
+    };
+
+    if (urlChanged && !urlReq) {
+      invalidReqToastRef.current = null;
+      if (isModalOpen && modalReqId) {
+        requisicionModal.onClose();
+      }
       return;
     }
-    const requisicion = requisiciones.find((item) => item._id === requestedId);
-    if (!requisicion) return;
-    openedDeepLinkRef.current = requestedId;
-    requisicionModal.onOpen(
-      {
-        projectId: proyectoId as Id<"desarrollos">,
-        requisicionId: requisicion._id,
-      },
-      "view",
-    );
-  }, [proyectoId, requisicionModal, requisiciones, searchParams]);
+
+    if (modalJustClosed && prev.reqId && urlReq === prev.reqId) {
+      updateParams({ requisicion: null }, { replace: true });
+      return;
+    }
+
+    if (modalOpenedOrChanged && modalReqId !== urlReq) {
+      updateParams({ requisicion: modalReqId }, { replace: false });
+      return;
+    }
+
+    if (!urlReq || !proyectoId) return;
+
+    if (!requisiciones) return;
+    const requisicion = requisiciones.find((item) => item._id === urlReq);
+    if (!requisicion) {
+      if (invalidReqToastRef.current !== urlReq) {
+        invalidReqToastRef.current = urlReq;
+        toast.error("No se encontró la requisición o no tienes permiso para verla.");
+      }
+      updateParams({ requisicion: null }, { replace: true });
+      return;
+    }
+
+    invalidReqToastRef.current = null;
+    if (!isModalOpen || modalReqId !== requisicion._id) {
+      requisicionModal.onOpen(
+        {
+          projectId: proyectoId as Id<"desarrollos">,
+          requisicionId: requisicion._id,
+        },
+        "view",
+      );
+    }
+  }, [proyectoId, requisicionModal, requisiciones, searchParams, updateParams]);
+
+  useEffect(() => {
+    const urlHistory = searchParams.get("history");
+    const isHistoryOpen = historyModal.isOpen;
+    const historyMode = historyModal.mode;
+    const historyReqId = historyModal.requisicionId;
+    const prev = prevHistoryStateRef.current;
+
+    const urlChanged = urlHistory !== prev.urlHistory;
+    const justClosed = prev.isOpen && !isHistoryOpen;
+    const serializedModalHistory = isHistoryOpen
+      ? historyMode === "single" && historyReqId
+        ? historyReqId
+        : "1"
+      : null;
+
+    prevHistoryStateRef.current = {
+      urlHistory,
+      isOpen: isHistoryOpen,
+    };
+
+    if (urlChanged && !urlHistory) {
+      invalidHistoryToastRef.current = null;
+      if (isHistoryOpen) historyModal.close();
+      return;
+    }
+
+    if (justClosed && urlHistory) {
+      updateParams({ history: null }, { replace: true });
+      return;
+    }
+
+    if (isHistoryOpen && serializedModalHistory && serializedModalHistory !== urlHistory) {
+      updateParams({ history: serializedModalHistory }, { replace: false });
+      return;
+    }
+
+    if (!urlHistory || !proyectoId) return;
+
+    if (urlHistory === "1" || urlHistory === "true") {
+      invalidHistoryToastRef.current = null;
+      if (!isHistoryOpen || historyMode !== "all") {
+        historyModal.openAllHistory(proyectoId as Id<"desarrollos">);
+      }
+      return;
+    }
+
+    if (!requisiciones) return;
+    const requisicion = requisiciones.find((item) => item._id === urlHistory);
+    if (!requisicion) {
+      if (invalidHistoryToastRef.current !== urlHistory) {
+        invalidHistoryToastRef.current = urlHistory;
+        toast.error("No se encontró el historial de la requisición solicitada.");
+      }
+      updateParams({ history: null }, { replace: true });
+      return;
+    }
+
+    invalidHistoryToastRef.current = null;
+    if (!isHistoryOpen || historyMode !== "single" || historyReqId !== requisicion._id) {
+      historyModal.openSingleHistory(
+        proyectoId as Id<"desarrollos">,
+        requisicion._id,
+      );
+    }
+  }, [historyModal, proyectoId, requisiciones, searchParams, updateParams]);
+
+  useEffect(() => {
+    const urlNotifications = parseBooleanParam(searchParams.get("notifications"));
+    const prev = prevNotificationsStateRef.current;
+    const urlChanged = urlNotifications !== prev.urlNotifications;
+    const justClosed = prev.isOpen && !emailDialogOpen;
+    const justOpened = !prev.isOpen && emailDialogOpen;
+
+    prevNotificationsStateRef.current = {
+      urlNotifications,
+      isOpen: emailDialogOpen,
+    };
+
+    if (urlChanged) {
+      setEmailDialogOpen(urlNotifications);
+      return;
+    }
+    if (justClosed && urlNotifications) {
+      updateParams({ notifications: null }, { replace: true });
+    } else if (justOpened && !urlNotifications) {
+      updateParams({ notifications: "1" }, { replace: false });
+    }
+  }, [emailDialogOpen, searchParams, updateParams]);
+
+  const providerOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const req of requisiciones ?? []) {
+      if (req.proveedor_id && req.proveedor?.razon_social) {
+        map.set(req.proveedor_id, req.proveedor.razon_social);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "es"));
+  }, [requisiciones]);
 
   const filteredRequisiciones = useMemo(() => {
     if (!requisiciones) return [];
-    const searchLower = searchTerm.toLowerCase();
+    const searchLower = searchTerm.trim().toLowerCase();
+    const fromTime = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
+    const toTime = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
+
     const filtered = requisiciones.filter((req) => {
       let matchesTab = true;
       switch (activeTab) {
@@ -167,9 +419,10 @@ export default function ProyectoRequisicionesPage() {
       }
 
       const matchesSearch =
-        !searchTerm ||
+        !searchLower ||
         req.solicitante_nombre?.toLowerCase().includes(searchLower) ||
         req.descripcion?.toLowerCase().includes(searchLower) ||
+        req.proveedor?.razon_social?.toLowerCase().includes(searchLower) ||
         req.items?.some(
           (item) =>
             item.familia?.toLowerCase().includes(searchLower) ||
@@ -179,9 +432,28 @@ export default function ProyectoRequisicionesPage() {
       const matchesStatus =
         statusFilter === "all" || req.status === statusFilter;
       const matchesTipo = tipoFilter === "all" || req.tipo === tipoFilter;
+      const matchesProveedor =
+        proveedorFilter === "all" ||
+        (proveedorFilter === "unassigned"
+          ? !req.proveedor_id
+          : req.proveedor_id === proveedorFilter);
 
-      return matchesTab && matchesSearch && matchesStatus && matchesTipo;
+      let matchesDate = true;
+      if (fromTime !== null || toTime !== null) {
+        const reqTime = parseDateForSort(req.fecha_solicitud);
+        if (!reqTime) {
+          matchesDate = false;
+        } else {
+          if (fromTime !== null && reqTime < fromTime) matchesDate = false;
+          if (toTime !== null && reqTime > toTime) matchesDate = false;
+        }
+      }
+
+      return matchesTab && matchesSearch && matchesStatus && matchesTipo && matchesProveedor && matchesDate;
     });
+
+    const getMonto = (req: ProyectoRequisicion) =>
+      req.items?.reduce((sum, item) => sum + (item.monto || 0), 0) || 0;
 
     filtered.sort((a, b) => {
       let comparison = 0;
@@ -191,6 +463,8 @@ export default function ProyectoRequisicionesPage() {
           parseDateForSort(b.fecha_solicitud);
       } else if (sortField === "tipo") {
         comparison = a.tipo.localeCompare(b.tipo);
+      } else {
+        comparison = getMonto(a) - getMonto(b);
       }
       return sortDirection === "asc" ? comparison : -comparison;
     });
@@ -201,6 +475,9 @@ export default function ProyectoRequisicionesPage() {
     searchTerm,
     statusFilter,
     tipoFilter,
+    proveedorFilter,
+    dateFrom,
+    dateTo,
     sortField,
     sortDirection,
     activeTab,
@@ -208,26 +485,107 @@ export default function ProyectoRequisicionesPage() {
 
   const clearFilters = useCallback(() => {
     setSearchTerm("");
-    setStatusFilter("all");
-    setTipoFilter("all");
-    setSortField("fecha_solicitud");
-    setSortDirection("desc");
-  }, []);
+    updateParams(
+      {
+        q: null,
+        status: null,
+        tipo: null,
+        proveedor: null,
+        desde: null,
+        hasta: null,
+        sort: null,
+        dir: null,
+      },
+      { replace: true },
+    );
+  }, [updateParams]);
 
-  const toggleSort = useCallback((field: "fecha_solicitud" | "tipo") => {
-    setSortField((current) => {
-      if (current === field) {
-        setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
-        return current;
+  const toggleSort = useCallback(
+    (field: RequisicionSortField) => {
+      if (sortField === field) {
+        const nextDir = sortDirection === "asc" ? "desc" : "asc";
+        updateParams(
+          {
+            sort: field === "fecha_solicitud" ? null : field,
+            dir: nextDir === "desc" ? null : nextDir,
+          },
+          { replace: true },
+        );
+      } else {
+        updateParams(
+          {
+            sort: field === "fecha_solicitud" ? null : field,
+            dir: null,
+          },
+          { replace: true },
+        );
       }
-      setSortDirection("desc");
-      return field;
-    });
-  }, []);
+    },
+    [sortDirection, sortField, updateParams],
+  );
 
   const hasActiveFilters = Boolean(
-    searchTerm || statusFilter !== "all" || tipoFilter !== "all",
+    searchTerm.trim() ||
+      statusFilter !== "all" ||
+      tipoFilter !== "all" ||
+      proveedorFilter !== "all" ||
+      dateFrom ||
+      dateTo,
   );
+
+  const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
+    const chips: ActiveFilterChip[] = [];
+    if (searchTerm.trim()) {
+      chips.push({
+        id: "search",
+        label: `Búsqueda: ${searchTerm.trim()}`,
+        onRemove: () => handleSearchTermChange(""),
+      });
+    }
+    if (statusFilter !== "all") {
+      chips.push({
+        id: "status",
+        label: `Estado: ${statusFilter}`,
+        onRemove: () => updateParams({ status: null }, { replace: true }),
+      });
+    }
+    if (tipoFilter !== "all") {
+      chips.push({
+        id: "tipo",
+        label: `Tipo: ${tipoFilter}`,
+        onRemove: () => updateParams({ tipo: null }, { replace: true }),
+      });
+    }
+    if (proveedorFilter !== "all") {
+      const label =
+        proveedorFilter === "unassigned"
+          ? "Sin proveedor"
+          : providerOptions.find((p) => p.id === proveedorFilter)?.label || "Proveedor";
+      chips.push({
+        id: "proveedor",
+        label: `Proveedor: ${label}`,
+        onRemove: () => updateParams({ proveedor: null }, { replace: true }),
+      });
+    }
+    if (dateFrom || dateTo) {
+      chips.push({
+        id: "date",
+        label: `Fecha: ${dateFrom || "…"} - ${dateTo || "…"}`,
+        onRemove: () => updateParams({ desde: null, hasta: null }, { replace: true }),
+      });
+    }
+    return chips;
+  }, [
+    searchTerm,
+    handleSearchTermChange,
+    statusFilter,
+    tipoFilter,
+    proveedorFilter,
+    providerOptions,
+    dateFrom,
+    dateTo,
+    updateParams,
+  ]);
 
   const tabCounts = useMemo(() => {
     if (!requisiciones) {
@@ -404,7 +762,7 @@ export default function ProyectoRequisicionesPage() {
   );
 
   const openRequisicionContextMenu = useCallback(
-    (event: MouseEvent<HTMLDivElement>, id: Id<"requisiciones">) => {
+    (event: MouseEvent<HTMLElement>, id: Id<"requisiciones">) => {
       if (
         event.target instanceof HTMLElement &&
         event.target.closest("input, textarea, [contenteditable=true]")
@@ -432,7 +790,7 @@ export default function ProyectoRequisicionesPage() {
   );
 
   const openKeyboardContextMenu = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>, id: Id<"requisiciones">) => {
+    (event: KeyboardEvent<HTMLElement>, id: Id<"requisiciones">) => {
       if (
         event.key !== "ContextMenu" &&
         !(event.shiftKey && event.key === "F10")
@@ -530,20 +888,46 @@ export default function ProyectoRequisicionesPage() {
           montoTotal={montoTotal}
           filteredCount={filteredRequisiciones.length}
           searchTerm={searchTerm}
-          onSearchTermChange={setSearchTerm}
+          onSearchTermChange={handleSearchTermChange}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={clearFilters}
           showFilters={showFilters}
           onToggleFilters={() => setShowFilters((prev) => !prev)}
           statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
+          onStatusFilterChange={(value) =>
+            updateParams({ status: value === "all" ? null : value }, { replace: true })
+          }
           tipoFilter={tipoFilter}
-          onTipoFilterChange={setTipoFilter}
+          onTipoFilterChange={(value) =>
+            updateParams({ tipo: value === "all" ? null : value }, { replace: true })
+          }
+          proveedorFilter={proveedorFilter}
+          onProveedorFilterChange={(value) =>
+            updateParams({ proveedor: value === "all" ? null : value }, { replace: true })
+          }
+          providerOptions={providerOptions}
+          dateFrom={dateFrom}
+          onDateFromChange={(value) =>
+            updateParams({ desde: value || null }, { replace: true })
+          }
+          dateTo={dateTo}
+          onDateToChange={(value) =>
+            updateParams({ hasta: value || null }, { replace: true })
+          }
           sortField={sortField}
           sortDirection={sortDirection}
           onToggleSort={toggleSort}
+          viewMode={viewMode}
+          onViewModeChange={(nextView) =>
+            updateParams({ view: nextView === "cards" ? null : nextView }, { replace: true })
+          }
+          isColumnVisible={extraColumns.isVisible}
+          onToggleColumn={extraColumns.toggle}
+          onResetColumns={extraColumns.reset}
+          hasColumnOverrides={extraColumns.hasOverrides}
+          activeFilterChips={activeFilterChips}
           activeTab={activeTab}
-          onActiveTabChange={setActiveTab}
+          onActiveTabChange={handleActiveTabChange}
           tabCounts={tabCounts}
           onCreateRequisicion={() =>
             requisicionModal.onOpen(
@@ -557,27 +941,42 @@ export default function ProyectoRequisicionesPage() {
           onOpenNotifications={() => setEmailDialogOpen(true)}
         />
 
-        <RequisicionesList
-          ref={listRef}
-          isLoading={!requisiciones}
-          requisiciones={filteredRequisiciones}
-          expandedCards={expandedCards}
-          unreadRequisiciones={unreadRequisiciones}
-          isSubmittingStatusHistory={isSubmittingStatusHistory}
-          pendingStatusChange={pendingStatusChange}
-          activeTab={activeTab}
-          isReviewUser={isReviewUser}
-          editedQuantities={editedQuantities}
-          reviewingItemId={reviewingItemId}
-          actionHandlers={actionHandlers}
-          onToggleCard={toggleCard}
-          onOpenDetails={openRequisicionDetails}
-          onOpenContextMenu={openRequisicionContextMenu}
-          onOpenKeyboardContextMenu={openKeyboardContextMenu}
-          onQuantityChange={updateEditedQty}
-          onApproveItem={handleApproveItem}
-          onRejectItem={handleRejectItem}
-        />
+        {viewMode === "table" ? (
+          <RequisicionesCompactTable
+            isLoading={!requisiciones}
+            requisiciones={filteredRequisiciones}
+            unreadRequisiciones={unreadRequisiciones}
+            isSubmittingStatusHistory={isSubmittingStatusHistory}
+            pendingStatusChange={pendingStatusChange}
+            actionHandlers={actionHandlers}
+            isColumnVisible={extraColumns.isVisible}
+            onOpenDetails={openRequisicionDetails}
+            onOpenContextMenu={openRequisicionContextMenu}
+            onOpenKeyboardContextMenu={openKeyboardContextMenu}
+          />
+        ) : (
+          <RequisicionesList
+            ref={listRef}
+            isLoading={!requisiciones}
+            requisiciones={filteredRequisiciones}
+            expandedCards={expandedCards}
+            unreadRequisiciones={unreadRequisiciones}
+            isSubmittingStatusHistory={isSubmittingStatusHistory}
+            pendingStatusChange={pendingStatusChange}
+            activeTab={activeTab}
+            isReviewUser={isReviewUser}
+            editedQuantities={editedQuantities}
+            reviewingItemId={reviewingItemId}
+            actionHandlers={actionHandlers}
+            onToggleCard={toggleCard}
+            onOpenDetails={openRequisicionDetails}
+            onOpenContextMenu={openRequisicionContextMenu}
+            onOpenKeyboardContextMenu={openKeyboardContextMenu}
+            onQuantityChange={updateEditedQty}
+            onApproveItem={handleApproveItem}
+            onRejectItem={handleRejectItem}
+          />
+        )}
       </div>
 
       {contextMenu && contextMenuRequisicion && (

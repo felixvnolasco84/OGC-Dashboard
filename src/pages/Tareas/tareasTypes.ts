@@ -1,4 +1,5 @@
 import type { Id } from "../../../convex/_generated/dataModel";
+import type { StoredMention } from "@/components/mentions/mentionTypes";
 
 export type UserSummary = {
   _id: Id<"users">;
@@ -48,7 +49,10 @@ export type TaskComment = {
   user_id: Id<"users">;
   user_name: string;
   comment: string;
+  mentioned_users?: StoredMention[];
   created_at: number;
+  revision?: number;
+  can_manage?: boolean;
 };
 
 export type TaskHistory = {

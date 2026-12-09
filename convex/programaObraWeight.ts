@@ -49,11 +49,11 @@ async function loadWeightReview(
   const [schedules, details, execution] = await Promise.all([
     ctx.db
       .query("programa_obra")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto))
+      .withIndex("by_proyecto_partida", (q) => q.eq("proyecto", proyecto))
       .collect(),
     ctx.db
       .query("programa_obra_detalle")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto))
+      .withIndex("by_proyecto_partida_familia", (q) => q.eq("proyecto", proyecto))
       .collect(),
     executionContext(ctx, proyecto),
   ]);
@@ -120,8 +120,7 @@ async function loadWeightReview(
   // Query only: never initialize a config or create a revision for a preview.
   const baseline = await ctx.db
     .query("programa_obra_revisions")
-    .withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto))
-    .filter((q) => q.eq(q.field("kind"), "baseline"))
+    .withIndex("by_proyecto_kind", (q) => q.eq("proyecto", proyecto).eq("kind", "baseline"))
     .first();
   return {
     impact,

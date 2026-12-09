@@ -8,6 +8,12 @@ import { toast } from "sonner";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import MentionTextarea from "@/components/mentions/MentionTextarea";
+import {
+  trimMentionDraft,
+  type CommentMentionDraft,
+  type MentionableUser,
+} from "@/components/mentions/mentionTypes";
 import {
   Dialog,
   DialogContent,
@@ -37,11 +43,16 @@ export default function ReviewRequisicionModal() {
     api.requisiciones.getById,
     isOpen && requisicionId ? { id: requisicionId } : "skip"
   );
+  const mentionableUsers = useQuery(
+    api.mentions.getMentionableUsers,
+    isOpen && requisicion?.proyecto ? { proyecto: requisicion.proyecto } : "skip"
+  ) as MentionableUser[] | undefined;
 
   const reviewMutation = useMutation(api.requisiciones.reviewRequisicion);
 
   const [itemDecisions, setItemDecisions] = useState<ItemDecision[]>([]);
   const [notaRevision, setNotaRevision] = useState("");
+  const [notaRevisionMentions, setNotaRevisionMentions] = useState<CommentMentionDraft[]>([]);
   const [expandedNotes, setExpandedNotes] = useState<Record<number, boolean>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -62,6 +73,7 @@ export default function ReviewRequisicionModal() {
         }))
       );
       setNotaRevision("");
+      setNotaRevisionMentions([]);
       setExpandedNotes({});
     }
   }, [requisicion?.items]);
@@ -133,11 +145,13 @@ export default function ReviewRequisicionModal() {
 
     setIsSubmitting(true);
     try {
+      const trimmed = trimMentionDraft(notaRevision, notaRevisionMentions);
       const result = await reviewMutation({
         id: requisicionId,
         reviewer_id: currentUser._id,
         reviewer_name: currentUser.name,
-        nota_revision: notaRevision.trim() || undefined,
+        nota_revision: trimmed.text || undefined,
+        mentions: trimmed.text && trimmed.mentions.length > 0 ? trimmed.mentions : undefined,
         items: itemDecisions.map((d) => ({
           item_id: d.item_id,
           status_revision: d.status_revision,
@@ -398,7 +412,7 @@ export default function ReviewRequisicionModal() {
                     </span>
                   )}
                 </Label>
-                <textarea
+                <MentionTextarea
                   id="review-requisicion-nota"
                   placeholder={
                     noteRequired
@@ -406,10 +420,19 @@ export default function ReviewRequisicionModal() {
                       : "Nota opcional..."
                   }
                   value={notaRevision}
-                  onChange={(e) => setNotaRevision(e.target.value)}
+                  mentions={notaRevisionMentions}
+                  mentionableUsers={mentionableUsers ?? []}
+                  disabled={isSubmitting}
+                  onChange={(nextText, nextMentions) => {
+                    setNotaRevision(nextText);
+                    setNotaRevisionMentions(nextMentions);
+                  }}
                   rows={3}
+                  square
+                  dropdownPlacement="top"
+                  showHint
                   className={cn(
-                    "w-full px-3 py-2 text-sm border resize-none bg-card placeholder:text-subtle-foreground",
+                    "resize-none bg-card placeholder:text-subtle-foreground",
                     noteRequired && !notaRevision.trim()
                       ? "border-danger-border bg-danger-muted/50"
                       : "border-border"

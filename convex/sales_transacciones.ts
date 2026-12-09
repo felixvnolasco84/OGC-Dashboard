@@ -1,8 +1,25 @@
 import { isBitacoraDocument, isTransactionDocument } from "./transactionDocumentRules";
-import { query } from "./_generated/server";
+import { query, type QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { mutation } from "./functions";
 import { v } from "convex/values";
 import { syncSalesPartidasInternal } from "./sales_partidas_sync";
+import { mapReadBatches } from "./queryReads";
+import { assertSalesProjectAccess, enrichDocumentUrl } from "./documentos";
+import { assertCanWrite, getCurrentUserOrThrow, hasAdminAccess, hasGlobalAdminAccess } from "./permissions";
+import { diffFields, recordEntityHistory } from "./changeHistory";
+import {
+    canonicalTransactionStatus,
+    normalizeCostCurrency,
+    normalizeCostText,
+    parseCostDate,
+} from "./costRules";
+import {
+    TABLE_PAGE_SIZE_MAX,
+    TABLE_PAGE_SIZE_MIN,
+    fechaSortValue,
+    includesSearch,
+} from "./domains/transacciones/tableFilterHelpers";
 
 // Create a new sales transaction with line items
 export const createSalesTransaction = mutation({
@@ -32,6 +49,8 @@ export const createSalesTransaction = mutation({
         ),
     },
     handler: async (ctx, args) => {
+        const actor = await assertCanWrite(ctx);
+        await assertSalesProjectAccess(ctx, args.sales_proyecto);
         const { lineItems, ...transactionData } = args;
 
         // Create the parent transaction
@@ -51,6 +70,20 @@ export const createSalesTransaction = mutation({
         // Sync partidas to update pagado and por_gastar fields
         await syncSalesPartidasInternal(ctx, args.sales_proyecto);
 
+        await recordEntityHistory(ctx, {
+            entity_type: "sales_transaccion",
+            entity_id: String(transactionId),
+            entity_label: args.nombre_cliente || args.factura || "Transacción de venta",
+            sales_proyecto: args.sales_proyecto,
+            action: "created",
+            changes: diffFields(
+                {},
+                transactionData,
+                ["nombre_cliente", "monto_total", "moneda", "fecha", "status", "tipo_pago", "factura"],
+            ),
+            actor,
+        });
+
         return transactionId;
     },
 });
@@ -65,36 +98,39 @@ export const getAllWithDetails = query({
             .order("desc")
             .collect();
 
-        // For each transaction, get related data
-        const transactionsWithDetails = await Promise.all(
-            transactions.map(async (transaction) => {
-                // Get project name
-                const proyecto = await ctx.db.get(transaction.sales_proyecto);
-
-                // Count line items
-                const lineItems = await ctx.db
-                    .query("sales_pagos")
-                    .withIndex("by_sales_transaccion", (q) =>
-                        q.eq("sales_transaccion_id", transaction._id)
-                    )
-                    .collect();
-
-                // Count documents
-                const documents = await ctx.db
-                    .query("documentos")
-                    .withIndex("by_sales_transaccion", (q) =>
-                        q.eq("sales_transaccion_id", transaction._id)
-                    )
-                    .collect();
-
-                return {
-                    ...transaction,
-                    proyectoNombre: proyecto?.nombre,
-                    lineItemsCount: lineItems.length,
-                    documentsCount: documents.filter(isTransactionDocument).length,
-                };
-            })
+        const projectIds = Array.from(new Set(transactions.map((tx) => tx.sales_proyecto)));
+        const [projects, lineItemGroups, documentGroups] = await Promise.all([
+            mapReadBatches(
+                projectIds,
+                (id): Promise<Doc<"sales_projects"> | null> => ctx.db.get(id),
+            ),
+            mapReadBatches(
+                transactions,
+                (tx): Promise<Doc<"sales_pagos">[]> =>
+                    ctx.db
+                        .query("sales_pagos")
+                        .withIndex("by_sales_transaccion", (q) => q.eq("sales_transaccion_id", tx._id))
+                        .collect(),
+            ),
+            mapReadBatches(
+                transactions,
+                (tx): Promise<Doc<"documentos">[]> =>
+                    ctx.db
+                        .query("documentos")
+                        .withIndex("by_sales_transaccion", (q) => q.eq("sales_transaccion_id", tx._id))
+                        .collect(),
+            ),
+        ]);
+        const projectById = new Map(
+            projects.flatMap((p) => (p ? [[String(p._id), p] as const] : [])),
         );
+
+        const transactionsWithDetails = transactions.map((transaction, index) => ({
+            ...transaction,
+            proyectoNombre: projectById.get(String(transaction.sales_proyecto))?.nombre,
+            lineItemsCount: lineItemGroups[index].length,
+            documentsCount: documentGroups[index].filter(isTransactionDocument).length,
+        }));
 
         return transactionsWithDetails;
     },
@@ -108,7 +144,7 @@ export const getByProyectoWithDetails = query({
     handler: async (ctx, args) => {
         const transactions = await ctx.db
             .query("sales_transacciones")
-            .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.proyecto_id))
+            .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", args.proyecto_id))
             .order("desc")
             .collect();
 
@@ -174,13 +210,29 @@ export const deleteTransaction = mutation({
         id: v.id("sales_transacciones"),
     },
     handler: async (ctx, args) => {
+        const actor = await assertCanWrite(ctx);
         const existingTransaction = await ctx.db.get(args.id);
         if (!existingTransaction) {
             throw new Error("Transaction not found");
         }
+        await assertSalesProjectAccess(ctx, existingTransaction.sales_proyecto);
 
         // Store the project ID for sync later
         const projectId = existingTransaction.sales_proyecto;
+
+        await recordEntityHistory(ctx, {
+            entity_type: "sales_transaccion",
+            entity_id: String(args.id),
+            entity_label: existingTransaction.nombre_cliente || existingTransaction.factura || "Transacción de venta",
+            sales_proyecto: projectId,
+            action: "deleted",
+            changes: diffFields(
+                existingTransaction,
+                {},
+                ["nombre_cliente", "monto_total", "moneda", "fecha", "status", "factura"],
+            ),
+            actor,
+        });
 
         // Delete all line items (pagos) associated with this transaction
         const lineItems = await ctx.db
@@ -221,6 +273,7 @@ export const getTransactionById = query({
         if (!transaction) {
             return null;
         }
+        await assertSalesProjectAccess(ctx, transaction.sales_proyecto);
 
         // Get all line items for this transaction
         const lineItems = await ctx.db
@@ -239,16 +292,20 @@ export const getTransactionById = query({
             })
         );
 
-        // Get associated documents
+        // Get associated documents with URLs
         const documents = await ctx.db
             .query("documentos")
             .withIndex("by_sales_transaccion", (q) => q.eq("sales_transaccion_id", args.id))
             .collect();
+        const enrichedDocuments = await mapReadBatches(
+            documents.filter(isTransactionDocument),
+            (doc) => enrichDocumentUrl(ctx, doc),
+        );
 
         return {
             ...transaction,
             lineItems: enrichedLineItems,
-            documents: documents.filter(isTransactionDocument),
+            documents: enrichedDocuments,
         };
     },
 });
@@ -262,7 +319,7 @@ export const getProgressChartData = query({
         // Get all sales partidas for the project to calculate total budget
         const partidas = await ctx.db
             .query("sales_partidas")
-            .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.proyecto_id))
+            .withIndex("by_sales_proyecto_nivel_nombre", (q) => q.eq("sales_proyecto", args.proyecto_id))
             .collect();
 
         const totalPresupuestoAprobado = partidas.reduce(
@@ -273,7 +330,7 @@ export const getProgressChartData = query({
         // Get all sales transactions for the project sorted by date (ascending)
         const transactions = await ctx.db
             .query("sales_transacciones")
-            .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.proyecto_id))
+            .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", args.proyecto_id))
             .collect();
 
         // Sort transactions by date (handle both DD/MM/YYYY and YYYY-MM-DD formats)
@@ -388,7 +445,7 @@ export const getFamiliaChartData = query({
         // Get all sales partidas for this project
         const partidas = await ctx.db
             .query("sales_partidas")
-            .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.proyecto_id))
+            .withIndex("by_sales_proyecto_nivel_nombre", (q) => q.eq("sales_proyecto", args.proyecto_id))
             .collect();
 
         // Apply filters based on provided criteria
@@ -535,5 +592,235 @@ export const getTopVariancePartidas = query({
                 return a.partida.localeCompare(b.partida, "es");
             })
             .slice(0, 5);
+    },
+});
+
+const salesTableFilterFields = {
+    search: v.optional(v.string()),
+    minAmount: v.optional(v.number()),
+    maxAmount: v.optional(v.number()),
+    dateFrom: v.optional(v.string()),
+    dateTo: v.optional(v.string()),
+    status: v.optional(v.string()),
+    tipoPago: v.optional(v.string()),
+    categoria: v.optional(v.string()),
+    moneda: v.optional(v.string()),
+    missingDocuments: v.optional(v.boolean()),
+    page: v.number(),
+    pageSize: v.number(),
+    sortField: v.union(v.literal("fecha"), v.literal("monto_total")),
+    sortDirection: v.union(v.literal("asc"), v.literal("desc")),
+};
+
+type SalesTableFilterArgs = {
+    search?: string;
+    minAmount?: number;
+    maxAmount?: number;
+    dateFrom?: string;
+    dateTo?: string;
+    status?: string;
+    tipoPago?: string;
+    categoria?: string;
+    moneda?: string;
+    missingDocuments?: boolean;
+    page: number;
+    pageSize: number;
+    sortField: "fecha" | "monto_total";
+    sortDirection: "asc" | "desc";
+};
+
+async function getAccessibleSalesProjects(ctx: QueryCtx): Promise<Doc<"sales_projects">[]> {
+    const user = await getCurrentUserOrThrow(ctx);
+    if (hasGlobalAdminAccess(user)) {
+        return await ctx.db.query("sales_projects").collect();
+    }
+    const allowedIds = user.allowed_sales_projects || [];
+    if (hasAdminAccess(user) && user.organization_id) {
+        const [orgProjects, allowedProjects] = await Promise.all([
+            ctx.db
+                .query("sales_projects")
+                .withIndex("by_organization", (q) => q.eq("organization_id", user.organization_id))
+                .collect(),
+            mapReadBatches(allowedIds, (id) => ctx.db.get(id)),
+        ]);
+        const byId = new Map<string, Doc<"sales_projects">>();
+        for (const project of [...orgProjects, ...allowedProjects]) {
+            if (project) byId.set(project._id, project);
+        }
+        return Array.from(byId.values());
+    }
+    const allowedProjects = await mapReadBatches(allowedIds, (id) => ctx.db.get(id));
+    return allowedProjects.filter((project): project is Doc<"sales_projects"> => project !== null);
+}
+
+async function filterAndPaginateSalesTransactions(
+    ctx: QueryCtx,
+    transactions: Doc<"sales_transacciones">[],
+    args: SalesTableFilterArgs,
+    projectsById: ReadonlyMap<Id<"sales_projects">, Doc<"sales_projects">>,
+) {
+    const search = normalizeCostText(args.search);
+    const preDocFiltered = transactions.filter((tx) => {
+        if (search) {
+            const projectName = projectsById.get(tx.sales_proyecto)?.nombre;
+            const matches =
+                includesSearch(projectName, search) ||
+                includesSearch(tx.factura, search) ||
+                includesSearch(tx.codigo_referencia, search) ||
+                includesSearch(tx.tipo_pago, search) ||
+                includesSearch(tx.categoria, search) ||
+                includesSearch(tx.nombre_cliente, search) ||
+                includesSearch(tx.banco, search);
+            if (!matches) return false;
+        }
+        if (args.minAmount != null && Number.isFinite(args.minAmount) && tx.monto_total < args.minAmount) {
+            return false;
+        }
+        if (args.maxAmount != null && Number.isFinite(args.maxAmount) && tx.monto_total > args.maxAmount) {
+            return false;
+        }
+        const txYmd = parseCostDate(tx.fecha);
+        if (args.dateFrom && (!txYmd || txYmd < args.dateFrom)) return false;
+        if (args.dateTo && (!txYmd || txYmd > args.dateTo)) return false;
+        if (args.status && canonicalTransactionStatus(tx.status) !== canonicalTransactionStatus(args.status)) {
+            return false;
+        }
+        if (args.tipoPago && tx.tipo_pago?.toLowerCase() !== args.tipoPago.toLowerCase()) return false;
+        if (args.categoria && tx.categoria?.toLowerCase() !== args.categoria.toLowerCase()) return false;
+        if (args.moneda && normalizeCostCurrency(tx.moneda) !== normalizeCostCurrency(args.moneda)) {
+            return false;
+        }
+        return true;
+    });
+
+    let filtered = preDocFiltered;
+    if (args.missingDocuments !== undefined) {
+        const docGroups = await mapReadBatches(preDocFiltered, (tx) =>
+            ctx.db
+                .query("documentos")
+                .withIndex("by_sales_transaccion", (q) => q.eq("sales_transaccion_id", tx._id))
+                .collect(),
+        );
+        filtered = preDocFiltered.filter((_, index) => {
+            const count = docGroups[index].filter(isTransactionDocument).length;
+            return args.missingDocuments ? count === 0 : count > 0;
+        });
+    }
+
+    filtered.sort((a, b) => {
+        const comparison = args.sortField === "monto_total"
+            ? a.monto_total - b.monto_total
+            : fechaSortValue(a.fecha) - fechaSortValue(b.fecha);
+        return args.sortDirection === "asc" ? comparison : -comparison;
+    });
+
+    const pageSize = Math.min(Math.max(Math.trunc(args.pageSize), TABLE_PAGE_SIZE_MIN), TABLE_PAGE_SIZE_MAX);
+    const page = Math.max(Math.trunc(args.page), 1);
+    const total = filtered.length;
+    const matchedAmount = filtered.reduce((sum, tx) => sum + tx.monto_total, 0);
+    const totalPages = Math.max(Math.ceil(total / pageSize), 1);
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * pageSize;
+    const pageRows = filtered.slice(start, start + pageSize);
+
+    const [lineItemGroups, documentGroups] = await Promise.all([
+        mapReadBatches(pageRows, (tx) =>
+            ctx.db
+                .query("sales_pagos")
+                .withIndex("by_sales_transaccion", (q) => q.eq("sales_transaccion_id", tx._id))
+                .collect(),
+        ),
+        mapReadBatches(pageRows, (tx) =>
+            ctx.db
+                .query("documentos")
+                .withIndex("by_sales_transaccion", (q) => q.eq("sales_transaccion_id", tx._id))
+                .collect(),
+        ),
+    ]);
+
+    const items = pageRows.map((tx, index) => {
+        const docsCount = documentGroups[index].filter(isTransactionDocument).length;
+        const conceptsCount = lineItemGroups[index].length;
+        return {
+            ...tx,
+            proyectoNombre: projectsById.get(tx.sales_proyecto)?.nombre,
+            conceptosCount: conceptsCount,
+            lineItemsCount: conceptsCount,
+            documentosCount: docsCount,
+            documentsCount: docsCount,
+        };
+    });
+
+    return {
+        items,
+        total,
+        matchedAmount,
+        page: safePage,
+        pageSize,
+        totalPages,
+    };
+}
+
+export const listTableBySalesProyecto = query({
+    args: {
+        sales_proyecto_id: v.id("sales_projects"),
+        ...salesTableFilterFields,
+    },
+    handler: async (ctx, args) => {
+        await assertSalesProjectAccess(ctx, args.sales_proyecto_id);
+        const project = await ctx.db.get(args.sales_proyecto_id);
+        const projectsById = new Map(project ? [[project._id, project]] : []);
+        const transactions = await ctx.db
+            .query("sales_transacciones")
+            .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
+            .collect();
+        return filterAndPaginateSalesTransactions(ctx, transactions, args, projectsById);
+    },
+});
+
+export const listTableGlobal = query({
+    args: {
+        sales_proyecto_id: v.optional(v.id("sales_projects")),
+        ...salesTableFilterFields,
+    },
+    handler: async (ctx, args) => {
+        if (args.sales_proyecto_id) {
+            await assertSalesProjectAccess(ctx, args.sales_proyecto_id);
+            const project = await ctx.db.get(args.sales_proyecto_id);
+            const projectsById = new Map(project ? [[project._id, project]] : []);
+            const transactions = await ctx.db
+                .query("sales_transacciones")
+                .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", args.sales_proyecto_id!))
+                .collect();
+            return filterAndPaginateSalesTransactions(ctx, transactions, args, projectsById);
+        }
+
+        const accessibleProjects = await getAccessibleSalesProjects(ctx);
+        const projectsById = new Map(accessibleProjects.map((project) => [project._id, project]));
+        if (accessibleProjects.length === 0) {
+            return {
+                items: [],
+                total: 0,
+                matchedAmount: 0,
+                page: 1,
+                pageSize: Math.min(Math.max(Math.trunc(args.pageSize), TABLE_PAGE_SIZE_MIN), TABLE_PAGE_SIZE_MAX),
+                totalPages: 1,
+            };
+        }
+
+        const user = await getCurrentUserOrThrow(ctx);
+        const transactions = hasGlobalAdminAccess(user)
+            ? await ctx.db.query("sales_transacciones").collect()
+            : (
+                await mapReadBatches(accessibleProjects, (project) =>
+                    ctx.db
+                        .query("sales_transacciones")
+                        .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", project._id))
+                        .collect(),
+                )
+            ).flat();
+
+        const scopedTransactions = transactions.filter((tx) => projectsById.has(tx.sales_proyecto));
+        return filterAndPaginateSalesTransactions(ctx, scopedTransactions, args, projectsById);
     },
 });

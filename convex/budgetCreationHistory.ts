@@ -82,7 +82,7 @@ export const source = query({
     const record = args.partida_id ? await ctx.db.get(args.partida_id) : args.transaccion_id ? await ctx.db.get(args.transaccion_id) : null;
     if (!record?.proyecto || !(await checkDesarrolloAccess(ctx, record.proyecto))) throw new Error("No tienes acceso al registro.");
     const items = args.transaccion_id ? await ctx.db.query("budget_creation_items").withIndex("by_transaction", q => q.eq("transaccion_id", args.transaccion_id)).take(2)
-      : await ctx.db.query("budget_creation_items").withIndex("by_partida", q => q.eq("partida_id", args.partida_id!)).filter(q => q.eq(q.field("transaccion_id"), undefined)).take(2);
+      : await ctx.db.query("budget_creation_items").withIndex("by_partida_transaction", q => q.eq("partida_id", args.partida_id!).eq("transaccion_id", undefined)).take(2);
     if (!items.length) return { attempt_id: null, legacy_name: "archivo_origen" in record ? record.archivo_origen : null, items: [] };
     const { attempt } = await readableBudgetAttempt(ctx, items[0].attempt_id);
     if (attempt.proyecto !== record.proyecto) throw new Error("Referencia de origen inválida.");
@@ -93,7 +93,7 @@ export const items = query({
   args: { attempt_id: v.id("budget_creation_attempts"), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     await readableBudgetAttempt(ctx, args.attempt_id);
-    const page = await ctx.db.query("budget_creation_items").withIndex("by_attempt", q => q.eq("attempt_id", args.attempt_id)).paginate({ ...args.paginationOpts, numItems: Math.min(25, args.paginationOpts.numItems) });
+    const page = await ctx.db.query("budget_creation_items").withIndex("by_attempt_row", q => q.eq("attempt_id", args.attempt_id)).paginate({ ...args.paginationOpts, numItems: Math.min(25, args.paginationOpts.numItems) });
     return { ...page, page: await Promise.all(page.page.map(async item => ({ ...item, deleted: !await ctx.db.get(item.transaccion_id ?? item.partida_id) }))) };
   },
 });
@@ -119,7 +119,7 @@ export const pause = mutation({ args: { attempt_id: v.id("budget_creation_attemp
 export async function purgeBudgetAttempt(ctx: MutationCtx, id: Id<"budget_creation_attempts">) {
   const attempt = await ctx.db.get(id);
   if (!attempt) return;
-  const page = await ctx.db.query("budget_creation_items").withIndex("by_attempt", q => q.eq("attempt_id", id)).take(100);
+  const page = await ctx.db.query("budget_creation_items").withIndex("by_attempt_row", q => q.eq("attempt_id", id)).take(100);
   for (const item of page) await ctx.db.delete(item._id);
   if (page.length === 100) { await ctx.scheduler.runAfter(0, internal.budgetCreationHistory.purgeDeleted, { attempt_id: id }); return; }
   for (const storageId of [attempt.storage_id, attempt.manifest_id]) if (storageId && await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);

@@ -4,10 +4,12 @@ import {
   ArrowUp,
   Clock,
   Filter,
+  LayoutGrid,
   Mail,
   MoreHorizontal,
   Plus,
   Search,
+  Table2,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +31,19 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ActiveFilterChips, type ActiveFilterChip } from "@/components/Tables/ActiveFilterChips";
+import { TableColumnPicker } from "@/components/Tables/TableColumnPicker";
+import { ViewModeToggle } from "@/components/Tables/ViewModeToggle";
+import {
+  REQUISICION_EXTRA_COLUMNS,
+  type RequisicionExtraColumnId,
+} from "./RequisicionesCompactTable";
 import type { RequisicionTabKey } from "./requisicionesTypes";
+
+const VIEW_OPTIONS = [
+  { id: "cards" as const, label: "Tarjetas", icon: LayoutGrid },
+  { id: "table" as const, label: "Tabla", icon: Table2 },
+];
 
 export function RequisicionesHeader({
   projectName,
@@ -54,9 +68,23 @@ export function RequisicionesHeader({
   onStatusFilterChange,
   tipoFilter,
   onTipoFilterChange,
+  proveedorFilter,
+  onProveedorFilterChange,
+  providerOptions,
+  dateFrom,
+  onDateFromChange,
+  dateTo,
+  onDateToChange,
   sortField,
   sortDirection,
   onToggleSort,
+  viewMode,
+  onViewModeChange,
+  isColumnVisible,
+  onToggleColumn,
+  onResetColumns,
+  hasColumnOverrides,
+  activeFilterChips,
   activeTab,
   onActiveTabChange,
   tabCounts,
@@ -89,9 +117,23 @@ export function RequisicionesHeader({
   onStatusFilterChange: (value: string) => void;
   tipoFilter: string;
   onTipoFilterChange: (value: string) => void;
-  sortField: "fecha_solicitud" | "tipo";
+  proveedorFilter: string;
+  onProveedorFilterChange: (value: string) => void;
+  providerOptions: Array<{ id: string; label: string }>;
+  dateFrom: string;
+  onDateFromChange: (value: string) => void;
+  dateTo: string;
+  onDateToChange: (value: string) => void;
+  sortField: "fecha_solicitud" | "tipo" | "monto";
   sortDirection: "asc" | "desc";
-  onToggleSort: (field: "fecha_solicitud" | "tipo") => void;
+  onToggleSort: (field: "fecha_solicitud" | "tipo" | "monto") => void;
+  viewMode: "cards" | "table";
+  onViewModeChange: (view: "cards" | "table") => void;
+  isColumnVisible: (id: RequisicionExtraColumnId) => boolean;
+  onToggleColumn: (id: RequisicionExtraColumnId) => void;
+  onResetColumns: () => void;
+  hasColumnOverrides: boolean;
+  activeFilterChips: ActiveFilterChip[];
   activeTab: RequisicionTabKey;
   onActiveTabChange: (tab: RequisicionTabKey) => void;
   tabCounts: Record<RequisicionTabKey, number>;
@@ -128,6 +170,7 @@ export function RequisicionesHeader({
                       type="button"
                       variant="outline"
                       size="actionIcon"
+                      data-viewer-readonly-allow="true"
                       aria-label="Acciones de requisiciones"
                       aria-describedby={
                         unreadNotificationCount > 0
@@ -164,6 +207,7 @@ export function RequisicionesHeader({
                       </DropdownMenuLabel>
                       <DropdownMenuItem
                         className="min-h-11 rounded-none"
+                        data-viewer-readonly-allow="true"
                         onSelect={() => {
                           pendingHeaderAction.current = {
                             action: "history",
@@ -232,7 +276,7 @@ export function RequisicionesHeader({
           </div>
         </div>
 
-        <div className="mb-2 flex min-w-0 flex-col gap-2 sm:flex-row">
+        <div data-viewer-readonly-allow="true" className="mb-2 flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center">
           <div className="relative min-w-0 flex-1">
             <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-muted-foreground h-5 w-5" />
             <Input
@@ -244,7 +288,7 @@ export function RequisicionesHeader({
               className="pl-12 pr-3 rounded-none border-border-strong h-12 text-base md:text-sm"
             />
           </div>
-          <div className="flex shrink-0 justify-end gap-2">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
             {hasActiveFilters && (
               <Button
                 variant="ghost"
@@ -267,15 +311,34 @@ export function RequisicionesHeader({
               <Filter className="h-4 w-4 mr-1" />
               Filtros
             </Button>
+            {viewMode === "table" && (
+              <TableColumnPicker
+                columns={REQUISICION_EXTRA_COLUMNS}
+                isVisible={isColumnVisible}
+                onToggle={onToggleColumn}
+                onReset={onResetColumns}
+                hasOverrides={hasColumnOverrides}
+                className="h-12 text-sm"
+              />
+            )}
+            <ViewModeToggle
+              value={viewMode}
+              onChange={onViewModeChange}
+              options={VIEW_OPTIONS}
+              ariaLabel="Vista de requisiciones"
+            />
           </div>
         </div>
+
+        <ActiveFilterChips chips={activeFilterChips} onClearAll={onClearFilters} className="mb-2" />
 
         {showFilters && (
           <div
             id="requisicion-filters"
+            data-viewer-readonly-allow="true"
             className="mb-4 min-w-0 p-4 border border-border space-y-4"
           >
-            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div className="space-y-2">
                 <label htmlFor="req-status-filter" className="text-sm text-foreground">Estado</label>
                 <Select value={statusFilter} onValueChange={onStatusFilterChange}>
@@ -306,6 +369,46 @@ export function RequisicionesHeader({
                   </SelectContent>
                 </Select>
               </div>
+
+              <div className="space-y-2">
+                <label htmlFor="req-provider-filter" className="text-sm text-foreground">Proveedor</label>
+                <Select value={proveedorFilter} onValueChange={onProveedorFilterChange}>
+                  <SelectTrigger id="req-provider-filter" className="min-w-0 rounded-none h-11 [&>span]:truncate">
+                    <SelectValue placeholder="Todos" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos</SelectItem>
+                    <SelectItem value="unassigned">Sin proveedor</SelectItem>
+                    {providerOptions.map((provider) => (
+                      <SelectItem key={provider.id} value={provider.id}>
+                        {provider.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="req-date-from" className="text-sm text-foreground">Desde</label>
+                <Input
+                  id="req-date-from"
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => onDateFromChange(e.target.value)}
+                  className="h-11 min-w-0 rounded-none"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="req-date-to" className="text-sm text-foreground">Hasta</label>
+                <Input
+                  id="req-date-to"
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => onDateToChange(e.target.value)}
+                  className="h-11 min-w-0 rounded-none"
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border [&>button]:min-h-11">
@@ -332,6 +435,20 @@ export function RequisicionesHeader({
               >
                 Tipo
                 {sortField === "tipo" &&
+                  (sortDirection === "asc" ? (
+                    <ArrowUp className="h-4 w-4 ml-1" />
+                  ) : (
+                    <ArrowDown className="h-4 w-4 ml-1" />
+                  ))}
+              </Button>
+              <Button
+                variant={sortField === "monto" ? "default" : "outline"}
+                size="sm"
+                onClick={() => onToggleSort("monto")}
+                className="rounded-none"
+              >
+                Monto
+                {sortField === "monto" &&
                   (sortDirection === "asc" ? (
                     <ArrowUp className="h-4 w-4 ml-1" />
                   ) : (
@@ -366,6 +483,7 @@ export function RequisicionesHeader({
               <TabsTrigger
                 key={key}
                 value={key}
+                data-viewer-readonly-allow="true"
                 className="rounded-none border-b-2 border-transparent data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none min-h-11 px-3 py-3 text-sm font-normal text-muted-foreground data-[state=active]:text-foreground gap-2 md:px-6"
               >
                 {label}

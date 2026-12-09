@@ -1,7 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { internalMutation, internalQuery, query } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
+import {
+  reportArtifactStatusValidator,
+  reportDeliveryStatusValidator,
+  reportRunStatusValidator,
+} from "./dataHygiene";
 import { mutation } from "./functions";
 import type { Id } from "./_generated/dataModel";
 import {
@@ -168,13 +173,13 @@ export const listRuns = query({
     for (const run of runs.sort((a, b) => b.created_at - a.created_at).slice(0, 100)) {
       const artifacts = await ctx.db
         .query("report_artifacts")
-        .withIndex("by_run", (q) => q.eq("run_id", run._id))
+        .withIndex("by_run_profile", (q) => q.eq("run_id", run._id))
         .collect();
       const artifact = artifacts.find((row) => row.visibility_profile === profile) ||
         (currentUser.role === "admin" ? artifacts[0] : undefined);
       const deliveries = await ctx.db
         .query("report_deliveries")
-        .withIndex("by_run", (q) => q.eq("run_id", run._id))
+        .withIndex("by_run_recipient", (q) => q.eq("run_id", run._id))
         .collect();
       const downloadUrl = artifact?.storage_id
         ? await ctx.storage.getUrl(artifact.storage_id)
@@ -425,7 +430,7 @@ export const retryInsights = mutation({
     }
     const artifact = await ctx.db
       .query("report_artifacts")
-      .withIndex("by_run", (q) => q.eq("run_id", run._id))
+      .withIndex("by_run_profile", (q) => q.eq("run_id", run._id))
       .first();
     if (!artifact) throw new Error("El reporte no tiene un snapshot para reintentar");
     await ctx.scheduler.runAfter(0, internal.reportGeneration.retryInsightsForRun, {
@@ -525,7 +530,7 @@ export const claimInsightsRetry = internalMutation({
     if (!run || run.status === "generating" || run.status === "queued") return null;
     const artifact = await ctx.db
       .query("report_artifacts")
-      .withIndex("by_run", (q) => q.eq("run_id", run._id))
+      .withIndex("by_run_profile", (q) => q.eq("run_id", run._id))
       .first();
     if (!artifact) return null;
     await ctx.db.patch(run._id, {
@@ -640,7 +645,7 @@ export const getArtifactsForRun = internalQuery({
     if (!run) throw new Error("Report run not found");
     return await ctx.db
       .query("report_artifacts")
-      .withIndex("by_run", (q) => q.eq("run_id", run._id))
+      .withIndex("by_run_profile", (q) => q.eq("run_id", run._id))
       .collect();
   },
 });
@@ -661,7 +666,7 @@ export const upsertArtifact = internalMutation({
     ai_response_id: v.optional(v.string()),
     input_tokens: v.optional(v.number()),
     output_tokens: v.optional(v.number()),
-    status: v.string(),
+    status: reportArtifactStatusValidator,
     error: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -716,7 +721,7 @@ export const upsertDelivery = internalMutation({
     recipient_user_id: v.id("users"),
     recipient_email: v.string(),
     profile: v.string(),
-    status: v.string(),
+    status: reportDeliveryStatusValidator,
     attempts: v.number(),
     idempotency_key: v.string(),
     provider_message_id: v.optional(v.string()),
@@ -766,13 +771,13 @@ export const finishRun = internalMutation({
     const run = await ctx.db.get(args.run_id);
     if (!run) return;
     const [artifacts, deliveries] = await Promise.all([
-      ctx.db.query("report_artifacts").withIndex("by_run", (q) => q.eq("run_id", run._id)).collect(),
-      ctx.db.query("report_deliveries").withIndex("by_run", (q) => q.eq("run_id", run._id)).collect(),
+      ctx.db.query("report_artifacts").withIndex("by_run_profile", (q) => q.eq("run_id", run._id)).collect(),
+      ctx.db.query("report_deliveries").withIndex("by_run_recipient", (q) => q.eq("run_id", run._id)).collect(),
     ]);
     const sent = deliveries.filter((row) => row.status === "sent").length;
     const failed = deliveries.filter((row) => row.status === "failed").length;
     const revoked = deliveries.filter((row) => row.status === "revoked").length;
-    let status = "completed";
+    let status: Infer<typeof reportRunStatusValidator> = "completed";
     if (!artifacts.length) status = "failed";
     else if (sent > 0 && failed + revoked > 0) status = "partial";
     else if (failed > 0 && sent === 0) status = "warning";

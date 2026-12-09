@@ -37,6 +37,7 @@ import { useRfiUserDirectory } from "./useRfiUserDirectory";
 import { RfiAssigneePicker } from "./RfiAssigneePicker";
 import { RfiDatePicker } from "./RfiDatePicker";
 import { rfiFormChanges } from "./rfiFormReview";
+import { RFI_UPLOAD_RULE, validateAttachmentFiles } from "@/lib/attachments";
 
 type ImpactValue = "yes" | "unknown" | "no" | "na";
 const EMPTY_SELECT_VALUE = "__none__";
@@ -812,11 +813,21 @@ export default function RFINewPage({
               id="rfi-files"
               type="file"
               multiple
-              accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+              accept={RFI_UPLOAD_RULE.accept}
               className="sr-only"
               onChange={(event) => {
-                const selectedFiles = Array.from(event.target.files || []);
-                setFiles((current) => [...current, ...selectedFiles]);
+                const { valid, rejected } = validateAttachmentFiles(
+                  Array.from(event.target.files || []),
+                  RFI_UPLOAD_RULE,
+                );
+                if (rejected.length > 0) {
+                  toast.error("Algunos archivos fueron rechazados", {
+                    description: rejected.map((item) => `${item.file.name}: ${item.reason}`).join(" "),
+                  });
+                }
+                if (valid.length > 0) {
+                  setFiles((current) => [...current, ...valid]);
+                }
                 event.target.value = "";
               }}
             />

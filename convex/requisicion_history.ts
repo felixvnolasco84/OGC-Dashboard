@@ -3,6 +3,8 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { canUserAccessDesarrollo, getCurrentUserOrThrow } from "./permissions";
 import { countUnreadRequisitionNotifications } from "../src/lib/requisicionNotificationMatrix";
+import { markEntityMentionNotificationsRead } from "./mentions";
+import { mapReadBatches } from "./queryReads";
 
 type HistoryVisibilityEntry = {
   requisicion_id: Id<"requisiciones">;
@@ -32,23 +34,6 @@ function payloadReferencesRequester(entry: HistoryVisibilityEntry, userId: Id<"u
   );
 }
 
-async function canUserSeeHistoryEntry(
-  ctx: QueryCtx,
-  entry: HistoryVisibilityEntry,
-  userId: Id<"users"> | undefined,
-  userRole: string | undefined
-) {
-  if (userRole !== "contratista") return true;
-  if (!userId) return false;
-
-  const requisicion = await ctx.db.get(entry.requisicion_id);
-  if (requisicion) {
-    return requisicion.solicitante_id === userId;
-  }
-
-  return entry.changed_by_id === userId || payloadReferencesRequester(entry, userId);
-}
-
 async function filterVisibleHistory<T extends HistoryVisibilityEntry>(
   ctx: QueryCtx,
   history: T[],
@@ -56,23 +41,60 @@ async function filterVisibleHistory<T extends HistoryVisibilityEntry>(
   userRole?: string
 ) {
   if (userRole !== "contratista") return history;
+  if (!userId || history.length === 0) return [];
 
-  const visibleEntries = await Promise.all(
-    history.map(async (entry) => ({
-      entry,
-      visible: await canUserSeeHistoryEntry(ctx, entry, userId, userRole),
-    }))
+  const requisicionIds = Array.from(new Set(history.map((entry) => entry.requisicion_id)));
+  const requisiciones = await mapReadBatches(
+    requisicionIds,
+    (id): Promise<Doc<"requisiciones"> | null> => ctx.db.get(id),
+  );
+  const reqById = new Map(
+    requisiciones.flatMap((req) => (req ? [[String(req._id), req] as const] : [])),
   );
 
-  return visibleEntries.filter((item) => item.visible).map((item) => item.entry);
+  return history.filter((entry) => {
+    const requisicion = reqById.get(String(entry.requisicion_id));
+    if (requisicion) return requisicion.solicitante_id === userId;
+    return entry.changed_by_id === userId || payloadReferencesRequester(entry, userId);
+  });
 }
 
-async function withDocumentUrls(ctx: QueryCtx, entry: Doc<"requisicion_history">) {
-  const documentos = await Promise.all((entry.documento_ids || []).map(async id => {
-    const doc = await ctx.db.get(id);
-    return doc ? { nombre: doc.nombre, type: doc.type, size: doc.size, categoria: doc.categoria, url: await ctx.storage.getUrl(doc.storage_id) } : null;
+async function batchWithDocumentUrls(
+  ctx: QueryCtx,
+  entries: readonly Doc<"requisicion_history">[],
+) {
+  const docIds = Array.from(
+    new Set(entries.flatMap((entry) => entry.documento_ids || [])),
+  );
+  const docRows = await mapReadBatches(
+    docIds,
+    (id): Promise<Doc<"requisicion_documentos"> | null> => ctx.db.get(id),
+  );
+  const validDocs = docRows.filter((doc): doc is Doc<"requisicion_documentos"> => doc !== null);
+  const storageIds = Array.from(new Set(validDocs.map((doc) => doc.storage_id)));
+  const urls = await mapReadBatches(storageIds, (storageId) => ctx.storage.getUrl(storageId));
+  const urlByStorageId = new Map(
+    storageIds.map((id, idx) => [String(id), urls[idx]] as const),
+  );
+  const docById = new Map(
+    validDocs.map((doc) => [
+      String(doc._id),
+      {
+        nombre: doc.nombre,
+        type: doc.type,
+        size: doc.size,
+        categoria: doc.categoria,
+        url: urlByStorageId.get(String(doc.storage_id)) ?? null,
+      },
+    ] as const),
+  );
+
+  return entries.map((entry) => ({
+    ...entry,
+    documentos: (entry.documento_ids || [])
+      .map((id) => docById.get(String(id)) ?? null)
+      .filter((doc): doc is NonNullable<typeof doc> => doc !== null),
   }));
-  return { ...entry, documentos: documentos.filter((doc): doc is NonNullable<typeof doc> => doc !== null) };
 }
 
 // Log a history entry for a requisicion change
@@ -122,7 +144,7 @@ export const getByProyecto = query({
     const limit = args.limit ?? 50;
     const history = await ctx.db
       .query("requisicion_history")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_created", (q) => q.eq("proyecto", args.proyecto))
       .order("desc")
       .take(limit * 4);
     
@@ -152,7 +174,7 @@ export const getByRequisicion = query({
     const project = projectId ? await ctx.db.get(projectId) : null;
     if (!project || !canUserAccessDesarrollo(user, project)) throw new Error("Sin acceso al proyecto");
     const visible = await filterVisibleHistory(ctx, history, user._id, user.role);
-    return await Promise.all(visible.map(entry => withDocumentUrls(ctx, entry)));
+    return batchWithDocumentUrls(ctx, visible);
   },
 });
 
@@ -181,8 +203,9 @@ export const getUnreadCount = query({
     // Count history entries since last read
     const unreadHistory = await ctx.db
       .query("requisicion_history")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
-      .filter((q) => q.gt(q.field("created_at"), lastReadAt))
+      .withIndex("by_proyecto_created", (q) =>
+        q.eq("proyecto", args.proyecto).gt("created_at", lastReadAt)
+      )
       .collect();
     
     const visibleUnreadHistory = await filterVisibleHistory(ctx, unreadHistory, args.user_id, args.user_role);
@@ -204,10 +227,11 @@ export const getUnreadSummary = query({
     const project = await ctx.db.get(args.proyecto);
     if (!project || !canUserAccessDesarrollo(user, project)) throw new Error("Sin acceso al proyecto");
     const deliveries = await ctx.db.query("notification_deliveries")
-      .withIndex("by_recipient_proyecto", q => q.eq("recipient_user_id", user._id).eq("proyecto", args.proyecto))
+      .withIndex("by_recipient_proyecto_channel_status", q => q.eq("recipient_user_id", user._id).eq("proyecto", args.proyecto))
       .collect();
     const unread = deliveries.filter(d => d.channel === "in_app" && !d.read_at);
-    const events = await Promise.all(unread.map(d => ctx.db.get(d.notification_event_id)));
+    const eventIds = Array.from(new Set(unread.map(d => d.notification_event_id)));
+    const events = await mapReadBatches(eventIds, (id) => ctx.db.get(id));
     return {
       hasNew: events.some(e => e?.type === "created"),
       hasUpdated: events.some(e => Boolean(e && e.type !== "created")),
@@ -223,7 +247,7 @@ export const getUnreadRequisiciones = query({
     const project = await ctx.db.get(args.proyecto);
     if (!project || !canUserAccessDesarrollo(user, project)) throw new Error("Sin acceso al proyecto");
     const deliveries = await ctx.db.query("notification_deliveries")
-      .withIndex("by_recipient_proyecto", q => q.eq("recipient_user_id", user._id).eq("proyecto", args.proyecto))
+      .withIndex("by_recipient_proyecto_channel_status", q => q.eq("recipient_user_id", user._id).eq("proyecto", args.proyecto))
       .collect();
     return countUnreadRequisitionNotifications(deliveries);
   },
@@ -238,7 +262,7 @@ export const markRequisicionNotificationsRead = mutation({
     const project = await ctx.db.get(requisicion.proyecto);
     if (!project || !canUserAccessDesarrollo(user, project) || (user.role === "contratista" && requisicion.solicitante_id !== user._id)) throw new Error("Sin acceso a la requisición");
     const deliveries = await ctx.db.query("notification_deliveries")
-      .withIndex("by_recipient_proyecto", q => q.eq("recipient_user_id", user._id).eq("proyecto", requisicion.proyecto))
+      .withIndex("by_recipient_proyecto_channel_status", q => q.eq("recipient_user_id", user._id).eq("proyecto", requisicion.proyecto))
       .collect();
     const now = Date.now();
     for (const delivery of deliveries) {
@@ -246,6 +270,12 @@ export const markRequisicionNotificationsRead = mutation({
         await ctx.db.patch(delivery._id, { status: "read", read_at: now });
       }
     }
+    await markEntityMentionNotificationsRead(ctx, {
+      userId: user._id,
+      module: "requisiciones",
+      sourceEntityId: String(requisicion._id),
+      now,
+    });
   },
 });
 
@@ -283,19 +313,18 @@ export const markAsRead = mutation({
       });
     }
 
-    const unreadDeliveries = await ctx.db
-      .query("notification_deliveries")
-      .withIndex("by_recipient_proyecto", (q) =>
-        q.eq("recipient_user_id", args.user_id).eq("proyecto", args.proyecto)
-      )
-      .filter((q) =>
-        q.and(
-          q.eq(q.field("channel"), "in_app"),
-          q.eq(q.field("status"), "sent"),
-          q.eq(q.field("read_at"), undefined)
+    const unreadDeliveries = (
+      await ctx.db
+        .query("notification_deliveries")
+        .withIndex("by_recipient_proyecto_channel_status", (q) =>
+          q
+            .eq("recipient_user_id", args.user_id)
+            .eq("proyecto", args.proyecto)
+            .eq("channel", "in_app")
+            .eq("status", "sent")
         )
-      )
-      .collect();
+        .collect()
+    ).filter((delivery) => delivery.read_at === undefined);
 
     await Promise.all(
       unreadDeliveries.map((delivery) =>
@@ -305,6 +334,21 @@ export const markAsRead = mutation({
         })
       )
     );
+
+    const unreadMentions = await ctx.db
+      .query("mention_notifications")
+      .withIndex("by_recipient_project_read", (q) =>
+        q
+          .eq("recipient_user_id", user._id)
+          .eq("proyecto", args.proyecto)
+          .eq("read_at", undefined),
+      )
+      .collect();
+    for (const mention of unreadMentions) {
+      if (mention.module === "requisiciones") {
+        await ctx.db.patch(mention._id, { read_at: now });
+      }
+    }
   },
 });
 
@@ -325,7 +369,7 @@ export const getRecentWithDetails = query({
     
     const history = await ctx.db
       .query("requisicion_history")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_created", (q) => q.eq("proyecto", args.proyecto))
       .order("desc")
       .take(limit * 4); // Get more to account for filtering
     
@@ -333,25 +377,30 @@ export const getRecentWithDetails = query({
     
     // Limit after filtering
     const limitedHistory = visibleHistory.slice(0, limit);
-    
-    // Enrich with requisicion details
-    const enrichedHistory = await Promise.all(
-      limitedHistory.map(async (h) => {
-        const requisicion = await ctx.db.get(h.requisicion_id);
-        return {
-          ...await withDocumentUrls(ctx, h),
-          requisicion: requisicion ? {
-            _id: requisicion._id,
-            tipo: requisicion.tipo,
-            status: requisicion.status,
-            status_entrega: requisicion.status_entrega,
-            solicitante_nombre: requisicion.solicitante_nombre,
-            fecha_solicitud: requisicion.fecha_solicitud,
-          } : null,
-        };
-      })
+    const reqIds = Array.from(new Set(limitedHistory.map((h) => h.requisicion_id)));
+    const [withDocs, requisiciones] = await Promise.all([
+      batchWithDocumentUrls(ctx, limitedHistory),
+      mapReadBatches(reqIds, (id): Promise<Doc<"requisiciones"> | null> => ctx.db.get(id)),
+    ]);
+    const reqById = new Map(
+      requisiciones.flatMap((req) => (req ? [[String(req._id), req] as const] : [])),
     );
-    
-    return enrichedHistory;
+
+    return withDocs.map((entry) => {
+      const requisicion = reqById.get(String(entry.requisicion_id));
+      return {
+        ...entry,
+        requisicion: requisicion
+          ? {
+              _id: requisicion._id,
+              tipo: requisicion.tipo,
+              status: requisicion.status,
+              status_entrega: requisicion.status_entrega,
+              solicitante_nombre: requisicion.solicitante_nombre,
+              fecha_solicitud: requisicion.fecha_solicitud,
+            }
+          : null,
+      };
+    });
   },
 });

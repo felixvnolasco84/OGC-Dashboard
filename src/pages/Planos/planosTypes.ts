@@ -15,7 +15,9 @@ export type PlanoAnnotation = Doc<"plano_anotaciones"> & {
   comment_count: number;
 };
 
-export type PlanoComment = Doc<"plano_comentarios">;
+export type PlanoComment = Doc<"plano_comentarios"> & {
+  can_manage?: boolean;
+};
 
 export type MentionableUser = {
   _id: Doc<"users">["_id"];

@@ -36,6 +36,33 @@ export function RequisicionNotificationDot({
   );
 }
 
+export function RfiNotificationDot({
+  proyectoId,
+}: {
+  proyectoId: Id<"desarrollos">;
+}) {
+  const unreadSummary = useQuery(api.rfis.getUnreadSummary, {
+    proyecto: proyectoId,
+  });
+
+  if (!unreadSummary || unreadSummary.total === 0) {
+    return null;
+  }
+
+  const dotColor = unreadSummary.hasOverdue
+    ? "bg-danger"
+    : unreadSummary.hasActionRequired
+      ? "bg-info"
+      : "bg-warning";
+
+  return (
+    <span
+      className={cn("w-2 h-2 rounded-full", dotColor)}
+      title={`${unreadSummary.total} RFI${unreadSummary.total > 1 ? "s" : ""} sin leer`}
+    />
+  );
+}
+
 export function GlobalTareaNotificationDot() {
   const unreadSummary = useQuery(api.tareas.getAllUnreadSummary, {});
 

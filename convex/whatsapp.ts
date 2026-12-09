@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { formatWhatsappRequisition, WHATSAPP_STATE_TEMPLATE } from "./whatsappMessageFormat";
 import { reserveRequisicionFolio } from "./requisicionFolio";
+import { mapReadBatches } from "./queryReads";
 import { canUserAccessDesarrollo, getCurrentUserOrThrow, hasAdminAccess, hasGlobalAdminAccess } from "./permissions";
 import { getRequisicionNotificationConfig, requisitionDetailUrl, type RequisicionNotificationType } from "../src/lib/requisicionNotificationMatrix";
 import {
@@ -185,11 +186,14 @@ export const claim = internalMutation({
     if (!savedFolio) await ctx.db.patch(req._id, { folio });
     const url = requisitionDetailUrl(appUrl, project._id, req._id);
     const items = await ctx.db.query("requisicion_items").withIndex("by_requisicion", q => q.eq("requisicion_id", req._id)).collect();
+    const partidaIds = Array.from(new Set(items.map(item => item.partida_id)));
+    const partidaDocs = await mapReadBatches(partidaIds, (id): Promise<Doc<"partidas"> | null> => ctx.db.get(id));
+    const partidas = new Map<Id<"partidas">, string>(
+      partidaDocs.flatMap((p) => (p ? [[p._id, p.nombre] as const] : [])),
+    );
     const classifications = new Set<string>();
-    const partidas = new Map<Id<"partidas">, string>();
     for (const item of items) {
-      if (!partidas.has(item.partida_id)) partidas.set(item.partida_id, (await ctx.db.get(item.partida_id))?.nombre || "");
-      classifications.add([partidas.get(item.partida_id), item.familia].filter(Boolean).join(" — "));
+      classifications.add([partidas.get(item.partida_id) || "", item.familia].filter(Boolean).join(" — "));
     }
     return {
       send: true as const, delivery_id: delivery._id, attempt_token: args.attempt_token,

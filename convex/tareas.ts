@@ -4,7 +4,30 @@ import { paginationOptsValidator } from "convex/server";
 import { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { getCurrentUserOrThrow, getUserDesarrollos, hasGlobalAdminAccess } from "./permissions";
+import { normalizeDatePreservingUnknown, normalizeTaskStatus } from "./dataHygiene";
+import { mapReadBatches } from "./queryReads";
 import type { TaskEmailNotificationType } from "./taskEmailTemplates";
+import { commentOperation } from "./commentOperations";
+import {
+  assertCommentRevision,
+  commentError,
+  commentText,
+} from "./commentRules";
+import {
+  buildMentionExcerpt,
+  canSeeUnifiedNotification,
+  createMentionNotifications,
+  createVisibilityCache,
+  getMentionableOrganizationUsers,
+  getMentionableProjectUsers,
+  mentionInputValidator,
+  mentionsEqual,
+  removeMentionNotificationsByComment,
+  removeMentionNotificationsByEntity,
+  resolveMentionsFromUsers,
+  syncMentionNotificationsOnEdit,
+  type ResolvedMention,
+} from "./mentions";
 
 // New internal functions are absent from generated types until `convex dev` runs once.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,6 +113,32 @@ function canWrite(role: string) {
   return WRITE_ROLES.has(role);
 }
 
+async function ensureTaskCommentAccess(
+  ctx: MutationCtx,
+  taskId: Id<"tareas">,
+) {
+  const user = await getCurrentUserOrThrow(ctx);
+  if (!canWrite(user.role)) {
+    commentError(
+      "FORBIDDEN",
+      "No tienes permiso para publicar o modificar comentarios.",
+    );
+  }
+  const task = await ctx.db.get(taskId);
+  if (!task) {
+    commentError("DESTINATION", "La tarea ya no está disponible.");
+  }
+  try {
+    await ensureTaskAccess(ctx, task);
+  } catch {
+    commentError(
+      "DESTINATION",
+      "La tarea ya no está disponible o perdiste el acceso.",
+    );
+  }
+  return { user, task };
+}
+
 function canManageTask(user: Doc<"users">, task: Doc<"tareas">) {
   return user.role === "admin" || task.created_by_id === user._id ||
     (task.tipo === "minuta" && task.origen === "sistema" && canWrite(user.role));
@@ -170,8 +219,11 @@ async function ensureAssignableUsersBelongToProject(
     throw new Error("Project not found");
   }
 
-  for (const userId of asignados) {
-    const assignedUser = await ctx.db.get(userId);
+  const assignedUsers = await mapReadBatches(
+    asignados,
+    (userId): Promise<Doc<"users"> | null> => ctx.db.get(userId),
+  );
+  for (const assignedUser of assignedUsers) {
     if (!assignedUser) {
       throw new Error("El responsable seleccionado no existe");
     }
@@ -205,8 +257,11 @@ async function ensureAssignableUsersBelongToScope(
     return;
   }
   if (!scope.organization_id) throw new Error("La tarea general requiere una organización");
-  for (const userId of asignados) {
-    const assignedUser = await ctx.db.get(userId);
+  const assignedUsers = await mapReadBatches(
+    asignados,
+    (userId): Promise<Doc<"users"> | null> => ctx.db.get(userId),
+  );
+  for (const assignedUser of assignedUsers) {
     if (!assignedUser) throw new Error("El responsable seleccionado no existe");
     if (!hasGlobalAdminAccess(assignedUser) && assignedUser.organization_id !== scope.organization_id) {
       throw new Error("Los responsables deben pertenecer a la organización");
@@ -222,8 +277,12 @@ async function ensurePartidasBelongToProject(
   if (!proyecto && (partidas || []).length > 0) {
     throw new Error("Las tareas generales no pueden relacionarse con partidas");
   }
-  for (const partidaId of partidas || []) {
-    const partida = await ctx.db.get(partidaId);
+  const uniquePartidas = Array.from(new Set(partidas || []));
+  const partidaDocs = await mapReadBatches(
+    uniquePartidas,
+    (partidaId): Promise<Doc<"partidas"> | null> => ctx.db.get(partidaId),
+  );
+  for (const partida of partidaDocs) {
     if (!partida || partida.proyecto !== proyecto) {
       throw new Error("Las partidas deben pertenecer al mismo proyecto de la tarea");
     }
@@ -239,6 +298,7 @@ async function insertHistory(
     field_changed?: string;
     old_value?: unknown;
     new_value?: unknown;
+    source_comment_id?: Id<"tarea_comments">;
   }
 ) {
   await ctx.db.insert("tarea_history", {
@@ -249,6 +309,7 @@ async function insertHistory(
     field_changed: args.field_changed,
     old_value: stringifyValue(args.old_value),
     new_value: stringifyValue(args.new_value),
+    source_comment_id: args.source_comment_id,
     changed_by_id: args.user._id,
     changed_by_name: args.user.name,
     created_at: Date.now(),
@@ -277,12 +338,14 @@ async function deleteTaskTree(ctx: MutationCtx, taskId: Id<"tareas">) {
   ]);
 
   for (const comment of comments) {
+    await removeMentionNotificationsByComment(ctx, "tareas", String(comment._id));
     await ctx.db.delete(comment._id);
   }
   for (const item of history) {
     await ctx.db.delete(item._id);
   }
 
+  await removeMentionNotificationsByEntity(ctx, "tareas", String(taskId));
   await ctx.db.delete(taskId);
 }
 
@@ -335,29 +398,54 @@ async function completeParentIfAllChildrenDone(
   });
 }
 
-async function enrichTask(ctx: QueryCtx | MutationCtx, task: Doc<"tareas">) {
-  const assignedUsers = await Promise.all(task.asignados.map((id) => ctx.db.get(id)));
-  const assignedPartidas = await Promise.all((task.partidas || []).map((id) => ctx.db.get(id)));
-  const creator = task.created_by_id ? await ctx.db.get(task.created_by_id) : null;
-  const proyecto = task.proyecto ? await ctx.db.get(task.proyecto) : null;
+async function enrichTasksBatch(ctx: QueryCtx | MutationCtx, tasks: readonly Doc<"tareas">[]) {
+  if (tasks.length === 0) return [];
+  const userIds = Array.from(
+    new Set(
+      tasks.flatMap((task) => [
+        ...task.asignados,
+        ...(task.created_by_id ? [task.created_by_id] : []),
+      ]),
+    ),
+  );
+  const partidaIds = Array.from(new Set(tasks.flatMap((task) => task.partidas || [])));
+  const proyectoIds = Array.from(
+    new Set(tasks.flatMap((task) => (task.proyecto ? [task.proyecto] : []))),
+  );
 
-  return {
-    ...task,
-    proyecto_nombre: proyecto?.nombre || "General",
-    organization_id: task.organization_id || proyecto?.organization_id,
-    tipo: task.tipo || (/^minuta\b/i.test(task.titulo) && !task.parent_task ? "minuta" : "tarea"),
-    origen: task.origen || "usuario",
-    assigned_users: assignedUsers
-      .filter((user) => user !== null)
-      .map((user) => ({
+  const [users, partidas, proyectos] = await Promise.all([
+    mapReadBatches(userIds, (id): Promise<Doc<"users"> | null> => ctx.db.get(id)),
+    mapReadBatches(partidaIds, (id): Promise<Doc<"partidas"> | null> => ctx.db.get(id)),
+    mapReadBatches(proyectoIds, (id): Promise<Doc<"desarrollos"> | null> => ctx.db.get(id)),
+  ]);
+
+  const userById = new Map(users.flatMap((u) => (u ? [[String(u._id), u] as const] : [])));
+  const partidaById = new Map(partidas.flatMap((p) => (p ? [[String(p._id), p] as const] : [])));
+  const proyectoById = new Map(proyectos.flatMap((p) => (p ? [[String(p._id), p] as const] : [])));
+
+  return tasks.map((task) => {
+    const proyecto = task.proyecto ? proyectoById.get(String(task.proyecto)) ?? null : null;
+    const creator = task.created_by_id ? userById.get(String(task.created_by_id)) ?? null : null;
+    const assignedUsers = task.asignados
+      .map((id) => userById.get(String(id)) ?? null)
+      .filter((user): user is Doc<"users"> => user !== null);
+    const assignedPartidas = (task.partidas || [])
+      .map((id) => partidaById.get(String(id)) ?? null)
+      .filter((partida): partida is Doc<"partidas"> => partida !== null);
+
+    return {
+      ...task,
+      proyecto_nombre: proyecto?.nombre || "General",
+      organization_id: task.organization_id || proyecto?.organization_id,
+      tipo: task.tipo || (/^minuta\b/i.test(task.titulo) && !task.parent_task ? "minuta" : "tarea"),
+      origen: task.origen || "usuario",
+      assigned_users: assignedUsers.map((user) => ({
         _id: user._id,
         name: user.name,
         email: user.email,
         role: user.role,
       })),
-    assigned_partidas: assignedPartidas
-      .filter((partida) => partida !== null)
-      .map((partida) => ({
+      assigned_partidas: assignedPartidas.map((partida) => ({
         _id: partida._id,
         nombre: partida.nombre,
         familia: partida.familia,
@@ -365,44 +453,65 @@ async function enrichTask(ctx: QueryCtx | MutationCtx, task: Doc<"tareas">) {
         partida_nombre: partida.partida_nombre,
         nivel: partida.nivel,
       })),
-    creator: creator
-      ? {
-        _id: creator._id,
-        name: creator.name,
-        email: creator.email,
-      }
-      : null,
-  };
+      creator: creator
+        ? {
+          _id: creator._id,
+          name: creator.name,
+          email: creator.email,
+        }
+        : null,
+    };
+  });
 }
 
-async function collectAccessibleTasks(ctx: QueryCtx | MutationCtx) {
+async function enrichTask(ctx: QueryCtx | MutationCtx, task: Doc<"tareas">) {
+  const [enriched] = await enrichTasksBatch(ctx, [task]);
+  return enriched;
+}
+
+export async function collectAccessibleTasks(ctx: QueryCtx | MutationCtx) {
   const user = await getCurrentUserOrThrow(ctx);
   if (hasGlobalAdminAccess(user)) {
     return await ctx.db.query("tareas").collect();
   }
 
   const projects = await getUserDesarrollos(ctx);
-  const projectTasks = await Promise.all(
-    projects.map((project) =>
-      ctx.db.query("tareas").withIndex("by_proyecto", (q) => q.eq("proyecto", project._id)).collect()
-    )
-  );
-  const generalTasks = user.organization_id
-    ? (await ctx.db
-      .query("tareas")
-      .withIndex("by_organization", (q) => q.eq("organization_id", user.organization_id))
-      .collect()).filter((task) => !task.proyecto)
-    : [];
+  const [projectTasks, generalTasks] = await Promise.all([
+    mapReadBatches(
+      projects,
+      (project): Promise<Doc<"tareas">[]> =>
+        ctx.db.query("tareas").withIndex("by_proyecto", (q) => q.eq("proyecto", project._id)).collect(),
+    ),
+    user.organization_id
+      ? ctx.db
+          .query("tareas")
+          .withIndex("by_organization", (q) => q.eq("organization_id", user.organization_id))
+          .collect()
+          .then((items) => items.filter((task) => !task.proyecto))
+      : Promise.resolve([] as Doc<"tareas">[]),
+  ]);
   const byId = new Map([...projectTasks.flat(), ...generalTasks].map((task) => [task._id, task]));
+  const projectIdSet = new Set(projects.map((p) => p._id));
 
-  for (const task of Array.from(byId.values())) {
-    if (!task.parent_task || byId.has(task.parent_task)) continue;
-    const parent = await ctx.db.get(task.parent_task);
-    if (parent && (
-      parent.organization_id === user.organization_id ||
-      Boolean(parent.proyecto && projects.some((project) => project._id === parent.proyecto))
-    )) {
-      byId.set(parent._id, parent);
+  const missingParentIds = Array.from(
+    new Set(
+      Array.from(byId.values())
+        .map((task) => task.parent_task)
+        .filter((parentId): parentId is Id<"tareas"> => Boolean(parentId) && !byId.has(parentId!)),
+    ),
+  );
+  if (missingParentIds.length > 0) {
+    const parents = await mapReadBatches(
+      missingParentIds,
+      (id): Promise<Doc<"tareas"> | null> => ctx.db.get(id),
+    );
+    for (const parent of parents) {
+      if (parent && (
+        parent.organization_id === user.organization_id ||
+        Boolean(parent.proyecto && projectIdSet.has(parent.proyecto))
+      )) {
+        byId.set(parent._id, parent);
+      }
     }
   }
   return Array.from(byId.values());
@@ -420,7 +529,7 @@ function sortTasks<T extends { status: string; position?: number; updated_at?: n
   });
 }
 
-function canSeeTaskHistory(user: Doc<"users">, task: Doc<"tareas">) {
+export function canSeeTaskHistory(user: Doc<"users">, task: Doc<"tareas">) {
   if (user.role === "admin") return true;
   return task.created_by_id === user._id || task.asignados.includes(user._id);
 }
@@ -457,7 +566,50 @@ function getNotificationType(item: Doc<"tarea_history">, task: Doc<"tareas">, us
   return "update";
 }
 
-async function getTaskNotificationItems(
+export type TaskMentionDedupeSet = {
+  commentIds: Set<string>;
+  fallbackKeys: Set<string>;
+};
+
+export async function loadUserTaskMentionDedupeSet(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+): Promise<TaskMentionDedupeSet> {
+  const rows = await ctx.db
+    .query("mention_notifications")
+    .withIndex("by_recipient", (q) => q.eq("recipient_user_id", userId))
+    .collect();
+  const commentIds = new Set<string>();
+  const fallbackKeys = new Set<string>();
+  for (const row of rows) {
+    if (row.module !== "tareas") continue;
+    commentIds.add(row.source_comment_id);
+    fallbackKeys.add(
+      `${row.source_entity_id}:${row.actor_id}:${row.comment_excerpt}`,
+    );
+  }
+  return { commentIds, fallbackKeys };
+}
+
+export function isTaskHistoryCoveredByMention(
+  item: Pick<
+    Doc<"tarea_history">,
+    "action" | "source_comment_id" | "tarea_id" | "changed_by_id" | "new_value"
+  >,
+  dedupeSet?: TaskMentionDedupeSet,
+): boolean {
+  if (!dedupeSet || item.action !== "comment_added") return false;
+  if (item.source_comment_id && dedupeSet.commentIds.has(String(item.source_comment_id))) {
+    return true;
+  }
+  if (!item.changed_by_id || !item.new_value) return false;
+  const excerpt = buildMentionExcerpt(item.new_value);
+  return dedupeSet.fallbackKeys.has(
+    `${String(item.tarea_id)}:${String(item.changed_by_id)}:${excerpt}`,
+  );
+}
+
+export async function getTaskNotificationItems(
   ctx: QueryCtx,
   args: {
     proyecto?: Id<"desarrollos">;
@@ -466,6 +618,8 @@ async function getTaskNotificationItems(
     lastReadAt: number;
     limit?: number;
     unreadOnly?: boolean;
+    excludeMentionDuplicates?: boolean;
+    mentionDedupeSet?: TaskMentionDedupeSet;
   }
 ) {
   const takeLimit = Math.max((args.limit ?? 40) * 4, 80);
@@ -488,19 +642,42 @@ async function getTaskNotificationItems(
     history = history.filter((item) => item.created_at > args.lastReadAt);
   }
 
+  const taskIds = Array.from(new Set(history.map((item) => item.tarea_id)));
+  const [tasksForHistory, readRows] = await Promise.all([
+    mapReadBatches(taskIds, (id): Promise<Doc<"tareas"> | null> => ctx.db.get(id)),
+    mapReadBatches(
+      history,
+      (item): Promise<Doc<"tarea_notification_reads"> | null> =>
+        ctx.db
+          .query("tarea_notification_reads")
+          .withIndex("by_user_history", (q) =>
+            q.eq("user_id", args.user._id).eq("tarea_history_id", item._id)
+          )
+          .first(),
+    ),
+  ]);
+  const taskById = new Map(
+    tasksForHistory.flatMap((t) => (t ? [[String(t._id), t] as const] : [])),
+  );
+
   const enriched = [];
-  for (const item of history) {
-    const task = await ctx.db.get(item.tarea_id);
+  for (let index = 0; index < history.length; index++) {
+    const item = history[index];
+    if (item.changed_by_id && item.changed_by_id === args.user._id) {
+      continue;
+    }
+    if (
+      args.excludeMentionDuplicates &&
+      isTaskHistoryCoveredByMention(item, args.mentionDedupeSet)
+    ) {
+      continue;
+    }
+    const task = taskById.get(String(item.tarea_id));
     if (!task || !canSeeTaskHistory(args.user, task)) {
       continue;
     }
 
-    const individualRead = await ctx.db
-      .query("tarea_notification_reads")
-      .withIndex("by_user_history", (q) =>
-        q.eq("user_id", args.user._id).eq("tarea_history_id", item._id)
-      )
-      .first();
+    const individualRead = readRows[index];
     const isUnread = item.created_at > args.lastReadAt && !individualRead;
 
     if (args.unreadOnly && !isUnread) {
@@ -544,13 +721,24 @@ export const getByProyecto = query({
       .collect();
 
     const tasksById = new Map(projectTasks.map((task) => [task._id, task]));
-    for (const task of projectTasks) {
-      if (!task.parent_task || tasksById.has(task.parent_task)) continue;
-      const parent = await ctx.db.get(task.parent_task);
-      if (parent) tasksById.set(parent._id, parent);
+    const missingParentIds = Array.from(
+      new Set(
+        projectTasks
+          .map((task) => task.parent_task)
+          .filter((id): id is Id<"tareas"> => Boolean(id) && !tasksById.has(id!)),
+      ),
+    );
+    if (missingParentIds.length > 0) {
+      const parents = await mapReadBatches(
+        missingParentIds,
+        (id): Promise<Doc<"tareas"> | null> => ctx.db.get(id),
+      );
+      for (const parent of parents) {
+        if (parent) tasksById.set(parent._id, parent);
+      }
     }
 
-    const enriched = await Promise.all(Array.from(tasksById.values()).map((task) => enrichTask(ctx, task)));
+    const enriched = await enrichTasksBatch(ctx, Array.from(tasksById.values()));
     return sortTasks(enriched);
   },
 });
@@ -568,7 +756,7 @@ export const getByProyectoPaginated = query({
       .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
       .paginate(args.paginationOpts);
 
-    const enriched = await Promise.all(page.page.map((task) => enrichTask(ctx, task)));
+    const enriched = await enrichTasksBatch(ctx, page.page);
 
     return {
       ...page,
@@ -581,8 +769,61 @@ export const getAllAccessible = query({
   args: {},
   handler: async (ctx) => {
     const tasks = await collectAccessibleTasks(ctx);
-    const enriched = await Promise.all(tasks.map((task) => enrichTask(ctx, task)));
+    const enriched = await enrichTasksBatch(ctx, tasks);
     return sortTasks(enriched);
+  },
+});
+
+export const getAllAccessiblePaginated = query({
+  args: {
+    proyecto: v.optional(v.id("desarrollos")),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    const user = await getCurrentUserOrThrow(ctx);
+    if (args.proyecto) {
+      await ensureProjectAccess(ctx, args.proyecto);
+      const page = await ctx.db
+        .query("tareas")
+        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+        .order("desc")
+        .paginate(args.paginationOpts);
+      return {
+        ...page,
+        page: sortTasks(await enrichTasksBatch(ctx, page.page)),
+      };
+    }
+
+    if (hasGlobalAdminAccess(user)) {
+      const page = await ctx.db.query("tareas").order("desc").paginate(args.paginationOpts);
+      return {
+        ...page,
+        page: sortTasks(await enrichTasksBatch(ctx, page.page)),
+      };
+    }
+
+    if (user.organization_id && user.role === "admin") {
+      const page = await ctx.db
+        .query("tareas")
+        .withIndex("by_organization", (q) => q.eq("organization_id", user.organization_id))
+        .order("desc")
+        .paginate(args.paginationOpts);
+      return {
+        ...page,
+        page: sortTasks(await enrichTasksBatch(ctx, page.page)),
+      };
+    }
+
+    const tasks = sortTasks(await collectAccessibleTasks(ctx));
+    const numItems = Math.min(Math.max(args.paginationOpts.numItems, 1), 100);
+    const offset = args.paginationOpts.cursor ? Number.parseInt(args.paginationOpts.cursor, 10) || 0 : 0;
+    const slice = tasks.slice(offset, offset + numItems);
+    const nextOffset = offset + slice.length;
+    return {
+      page: await enrichTasksBatch(ctx, slice),
+      isDone: nextOffset >= tasks.length,
+      continueCursor: nextOffset >= tasks.length ? "" : String(nextOffset),
+    };
   },
 });
 
@@ -624,7 +865,7 @@ export const getDetail = query({
       throw new Error("Task not found");
     }
 
-    await ensureTaskAccess(ctx, task);
+    const user = await ensureTaskAccess(ctx, task);
 
     const [enrichedTask, comments, history] = await Promise.all([
       enrichTask(ctx, task),
@@ -640,7 +881,15 @@ export const getDetail = query({
 
     return {
       task: enrichedTask,
-      comments: comments.sort((a, b) => a.created_at - b.created_at),
+      comments: comments
+        .sort((a, b) => a.created_at - b.created_at)
+        .map((comment) => ({
+          ...comment,
+          revision: comment.revision ?? 1,
+          can_manage:
+            canWrite(user.role) &&
+            (user.role === "admin" || comment.user_id === user._id),
+        })),
       history: history.sort((a, b) => b.created_at - a.created_at),
     };
   },
@@ -736,12 +985,24 @@ export const getUnreadSummary = query({
   },
   handler: async (ctx, args) => {
     const user = await ensureProjectAccess(ctx, args.proyecto);
-    const readStatus = await ctx.db
-      .query("tarea_read_status")
-      .withIndex("by_user_proyecto", (q) =>
-        q.eq("user_id", user._id).eq("proyecto", args.proyecto)
-      )
-      .first();
+    const [readStatus, mentionDedupeSet, unreadTaskMentions] = await Promise.all([
+      ctx.db
+        .query("tarea_read_status")
+        .withIndex("by_user_proyecto", (q) =>
+          q.eq("user_id", user._id).eq("proyecto", args.proyecto)
+        )
+        .first(),
+      loadUserTaskMentionDedupeSet(ctx, user._id),
+      ctx.db
+        .query("mention_notifications")
+        .withIndex("by_recipient_project_read", (q) =>
+          q
+            .eq("recipient_user_id", user._id)
+            .eq("proyecto", args.proyecto)
+            .eq("read_at", undefined),
+        )
+        .collect(),
+    ]);
 
     const unreadItems = await getTaskNotificationItems(ctx, {
       proyecto: args.proyecto,
@@ -749,12 +1010,26 @@ export const getUnreadSummary = query({
       lastReadAt: readStatus?.last_read_at ?? 0,
       limit: 100,
       unreadOnly: true,
+      excludeMentionDuplicates: true,
+      mentionDedupeSet,
     });
+    const cache = createVisibilityCache();
+    let mentionCount = 0;
+    for (const mention of unreadTaskMentions) {
+      if (
+        mention.module === "tareas" &&
+        (await canSeeUnifiedNotification(ctx, cache, user, mention))
+      ) {
+        mentionCount += 1;
+      }
+    }
 
     return {
-      total: unreadItems.length,
+      total: unreadItems.length + mentionCount,
       hasAssignments: unreadItems.some((item) => item.notification_type === "assignment"),
-      hasMentions: unreadItems.some((item) => item.notification_type === "mention"),
+      hasMentions:
+        mentionCount > 0 ||
+        unreadItems.some((item) => item.notification_type === "mention"),
       hasComments: unreadItems.some((item) => item.notification_type === "comment"),
       hasUpdates: unreadItems.some((item) => item.notification_type === "update"),
     };
@@ -765,8 +1040,17 @@ export const getAllUnreadSummary = query({
   args: {},
   handler: async (ctx) => {
     const user = await getCurrentUserOrThrow(ctx);
-    const proyectos = await getUserDesarrollos(ctx);
-    const accessibleTasks = await collectAccessibleTasks(ctx);
+    const [proyectos, accessibleTasks, mentionDedupeSet, unreadMentions] = await Promise.all([
+      getUserDesarrollos(ctx),
+      collectAccessibleTasks(ctx),
+      loadUserTaskMentionDedupeSet(ctx, user._id),
+      ctx.db
+        .query("mention_notifications")
+        .withIndex("by_recipient_read", (q) =>
+          q.eq("recipient_user_id", user._id).eq("read_at", undefined),
+        )
+        .collect(),
+    ]);
     const organizationIds = Array.from(new Set(
       accessibleTasks.filter((task) => !task.proyecto).map((task) => task.organization_id).filter((id): id is string => Boolean(id))
     ));
@@ -785,6 +1069,8 @@ export const getAllUnreadSummary = query({
           lastReadAt: readStatus?.last_read_at ?? 0,
           limit: 100,
           unreadOnly: true,
+          excludeMentionDuplicates: true,
+          mentionDedupeSet,
         });
       })
     );
@@ -803,15 +1089,30 @@ export const getAllUnreadSummary = query({
           lastReadAt: readStatus?.last_read_at ?? 0,
           limit: 100,
           unreadOnly: true,
+          excludeMentionDuplicates: true,
+          mentionDedupeSet,
         });
       })
     );
 
+    const cache = createVisibilityCache();
+    let mentionCount = 0;
+    for (const mention of unreadMentions) {
+      if (
+        mention.module === "tareas" &&
+        (await canSeeUnifiedNotification(ctx, cache, user, mention))
+      ) {
+        mentionCount += 1;
+      }
+    }
+
     const unreadItems = [...unreadByProject, ...unreadByOrganization].flat();
     return {
-      total: unreadItems.length,
+      total: unreadItems.length + mentionCount,
       hasAssignments: unreadItems.some((item) => item.notification_type === "assignment"),
-      hasMentions: unreadItems.some((item) => item.notification_type === "mention"),
+      hasMentions:
+        mentionCount > 0 ||
+        unreadItems.some((item) => item.notification_type === "mention"),
       hasComments: unreadItems.some((item) => item.notification_type === "comment"),
       hasUpdates: unreadItems.some((item) => item.notification_type === "update"),
     };
@@ -830,6 +1131,7 @@ export const markNotificationsAsRead = mutation({
     const proyectos = args.proyecto
       ? [{ _id: args.proyecto }]
       : await getUserDesarrollos(ctx);
+    const now = Date.now();
 
     for (const proyecto of proyectos) {
       const existing = await ctx.db
@@ -840,12 +1142,12 @@ export const markNotificationsAsRead = mutation({
         .first();
 
       if (existing) {
-        await ctx.db.patch(existing._id, { last_read_at: Date.now() });
+        await ctx.db.patch(existing._id, { last_read_at: now });
       } else {
         await ctx.db.insert("tarea_read_status", {
           user_id: user._id,
           proyecto: proyecto._id,
-          last_read_at: Date.now(),
+          last_read_at: now,
         });
       }
     }
@@ -854,7 +1156,13 @@ export const markNotificationsAsRead = mutation({
       ? [args.organization_id]
       : user.organization_id
         ? [user.organization_id]
-        : Array.from(new Set((await ctx.db.query("tareas").collect()).map((task) => task.organization_id).filter((id): id is string => Boolean(id))));
+        : Array.from(
+            new Set(
+              (await getUserDesarrollos(ctx))
+                .map((project) => project.organization_id)
+                .filter((id): id is string => Boolean(id)),
+            ),
+          );
     for (const organizationId of organizationIds) {
       const existing = await ctx.db
         .query("tarea_read_status")
@@ -863,14 +1171,53 @@ export const markNotificationsAsRead = mutation({
         )
         .first();
       if (existing) {
-        await ctx.db.patch(existing._id, { last_read_at: Date.now() });
+        await ctx.db.patch(existing._id, { last_read_at: now });
       } else {
         await ctx.db.insert("tarea_read_status", {
           user_id: user._id,
           organization_id: organizationId,
-          last_read_at: Date.now(),
+          last_read_at: now,
         });
       }
+    }
+
+    const unreadTaskMentions = args.proyecto
+      ? await ctx.db
+          .query("mention_notifications")
+          .withIndex("by_recipient_project_read", (q) =>
+            q
+              .eq("recipient_user_id", user._id)
+              .eq("proyecto", args.proyecto!)
+              .eq("read_at", undefined),
+          )
+          .collect()
+      : await ctx.db
+          .query("mention_notifications")
+          .withIndex("by_recipient_read", (q) =>
+            q.eq("recipient_user_id", user._id).eq("read_at", undefined),
+          )
+          .collect();
+    const projectSet = new Set(proyectos.map((project) => String(project._id)));
+    const orgSet = new Set(organizationIds);
+    for (const mention of unreadTaskMentions) {
+      if (mention.module !== "tareas") continue;
+      if (args.proyecto && mention.proyecto !== args.proyecto) continue;
+      if (
+        !args.proyecto &&
+        mention.proyecto &&
+        !projectSet.has(String(mention.proyecto))
+      ) {
+        continue;
+      }
+      if (
+        !args.proyecto &&
+        !mention.proyecto &&
+        mention.organization_id &&
+        !orgSet.has(mention.organization_id)
+      ) {
+        continue;
+      }
+      await ctx.db.patch(mention._id, { read_at: now });
     }
 
     return { success: true };
@@ -958,7 +1305,13 @@ export const getAssignableUsersByProjects = query({
   handler: async (ctx, args) => {
     const uniqueProjectIds = Array.from(new Set(args.proyectos));
     const currentUser = await getCurrentUserOrThrow(ctx);
-    const users = await ctx.db.query("users").collect();
+    const [users, projectDocs] = await Promise.all([
+      ctx.db.query("users").collect(),
+      mapReadBatches(uniqueProjectIds, (projectId): Promise<Doc<"desarrollos"> | null> => ctx.db.get(projectId)),
+    ]);
+    const projectById = new Map(
+      projectDocs.flatMap((p) => (p ? [[p._id, p] as const] : [])),
+    );
     const result: Record<string, {
       _id: Id<"users">;
       name: string;
@@ -967,7 +1320,7 @@ export const getAssignableUsersByProjects = query({
     }[]> = {};
 
     for (const projectId of uniqueProjectIds) {
-      const proyecto = await ctx.db.get(projectId);
+      const proyecto = projectById.get(projectId);
       if (!proyecto) {
         result[projectId] = [];
         continue;
@@ -1014,9 +1367,11 @@ export const getOrganizationScopes = query({
   args: {},
   handler: async (ctx) => {
     const currentUser = await getCurrentUserOrThrow(ctx);
-    const users = await ctx.db.query("users").collect();
-    const projects = await getUserDesarrollos(ctx);
-    const ids = hasGlobalAdminAccess(currentUser)
+    const isGlobal = hasGlobalAdminAccess(currentUser);
+    const [users, projects] = isGlobal
+      ? await Promise.all([ctx.db.query("users").collect(), getUserDesarrollos(ctx)])
+      : [[] as Doc<"users">[], [] as Doc<"desarrollos">[]];
+    const ids = isGlobal
       ? Array.from(new Set([
         ...users.map((user) => user.organization_id),
         ...projects.map((project) => project.organization_id),
@@ -1096,6 +1451,8 @@ export const create = mutation({
     }
     await ensurePartidasBelongToProject(ctx, args.partidas, args.proyecto);
 
+    const normalizedStatus = normalizeTaskStatus(args.status || "Pendiente");
+    const normalizedFechaLimite = normalizeDatePreservingUnknown(args.fecha_limite);
     const now = Date.now();
     const taskId = await ctx.db.insert("tareas", {
       proyecto: args.proyecto,
@@ -1110,9 +1467,9 @@ export const create = mutation({
       partidas: args.partidas || [],
       created_by_id: user._id,
       created_by_name: user.name,
-      status: args.status || "Pendiente",
+      status: normalizedStatus,
       prioridad: args.prioridad,
-      fecha_limite: args.fecha_limite,
+      fecha_limite: normalizedFechaLimite,
       categoria: args.categoria,
       created_at: now,
     });
@@ -1173,7 +1530,10 @@ export const update = mutation({
 
     const now = Date.now();
     const nextProject = args.proyecto === undefined ? task.proyecto : args.proyecto ?? undefined;
-    const nextFechaLimite = args.fecha_limite === undefined ? task.fecha_limite : args.fecha_limite ?? undefined;
+    const nextFechaLimite = normalizeDatePreservingUnknown(
+      args.fecha_limite === undefined ? task.fecha_limite : args.fecha_limite ?? undefined,
+    );
+    const normalizedStatus = normalizeTaskStatus(args.status);
     const nextParentTask = args.parent_task === undefined ? task.parent_task : args.parent_task ?? undefined;
     const resolved = await resolveScope(ctx, {
       proyecto: nextProject,
@@ -1203,12 +1563,12 @@ export const update = mutation({
       descripcion: args.descripcion?.trim() || undefined,
       asignados: args.asignados,
       partidas: args.partidas || [],
-      status: args.status,
+      status: normalizedStatus,
       prioridad: args.prioridad,
       fecha_limite: nextFechaLimite,
       categoria: args.categoria,
       updated_at: now,
-      completed_at: args.status === "Completada"
+      completed_at: normalizedStatus === "Completada"
         ? (task.completed_at || now)
         : undefined,
     };
@@ -1413,9 +1773,12 @@ export const reorderSiblings = mutation({
       return { success: true };
     }
 
-    const tasks = [];
-    for (const id of args.orderedIds) {
-      const task = await ctx.db.get(id);
+    const fetchedTasks = await mapReadBatches(
+      args.orderedIds,
+      (id): Promise<Doc<"tareas"> | null> => ctx.db.get(id),
+    );
+    const tasks: Doc<"tareas">[] = [];
+    for (const task of fetchedTasks) {
       if (!task) {
         throw new Error("Task not found");
       }
@@ -1438,12 +1801,14 @@ export const reorderSiblings = mutation({
     }
 
     const now = Date.now();
-    for (const [index, task] of tasks.entries()) {
-      await ctx.db.patch(task._id, {
-        position: now + index,
-        updated_at: now,
-      });
-    }
+    await mapReadBatches(
+      tasks.map((task, index) => ({ task, index })),
+      ({ task, index }) =>
+        ctx.db.patch(task._id, {
+          position: now + index,
+          updated_at: now,
+        }),
+    );
 
     return { success: true };
   },
@@ -1465,28 +1830,29 @@ export const updateStatus = mutation({
       throw new Error("Unauthorized: Only assigned users or creators can update status");
     }
 
+    const normalizedStatus = normalizeTaskStatus(args.status);
     const now = Date.now();
     await ctx.db.patch(args.id, {
-      status: args.status,
+      status: normalizedStatus,
       updated_at: now,
-      completed_at: args.status === "Completada"
+      completed_at: normalizedStatus === "Completada"
         ? (task.completed_at || now)
         : undefined,
     });
 
-    if (task.status !== args.status) {
+    if (task.status !== normalizedStatus) {
       await insertHistory(ctx, {
         task,
         action: "status_changed",
         field_changed: "status",
         old_value: task.status,
-        new_value: args.status,
+        new_value: normalizedStatus,
         user,
       });
 
       await scheduleTaskEmail(ctx, {
         taskId: task._id,
-        type: notificationTypeForStatus(task.status, args.status),
+        type: notificationTypeForStatus(task.status, normalizedStatus),
         actorId: user._id,
         occurredAt: now,
         operationKey: `status:${task._id}:${now}`,
@@ -1508,94 +1874,352 @@ export const addComment = mutation({
   args: {
     id: v.id("tareas"),
     comment: v.string(),
+    operationId: v.string(),
+    mentions: v.optional(v.array(mentionInputValidator)),
   },
   handler: async (ctx, args) => {
-    const task = await ctx.db.get(args.id);
-    if (!task) {
-      throw new Error("Task not found");
+    const { user, task } = await ensureTaskCommentAccess(ctx, args.id);
+    const comment = commentText(args.comment);
+
+    let resolvedMentions: ResolvedMention[] = [];
+    if (args.mentions && args.mentions.length > 0) {
+      const mentionableUsers = task.proyecto
+        ? await getMentionableProjectUsers(ctx, task.proyecto)
+        : task.organization_id
+          ? await getMentionableOrganizationUsers(ctx, task.organization_id)
+          : [];
+      resolvedMentions = resolveMentionsFromUsers(
+        mentionableUsers,
+        args.comment,
+        comment,
+        args.mentions,
+        (msg) => commentError("INVALID", msg),
+      );
     }
 
-    const user = await ensureTaskAccess(ctx, task);
-    if (!canWrite(user.role)) {
-      throw new Error("Unauthorized: Viewer role is read-only");
+    const fingerprint =
+      resolvedMentions.length > 0
+        ? JSON.stringify(["task-add", args.id, comment, resolvedMentions])
+        : JSON.stringify(["task-add", args.id, comment]);
+
+    return commentOperation(
+      ctx,
+      user._id,
+      { proyecto: task.proyecto, organizationId: task.organization_id },
+      args.operationId,
+      fingerprint,
+      async () => {
+        const now = Date.now();
+        const commentId = await ctx.db.insert("tarea_comments", {
+          tarea_id: args.id,
+          proyecto: task.proyecto,
+          organization_id: task.organization_id,
+          user_id: user._id,
+          user_name: user.name,
+          comment,
+          ...(resolvedMentions.length > 0
+            ? {
+                mentioned_user_ids: resolvedMentions.map((mention) => mention.user_id),
+                mentioned_users: resolvedMentions,
+              }
+            : {}),
+          created_at: now,
+          revision: 1,
+        });
+
+        await insertHistory(ctx, {
+          task,
+          action: "comment_added",
+          field_changed: "comment",
+          new_value: comment,
+          source_comment_id: commentId,
+          user,
+        });
+
+        if (resolvedMentions.length > 0) {
+          await createMentionNotifications(ctx, {
+            module: "tareas",
+            proyecto: task.proyecto,
+            organization_id: task.organization_id,
+            sourceEntityId: String(task._id),
+            sourceCommentId: String(commentId),
+            targetTitle: task.titulo,
+            actor: user,
+            text: comment,
+            mentions: resolvedMentions,
+            createdAt: now,
+          });
+        }
+
+        const followerIds = taskFollowerIds(task);
+        const followerUsers = (await Promise.all(followerIds.map((id) => ctx.db.get(id))))
+          .filter((candidate) => candidate !== null);
+        const followerMentionIds = followerUsers
+          .filter((candidate) => candidate._id !== user._id && hasMention(comment, candidate))
+          .map((candidate) => candidate._id);
+        const explicitMentionIds = resolvedMentions
+          .map((mention) => mention.user_id)
+          .filter((id) => id !== user._id);
+        const mentionedIds = Array.from(new Set([...followerMentionIds, ...explicitMentionIds]));
+        if (mentionedIds.length > 0) {
+          await scheduleTaskEmail(ctx, {
+            taskId: task._id,
+            type: "mentioned",
+            actorId: user._id,
+            recipientIds: mentionedIds,
+            detail: comment,
+            occurredAt: now,
+            operationKey: `mention:${task._id}:${commentId}`,
+          });
+        }
+        const mentionedSet = new Set(mentionedIds);
+        const commentRecipients = followerIds.filter((id) => id !== user._id && !mentionedSet.has(id));
+        if (commentRecipients.length > 0) {
+          await scheduleTaskEmail(ctx, {
+            taskId: task._id,
+            type: "comment_added",
+            actorId: user._id,
+            recipientIds: commentRecipients,
+            detail: comment,
+            occurredAt: now,
+            operationKey: `comment:${task._id}:${commentId}`,
+          });
+        }
+
+        return commentId;
+      },
+    );
+  },
+});
+
+export const editComment = mutation({
+  args: {
+    id: v.id("tarea_comments"),
+    tarea_id: v.id("tareas"),
+    comment: v.string(),
+    expectedRevision: v.number(),
+    operationId: v.string(),
+    mentions: v.optional(v.array(mentionInputValidator)),
+  },
+  handler: async (ctx, args) => {
+    const { user, task } = await ensureTaskCommentAccess(ctx, args.tarea_id);
+    const text = commentText(args.comment);
+    const hasMentionsArg = args.mentions !== undefined;
+    let resolvedMentions: ResolvedMention[] = [];
+    if (hasMentionsArg && args.mentions && args.mentions.length > 0) {
+      const mentionableUsers = task.proyecto
+        ? await getMentionableProjectUsers(ctx, task.proyecto)
+        : task.organization_id
+          ? await getMentionableOrganizationUsers(ctx, task.organization_id)
+          : [];
+      resolvedMentions = resolveMentionsFromUsers(
+        mentionableUsers,
+        args.comment,
+        text,
+        args.mentions,
+        (msg) => commentError("INVALID", msg),
+      );
     }
 
-    const comment = args.comment.trim();
-    if (!comment) {
-      throw new Error("El comentario es obligatorio");
-    }
+    const fingerprint =
+      hasMentionsArg && resolvedMentions.length > 0
+        ? JSON.stringify([
+            "task-edit",
+            args.tarea_id,
+            args.id,
+            args.expectedRevision,
+            text,
+            resolvedMentions,
+          ])
+        : JSON.stringify([
+            "task-edit",
+            args.tarea_id,
+            args.id,
+            args.expectedRevision,
+            text,
+          ]);
 
-    const now = Date.now();
-    const commentId = await ctx.db.insert("tarea_comments", {
-      tarea_id: args.id,
-      proyecto: task.proyecto,
-      organization_id: task.organization_id,
-      user_id: user._id,
-      user_name: user.name,
-      comment,
-      created_at: now,
-    });
+    return commentOperation(
+      ctx,
+      user._id,
+      { proyecto: task.proyecto, organizationId: task.organization_id },
+      args.operationId,
+      fingerprint,
+      async () => {
+        const existing = await ctx.db.get(args.id);
+        if (!existing) {
+          commentError("DELETED", "El comentario ya fue eliminado.");
+        }
+        if (existing.tarea_id !== task._id) {
+          commentError("DESTINATION", "El comentario pertenece a otra tarea.");
+        }
+        if (user.role !== "admin" && existing.user_id !== user._id) {
+          commentError(
+            "FORBIDDEN",
+            "Solo el autor o un administrador puede editar este comentario.",
+          );
+        }
+        assertCommentRevision(existing.revision, args.expectedRevision);
+        const mentionsChanged =
+          hasMentionsArg &&
+          !mentionsEqual(existing.mentioned_users, resolvedMentions);
+        if (existing.comment !== text || mentionsChanged) {
+          const now = Date.now();
+          const nextRevision = (existing.revision ?? 1) + 1;
+          const followerIds = taskFollowerIds(task);
+          const followerUsers = (
+            await Promise.all(followerIds.map((fid) => ctx.db.get(fid)))
+          ).filter((candidate): candidate is Doc<"users"> => candidate !== null);
+          const previousMentionedSet = new Set(
+            [
+              ...followerUsers
+                .filter(
+                  (candidate) =>
+                    candidate._id !== user._id &&
+                    hasMention(existing.comment, candidate),
+                )
+                .map((candidate) => candidate._id),
+              ...(existing.mentioned_user_ids ?? []).filter(
+                (id) => id !== user._id,
+              ),
+            ].map(String),
+          );
 
-    await insertHistory(ctx, {
-      task,
-      action: "comment_added",
-      field_changed: "comment",
-      new_value: comment,
-      user,
-    });
+          const patch: {
+            comment: string;
+            revision: number;
+            updated_at: number;
+            mentioned_user_ids?: Id<"users">[];
+            mentioned_users?: ResolvedMention[];
+          } = {
+            comment: text,
+            revision: nextRevision,
+            updated_at: now,
+          };
+          if (hasMentionsArg) {
+            patch.mentioned_user_ids =
+              resolvedMentions.length > 0
+                ? resolvedMentions.map((m) => m.user_id)
+                : undefined;
+            patch.mentioned_users =
+              resolvedMentions.length > 0 ? resolvedMentions : undefined;
+          }
+          await ctx.db.patch(args.id, patch);
+          if (existing.comment !== text) {
+            await insertHistory(ctx, {
+              task,
+              action: "comment_edited",
+              field_changed: "comment",
+              old_value: existing.comment,
+              new_value: text,
+              source_comment_id: existing._id,
+              user,
+            });
+          }
 
-    const followerIds = taskFollowerIds(task);
-    const followerUsers = (await Promise.all(followerIds.map((id) => ctx.db.get(id))))
-      .filter((candidate) => candidate !== null);
-    const mentionedIds = followerUsers
-      .filter((candidate) => candidate._id !== user._id && hasMention(comment, candidate))
-      .map((candidate) => candidate._id);
-    if (mentionedIds.length > 0) {
-      await scheduleTaskEmail(ctx, {
-        taskId: task._id,
-        type: "mentioned",
-        actorId: user._id,
-        recipientIds: mentionedIds,
-        detail: comment,
-        occurredAt: now,
-        operationKey: `mention:${task._id}:${commentId}`,
-      });
-    }
-    const mentionedSet = new Set(mentionedIds);
-    const commentRecipients = followerIds.filter((id) => id !== user._id && !mentionedSet.has(id));
-    if (commentRecipients.length > 0) {
-      await scheduleTaskEmail(ctx, {
-        taskId: task._id,
-        type: "comment_added",
-        actorId: user._id,
-        recipientIds: commentRecipients,
-        detail: comment,
-        occurredAt: now,
-        operationKey: `comment:${task._id}:${commentId}`,
-      });
-    }
+          const nextExplicitMentions = hasMentionsArg
+            ? resolvedMentions.map((m) => m.user_id)
+            : (existing.mentioned_user_ids ?? []);
 
-    return commentId;
+          if (
+            resolvedMentions.length > 0 ||
+            (existing.mentioned_user_ids?.length ?? 0) > 0
+          ) {
+            await syncMentionNotificationsOnEdit(ctx, {
+              module: "tareas",
+              proyecto: task.proyecto,
+              organization_id: task.organization_id,
+              sourceEntityId: String(task._id),
+              sourceCommentId: String(existing._id),
+              targetTitle: task.titulo,
+              actor: user,
+              text,
+              mentions: hasMentionsArg
+                ? resolvedMentions
+                : (existing.mentioned_users ?? []).map((m) => ({
+                    user_id: m.user_id,
+                  })),
+              updatedAt: now,
+            });
+          }
+
+          const newlyMentionedIds = Array.from(
+            new Set([
+              ...followerUsers
+                .filter(
+                  (candidate) =>
+                    candidate._id !== user._id && hasMention(text, candidate),
+                )
+                .map((candidate) => candidate._id),
+              ...nextExplicitMentions.filter((id) => id !== user._id),
+            ]),
+          ).filter((id) => !previousMentionedSet.has(String(id)));
+
+          if (newlyMentionedIds.length > 0) {
+            await scheduleTaskEmail(ctx, {
+              taskId: task._id,
+              type: "mentioned",
+              actorId: user._id,
+              recipientIds: newlyMentionedIds,
+              detail: text,
+              occurredAt: now,
+              operationKey: `mention-edit:${task._id}:${existing._id}:r${nextRevision}`,
+            });
+          }
+        }
+        return args.id;
+      },
+    );
   },
 });
 
 export const removeComment = mutation({
   args: {
     id: v.id("tarea_comments"),
+    tarea_id: v.id("tareas"),
+    expectedRevision: v.number(),
+    operationId: v.string(),
   },
   handler: async (ctx, args) => {
-    const comment = await ctx.db.get(args.id);
-    if (!comment) {
-      throw new Error("Comment not found");
-    }
-
-    const user = await ensureTaskAccess(ctx, comment);
-    if (user.role !== "admin" && comment.user_id !== user._id) {
-      throw new Error("Unauthorized: Only admins or comment authors can delete comments");
-    }
-
-    await ctx.db.delete(args.id);
-    return { success: true };
+    const { user, task } = await ensureTaskCommentAccess(ctx, args.tarea_id);
+    return commentOperation(
+      ctx,
+      user._id,
+      { proyecto: task.proyecto, organizationId: task.organization_id },
+      args.operationId,
+      JSON.stringify([
+        "task-delete",
+        args.tarea_id,
+        args.id,
+        args.expectedRevision,
+      ]),
+      async () => {
+        const comment = await ctx.db.get(args.id);
+        if (!comment) {
+          commentError("DELETED", "El comentario ya fue eliminado.");
+        }
+        if (comment.tarea_id !== task._id) {
+          commentError("DESTINATION", "El comentario pertenece a otra tarea.");
+        }
+        if (user.role !== "admin" && comment.user_id !== user._id) {
+          commentError(
+            "FORBIDDEN",
+            "Solo el autor o un administrador puede eliminar este comentario.",
+          );
+        }
+        assertCommentRevision(comment.revision, args.expectedRevision);
+        await removeMentionNotificationsByComment(ctx, "tareas", String(args.id));
+        await ctx.db.delete(args.id);
+        await insertHistory(ctx, {
+          task,
+          action: "comment_deleted",
+          field_changed: "comment",
+          old_value: comment.comment,
+          user,
+        });
+        return args.id;
+      },
+    );
   },
 });
 
@@ -1640,22 +2264,67 @@ function weeklyMinuteTitle(weekStart: string) {
   return `Minuta Semana ${day} ${month.charAt(0).toUpperCase()}${month.slice(1)}`;
 }
 
+export const backfillLegacyTasksPage = internalMutation({
+  args: {
+    cursor: v.optional(v.union(v.string(), v.null())),
+    batchSize: v.optional(v.number()),
+    autoContinue: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const numItems = Math.min(Math.max(args.batchSize ?? 100, 1), 250);
+    const page = await ctx.db
+      .query("tareas")
+      .paginate({ cursor: args.cursor ?? null, numItems });
+
+    const incomplete = page.page.filter(
+      (task) => !task.organization_id || !task.tipo || !task.origen,
+    );
+    const missingOrgProjectIds = Array.from(
+      new Set(
+        incomplete
+          .filter((task) => !task.organization_id && task.proyecto)
+          .map((task) => task.proyecto!),
+      ),
+    );
+    const projects = await mapReadBatches(
+      missingOrgProjectIds,
+      (id): Promise<Doc<"desarrollos"> | null> => ctx.db.get(id),
+    );
+    const projectById = new Map(
+      projects.flatMap((p) => (p ? [[String(p._id), p] as const] : [])),
+    );
+
+    await mapReadBatches(incomplete, (task) => {
+      const project = task.proyecto ? projectById.get(String(task.proyecto)) : undefined;
+      return ctx.db.patch(task._id, {
+        organization_id: task.organization_id || project?.organization_id,
+        tipo: task.tipo || (/^minuta\b/i.test(task.titulo) && !task.parent_task ? "minuta" : "tarea"),
+        origen: task.origen || "usuario",
+      });
+    });
+
+    if (!page.isDone && (args.autoContinue ?? true)) {
+      await ctx.scheduler.runAfter(0, convexInternal.tareas.backfillLegacyTasksPage, {
+        cursor: page.continueCursor,
+        batchSize: numItems,
+        autoContinue: true,
+      });
+    }
+
+    return {
+      processed: page.page.length,
+      updated: incomplete.length,
+      isDone: page.isDone,
+      continueCursor: page.continueCursor,
+    };
+  },
+});
+
 export const generateWeeklyMinutes = internalMutation({
   args: { timestamp: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const now = args.timestamp ?? Date.now();
     const weekStart = mexicoCityWeekStart(now);
-
-    const legacyTasks = await ctx.db.query("tareas").collect();
-    for (const task of legacyTasks) {
-      if (task.organization_id && task.tipo && task.origen) continue;
-      const project = task.proyecto ? await ctx.db.get(task.proyecto) : null;
-      await ctx.db.patch(task._id, {
-        organization_id: task.organization_id || project?.organization_id,
-        tipo: task.tipo || (/^minuta\b/i.test(task.titulo) && !task.parent_task ? "minuta" : "tarea"),
-        origen: task.origen || "usuario",
-      });
-    }
 
     const projects = await ctx.db.query("desarrollos").collect();
     const organizationIds = Array.from(new Set(
@@ -1665,18 +2334,20 @@ export const generateWeeklyMinutes = internalMutation({
         .filter((id): id is string => Boolean(id))
     ));
 
-    let created = 0;
-    for (const organizationId of organizationIds) {
-      const existing = await ctx.db
-        .query("tareas")
-        .withIndex("by_organization_week", (q) =>
-          q.eq("organization_id", organizationId).eq("week_start", weekStart)
-        )
-        .filter((q) => q.eq(q.field("tipo"), "minuta"))
-        .first();
-      if (existing) continue;
+    const existingMinutes = await mapReadBatches(
+      organizationIds,
+      (organizationId) =>
+        ctx.db
+          .query("tareas")
+          .withIndex("by_organization_week_tipo", (q) =>
+            q.eq("organization_id", organizationId).eq("week_start", weekStart).eq("tipo", "minuta")
+          )
+          .first(),
+    );
 
-      await ctx.db.insert("tareas", {
+    const missingOrganizationIds = organizationIds.filter((_, index) => !existingMinutes[index]);
+    await mapReadBatches(missingOrganizationIds, (organizationId) =>
+      ctx.db.insert("tareas", {
         organization_id: organizationId,
         tipo: "minuta",
         origen: "sistema",
@@ -1690,10 +2361,9 @@ export const generateWeeklyMinutes = internalMutation({
         prioridad: "Media",
         categoria: "General",
         created_at: now,
-      });
-      created += 1;
-    }
+      }),
+    );
 
-    return { created, weekStart };
+    return { created: missingOrganizationIds.length, weekStart };
   },
 });

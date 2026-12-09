@@ -1,16 +1,15 @@
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
-  ArrowRight,
   Clock3,
   FilePlus2,
   MessageSquareText,
   Paperclip,
   RefreshCw,
 } from "lucide-react";
+import { EntityHistoryTimeline } from "@/components/history/EntityHistoryTimeline";
+import type { TimelineActionTone, TimelineHistoryItem } from "@/components/history/historyTypes";
 import {
-  formatFileSize,
   formatRfiDate,
-  formatRfiDateTime,
   IMPACT_OPTIONS,
   RFI_STATUS,
   type RfiDisplayStatus,
@@ -60,6 +59,41 @@ const FIELD_LABELS: Record<string, string> = {
   official_response: "la respuesta oficial",
   attachments: "los adjuntos",
   response_attachment: "los adjuntos de respuesta",
+};
+
+const FIELD_DIFF_LABELS: Record<string, string> = {
+  subject: "Asunto",
+  background: "Antecedentes",
+  question: "Pregunta",
+  received_from_id: "Enviado por",
+  rfi_manager_id: "Responsable",
+  assignee_ids: "Asignados",
+  required_assignee_ids: "Respuestas obligatorias",
+  distribution_user_ids: "Lista de distribución",
+  due_date: "Fecha límite",
+  location: "Ubicación",
+  drawing_number: "Plano",
+  spec_section: "Especificación",
+  partida_id: "Partida",
+  project_stage: "Etapa",
+  cost_impact: "Impacto en costo",
+  cost_impact_amount: "Monto estimado",
+  schedule_impact: "Impacto en programa",
+  schedule_impact_days: "Días estimados",
+  is_private: "Privacidad",
+  status: "Estado",
+};
+
+const ACTION_LABELS: Record<string, { label: string; tone: TimelineActionTone }> = {
+  created: { label: "Creación", tone: "success" },
+  submitted_for_review: { label: "Enviada a revisión", tone: "info" },
+  opened: { label: "Abierta", tone: "info" },
+  closed: { label: "Cerrada", tone: "success" },
+  reopened: { label: "Reabierta", tone: "warning" },
+  response_added: { label: "Respuesta agregada", tone: "info" },
+  official_response_selected: { label: "Respuesta oficial", tone: "success" },
+  attachment_added: { label: "Adjunto agregado", tone: "info" },
+  updated: { label: "Actualización", tone: "neutral" },
 };
 
 const USER_FIELDS = new Set(["received_from_id", "rfi_manager_id"]);
@@ -228,18 +262,6 @@ function actionIcon(action: string) {
   return Clock3;
 }
 
-function HistoryValue({ value }: { value: string }) {
-  if (value.length <= 140) {
-    return <span className="break-words">{value}</span>;
-  }
-  return (
-    <details>
-      <summary className="cursor-pointer text-muted-foreground">Ver contenido</summary>
-      <p className="mt-2 whitespace-pre-wrap break-words">{value}</p>
-    </details>
-  );
-}
-
 export function RfiHistoryTimeline({
   history,
   usersById,
@@ -249,120 +271,68 @@ export function RfiHistoryTimeline({
   usersById: ReadonlyMap<string, { name: string; email: string }>;
   partidasById: ReadonlyMap<string, { nombre: string }>;
 }) {
-  if (history.length === 0) {
-    return (
-      <div className="rounded-sm border border-dashed border-border p-8 text-center">
-        <Clock3 className="mx-auto h-5 w-5 text-subtle-foreground" aria-hidden="true" />
-        <p className="mt-3 text-sm text-muted-foreground">
-          Aún no hay movimientos registrados.
-        </p>
-      </div>
-    );
-  }
+  const items: TimelineHistoryItem[] = history.map((item) => {
+    const actor =
+      usersById.get(String(item.actor_id))?.name ||
+      item.actor_name ||
+      "Usuario no disponible";
+    const showValueChange =
+      item.action !== "created" &&
+      item.action !== "response_added" &&
+      item.action !== "official_response_selected" &&
+      item.action !== "attachment_added" &&
+      (item.old_value !== undefined || item.new_value !== undefined);
 
-  return (
-    <ol className="divide-y divide-border">
-      {history.map((item) => {
-        const Icon = actionIcon(item.action);
-        const actor =
-          usersById.get(String(item.actor_id))?.name ||
-          item.actor_name ||
-          "Usuario no disponible";
-        const showValueChange =
-          item.action !== "created" &&
-          item.action !== "response_added" &&
-          item.action !== "official_response_selected" &&
-          item.action !== "attachment_added" &&
-          (item.old_value !== undefined || item.new_value !== undefined);
-        const oldValue = formatHistoryValue(
-          item.field_changed,
-          item.old_value,
-          usersById,
-          partidasById,
-        );
-        const newValue = formatHistoryValue(
-          item.field_changed,
-          item.new_value,
-          usersById,
-          partidasById,
-        );
-        const responsePreview =
-          item.action === "response_added" ||
-          item.action === "official_response_selected"
-            ? responseBodyPreview(item.new_value)
-            : undefined;
+    const oldValue = showValueChange
+      ? formatHistoryValue(item.field_changed, item.old_value, usersById, partidasById)
+      : undefined;
+    const newValue = showValueChange
+      ? formatHistoryValue(item.field_changed, item.new_value, usersById, partidasById)
+      : undefined;
 
-        return (
-          <li key={item._id} className="flex gap-3 py-4 first:pt-0 last:pb-0">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground">
-              <Icon className="h-4 w-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
-                <p className="text-sm font-medium text-foreground">
-                  {historyLabel(item)}
-                </p>
-                <time className="shrink-0 text-xs text-subtle-foreground">
-                  {formatRfiDateTime(item.created_at)}
-                </time>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">{actor}</p>
+    const responsePreview =
+      item.action === "response_added" ||
+      item.action === "official_response_selected"
+        ? responseBodyPreview(item.new_value)
+        : undefined;
 
-              {showValueChange && (
-                <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)] sm:items-start">
-                  <div className="rounded-sm bg-card px-3 py-2">
-                    <span className="mb-1 block text-2xs uppercase tracking-wide text-subtle-foreground">
-                      Antes
-                    </span>
-                    <HistoryValue value={oldValue} />
-                  </div>
-                  <ArrowRight className="hidden h-4 w-4 text-subtle-foreground sm:mt-5 sm:block" aria-hidden="true" />
-                  <div className="rounded-sm bg-card px-3 py-2">
-                    <span className="mb-1 block text-2xs uppercase tracking-wide text-subtle-foreground">
-                      Después
-                    </span>
-                    <HistoryValue value={newValue} />
-                  </div>
-                </div>
-              )}
+    const actionMeta = ACTION_LABELS[item.action] ?? {
+      label: item.field_changed
+        ? `Cambio en ${FIELD_DIFF_LABELS[item.field_changed] || item.field_changed.replace(/_/g, " ")}`
+        : "Actualización",
+      tone: "neutral" as const,
+    };
 
-              {responsePreview && (
-                <div className="mt-3 rounded-sm bg-card px-3 py-2 text-xs leading-5 text-muted-foreground">
-                  <HistoryValue value={responsePreview} />
-                </div>
-              )}
+    return {
+      id: item._id,
+      action: item.action,
+      actionLabel: actionMeta.label,
+      tone: actionMeta.tone,
+      icon: actionIcon(item.action),
+      title: historyLabel(item),
+      actorName: actor,
+      timestamp: item.created_at,
+      changes: showValueChange
+        ? [
+            {
+              field: item.field_changed || "valor",
+              fieldLabel: item.field_changed
+                ? FIELD_DIFF_LABELS[item.field_changed] || item.field_changed.replace(/_/g, " ")
+                : "Valor",
+              oldValue,
+              newValue,
+            },
+          ]
+        : undefined,
+      reason: responsePreview,
+      attachments: item.attachments?.map((attachment) => ({
+        id: attachment._id,
+        name: attachment.nombre,
+        url: attachment.url,
+        size: attachment.size,
+      })),
+    };
+  });
 
-              {item.attachments && item.attachments.length > 0 && (
-                <div className="mt-3 space-y-2">
-                  {item.attachments.map((attachment) =>
-                    attachment.url ? (
-                      <a
-                        key={attachment._id}
-                        href={attachment.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center justify-between gap-3 rounded-sm border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-background"
-                      >
-                        <span className="truncate">{attachment.nombre}</span>
-                        <span className="shrink-0 text-subtle-foreground">
-                          {formatFileSize(attachment.size)}
-                        </span>
-                      </a>
-                    ) : (
-                      <div
-                        key={attachment._id}
-                        className="rounded-sm border border-border px-3 py-2 text-xs text-muted-foreground"
-                      >
-                        {attachment.nombre}
-                      </div>
-                    ),
-                  )}
-                </div>
-              )}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
+  return <EntityHistoryTimeline items={items} />;
 }

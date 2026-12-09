@@ -489,11 +489,22 @@ export default function ReportesPage() {
     if (self) setRecipientIds([self.user_id]);
   }, [currentUser?._id, recipientIds.length, recipients]);
 
+  useEffect(() => {
+    const requested = searchParams.get("tab");
+    const nextTab: ReportTab =
+      requested === "programaciones" || requested === "historial"
+        ? requested
+        : "generar";
+    setTab((current) => (current === nextTab ? current : nextTab));
+  }, [searchParams]);
+
   const changeTab = (value: string) => {
-    const next = value as ReportTab;
+    const next: ReportTab =
+      value === "programaciones" || value === "historial" ? value : "generar";
     setTab(next);
     const nextParams = new URLSearchParams(searchParams);
-    nextParams.set("tab", next);
+    if (next === "generar") nextParams.delete("tab");
+    else nextParams.set("tab", next);
     setSearchParams(nextParams, { replace: true });
   };
 
@@ -606,6 +617,7 @@ export default function ReportesPage() {
               <TabsTrigger
                 key={item.value}
                 value={item.value}
+                data-viewer-readonly-allow="true"
                 className="min-h-11 flex-auto rounded-none border-b-2 border-transparent px-1 py-4 text-sm font-normal text-muted-foreground shadow-none data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none sm:min-w-36 sm:flex-none"
               >
                 {item.label}

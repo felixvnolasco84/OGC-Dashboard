@@ -1,25 +1,38 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
+import { useSearchParams } from "react-router";
 import { api } from "../../../convex/_generated/api";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import {
-  FileText, Search,
-  //  Trash2, Download,
-  Upload
-} from "lucide-react";
-import { toast } from "sonner";
-import { Id } from "../../../convex/_generated/dataModel";
-import { formatDate } from "@/lib/format";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { formatDate as formatDisplayDate } from "@/lib/format";
 import { getDocumentTypeBadgeClass } from "@/lib/document-badges";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  DOCUMENT_UPLOAD_RULE,
+  formatFileSize,
+  uploadFileToConvexStorage,
+} from "@/lib/attachments";
+import { toast } from "sonner";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Edit3,
+  Eye,
+  File,
+  FileArchive,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  History,
+  MoreVertical,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,258 +43,1424 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useUploadSalesDocumentsModal } from "@/hooks/upload-sales-documents-modal";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  DocumentFolderSidebar,
+  MoveLocationDialog,
+} from "@/components/documents/DocumentFolderNavigation";
+import { DocumentAddMenu, DocumentViewToggle } from "@/components/documents/DocumentHeaderControls";
+import {
+  DocumentPreviewDialog,
+  type PreviewDocumentItem,
+} from "@/components/documents/DocumentPreviewDialog";
+import {
+  DocumentHistoryDialog,
+  type DocumentVersionEntry,
+} from "@/components/documents/DocumentHistoryDialog";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useUploadSalesProyectoDocumentsModal } from "@/hooks/upload-sales-proyecto-documents-modal";
+import {
+  projectDocumentCounts,
+  projectDocumentFolders,
+} from "@/lib/project-document-folders";
+import { cn } from "@/lib/utils";
+
+type FolderId = Id<"document_folders">;
+type DocumentId = Id<"documentos">;
+
+type FolderItem = {
+  _id: FolderId;
+  nombre: string;
+  system_kind?: "project_root" | "document_type";
+  parent_folder_id?: FolderId;
+  sales_proyecto?: Id<"sales_projects">;
+  created_at: number;
+  updated_at?: number;
+};
+
+type DocumentItem = {
+  _id: DocumentId;
+  nombre: string;
+  descripcion: string;
+  type: string;
+  size?: number;
+  mime_type?: string;
+  url?: string | null;
+  folder_id?: FolderId;
+  uploaded_at?: number;
+  _creationTime: number;
+  sales_proyecto?: Id<"sales_projects">;
+  sales_transaccion_id?: Id<"sales_transacciones">;
+};
+
+type SalesTransaccionItem = {
+  _id: Id<"sales_transacciones">;
+  nombre_cliente?: string;
+  factura?: string;
+  codigo_referencia?: string;
+};
+
+type MenuTarget =
+  | { kind: "document"; item: DocumentItem }
+  | { kind: "folder"; item: FolderItem };
+
+const ROOT_VALUE = "root";
+const PAGE_SIZE = 25;
 
 export default function SalesDocumentosPage() {
-  const [searchTerm, setSearchTerm] = useState("");
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [documentToDelete, setDocumentToDelete] = useState<Id<"documentos"> | null>(null);
-  const [selectedProyecto, setSelectedProyecto] = useState<Id<"sales_projects"> | "">("");
-
-  // Queries
-  const proyectos = useQuery(api.sales_projects.getAll);
-  const documentos = useQuery(api.sales_documentos.getAll);
-  const transacciones = useQuery(api.sales_transacciones_queries.getAllWithDetails);
-
-  // Mutations
-  const deleteDocumentMutation = useMutation(api.sales_documentos.deleteDocument);
-
-  // Filter documents
-  const filteredDocumentos = documentos?.filter(doc => {
-    const matchesSearch = doc.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      doc.type.toLowerCase().includes(searchTerm.toLowerCase());
-
-    const matchesProyecto = !selectedProyecto || doc.sales_proyecto === selectedProyecto;
-
-    return matchesSearch && matchesProyecto;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get("search") || "");
+  const [currentFolderId, setCurrentFolderIdState] = useState<FolderId | undefined>(
+    () => (searchParams.get("folder") as FolderId | null) || undefined,
+  );
+  const [foldersOpen, setFoldersOpen] = useState(false);
+  const isCompact = useIsMobile();
+  const [selectedProject, setSelectedProject] = useState<string>(ROOT_VALUE);
+  const [selectedType, setSelectedType] = useState<string>(ROOT_VALUE);
+  const [viewMode, setViewModeState] = useState<"list" | "grid">(() =>
+    searchParams.get("view") === "grid" ? "grid" : "list",
+  );
+  const [selectedTarget, setSelectedTarget] = useState<MenuTarget | null>(null);
+  const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [renameDialogOpen, setRenameDialogOpen] = useState(false);
+  const [moveDialogOpen, setMoveDialogOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MenuTarget | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [folderDialogParentId, setFolderDialogParentId] = useState<FolderId | undefined>();
+  const [targetFolderId, setTargetFolderId] = useState<string>(ROOT_VALUE);
+  const [page, setPage] = useState(1);
+  const [previewState, setPreviewState] = useState<{ open: boolean; index: number }>({
+    open: false,
+    index: 0,
   });
+  const [historyDocument, setHistoryDocument] = useState<DocumentItem | null>(null);
+  const actionTriggerRef = useRef<HTMLElement | null>(null);
+  const invalidFolderToastRef = useRef<string | null>(null);
 
-  // Get transaction details for a document
-  const getTransactionForDoc = (transaccionId: Id<"sales_transacciones"> | undefined) => {
-    if (!transaccionId) return undefined;
-    return transacciones?.find(tx => tx._id === transaccionId);
+  useEffect(() => {
+    const urlFolder = (searchParams.get("folder") as FolderId | null) || undefined;
+    const urlSearch = searchParams.get("search") || "";
+    const urlView: "list" | "grid" = searchParams.get("view") === "grid" ? "grid" : "list";
+    setCurrentFolderIdState((current) => (current === urlFolder ? current : urlFolder));
+    setSearchTerm((current) => (current === urlSearch ? current : urlSearch));
+    setViewModeState((current) => (current === urlView ? current : urlView));
+  }, [searchParams]);
+
+  const setCurrentFolderId = (folderId?: FolderId) => {
+    setCurrentFolderIdState(folderId);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (folderId) next.set("folder", folderId);
+        else next.delete("folder");
+        return next;
+      },
+      { replace: true },
+    );
   };
 
-  const handleDelete = async () => {
-    if (!documentToDelete) return;
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value.trim()) next.set("search", value);
+        else next.delete("search");
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
+  const setViewMode = (mode: "list" | "grid") => {
+    setViewModeState(mode);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (mode === "grid") next.set("view", "grid");
+        else next.delete("view");
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const currentUser = useQuery(api.users.getCurrentUser);
+  const uploadModal = useUploadSalesProyectoDocumentsModal();
+  const metadata = useQuery(api.documentos.getSalesFileManagerMetadata);
+
+  const selectedSalesProjectId =
+    selectedProject !== ROOT_VALUE
+      ? (selectedProject as Id<"sales_projects">)
+      : undefined;
+
+  const documentsPage = useQuery(api.documentos.listFileManagerDocuments, {
+    folder_id: currentFolderId,
+    sales_proyecto: selectedSalesProjectId,
+    scope: "sales",
+    type: selectedType === ROOT_VALUE ? undefined : selectedType,
+    search: searchTerm,
+    page,
+    pageSize: PAGE_SIZE,
+  });
+  const historyRows = useQuery(
+    api.documentos.getDocumentHistory,
+    historyDocument ? { documento_id: historyDocument._id } : "skip",
+  );
+
+  const createFolder = useMutation(api.documentos.createFolder);
+  const renameFolder = useMutation(api.documentos.renameFolder);
+  const renameDocument = useMutation(api.documentos.renameDocument);
+  const moveFolder = useMutation(api.documentos.moveFolder);
+  const moveDocument = useMutation(api.documentos.moveDocument);
+  const deleteFolder = useMutation(api.documentos.deleteFolder);
+  const deleteDocument = useMutation(api.documentos.deleteDocument);
+  const generateUploadUrl = useMutation(api.documentos.generateUploadUrl);
+  const replaceDocumentFile = useMutation(api.documentos.replaceDocumentFile);
+
+  useEffect(() => {
+    setPage(1);
+  }, [currentFolderId, searchTerm, selectedProject, selectedType]);
+
+  useEffect(() => {
+    if (documentsPage && page !== documentsPage.page) {
+      setPage(documentsPage.page);
+    }
+  }, [documentsPage, page]);
+
+  const rawFolders = useMemo(
+    () => (metadata?.folders || []) as FolderItem[],
+    [metadata?.folders],
+  );
+
+  useEffect(() => {
+    if (!currentFolderId) {
+      invalidFolderToastRef.current = null;
+      return;
+    }
+    if (!metadata) return;
+    if (rawFolders.some((folder) => folder?._id === currentFolderId)) {
+      invalidFolderToastRef.current = null;
+      return;
+    }
+    if (invalidFolderToastRef.current !== currentFolderId) {
+      invalidFolderToastRef.current = currentFolderId;
+      toast.error("No se encontró la carpeta solicitada.");
+    }
+    setCurrentFolderIdState(undefined);
+    setSearchParams(
+      (prev) => {
+        if (!prev.has("folder")) return prev;
+        const next = new URLSearchParams(prev);
+        next.delete("folder");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [currentFolderId, metadata, rawFolders, setSearchParams]);
+  const selectedProjectRootId = useMemo(
+    () =>
+      selectedSalesProjectId
+        ? rawFolders.find(
+            (folder) =>
+              folder.sales_proyecto === selectedSalesProjectId &&
+              folder.system_kind === "project_root",
+          )?._id
+        : undefined,
+    [rawFolders, selectedSalesProjectId],
+  );
+
+  const folders = useMemo(() => {
+    if (!selectedSalesProjectId) return rawFolders;
+    const scoped = rawFolders.filter(
+      (folder) => folder.sales_proyecto === selectedSalesProjectId,
+    );
+    return projectDocumentFolders(scoped, selectedProjectRootId);
+  }, [rawFolders, selectedProjectRootId, selectedSalesProjectId]);
+
+  const documentos = (documentsPage?.documents || []) as DocumentItem[];
+  const previewItems = useMemo<PreviewDocumentItem[]>(
+    () =>
+      documentos.map((doc) => ({
+        id: doc._id,
+        name: doc.nombre,
+        url: doc.url,
+        mimeType: doc.mime_type,
+        type: doc.type,
+        size: doc.size,
+        subtitle: doc.descripcion || undefined,
+      })),
+    [documentos],
+  );
+
+  const projectById = useMemo(() => {
+    const map = new Map<string, string>();
+    metadata?.salesProjects?.forEach((project) => map.set(project._id, project.nombre));
+    return map;
+  }, [metadata?.salesProjects]);
+
+  const salesTransaccionesById = useMemo(() => {
+    const items = ((documentsPage?.salesTransacciones || []) as SalesTransaccionItem[]).filter(Boolean);
+    return new Map(items.map((tx) => [tx._id, tx]));
+  }, [documentsPage?.salesTransacciones]);
+
+  const folderById = useMemo(
+    () => new Map(folders.map((folder) => [folder._id, folder])),
+    [folders],
+  );
+
+  const folderItemCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    folders.forEach((folder) => {
+      const key = folder.parent_folder_id || ROOT_VALUE;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
+
+    const rawCounts = (metadata?.documentCountsByFolder || {}) as Record<string, number>;
+    const normalizedCounts = selectedProjectRootId
+      ? projectDocumentCounts(rawCounts, selectedProjectRootId)
+      : rawCounts;
+    Object.entries(normalizedCounts).forEach(([folderId, count]) => {
+      counts.set(folderId, (counts.get(folderId) || 0) + count);
+    });
+
+    return counts;
+  }, [folders, metadata?.documentCountsByFolder, selectedProjectRootId]);
+
+  const folderOptions = useMemo(() => flattenFolders(folders), [folders]);
+  const currentFolder = currentFolderId ? folderById.get(currentFolderId) : undefined;
+
+  const breadcrumbs = useMemo(() => {
+    const items: FolderItem[] = [];
+    let cursor = currentFolder;
+    while (cursor) {
+      items.unshift(cursor);
+      cursor = cursor.parent_folder_id ? folderById.get(cursor.parent_folder_id) : undefined;
+    }
+    return items;
+  }, [currentFolder, folderById]);
+
+  const documentTypes = documentsPage?.documentTypes || [];
+  const visibleFolders = useMemo(() => {
+    return folders
+      .filter((folder) => (folder.parent_folder_id || undefined) === currentFolderId)
+      .filter((folder) => normalize(folder.nombre).includes(normalize(searchTerm)))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }, [currentFolderId, folders, searchTerm]);
+
+  const canEditDocuments =
+    Boolean(currentUser?.role) &&
+    currentUser?.role !== "viewer" &&
+    currentUser?.role !== "almacenista";
+  const totalSize = documentsPage?.totalSize || 0;
+  const selectedTargetLabel = selectedTarget?.item.nombre || "";
+  const deleteDialogTarget = deleteTarget ?? selectedTarget;
+  const isLoading = !metadata || !documentsPage;
+  const hasFilters = Boolean(
+    searchTerm || selectedProject !== ROOT_VALUE || selectedType !== ROOT_VALUE,
+  );
+
+  const openDocumentPreview = (docId: DocumentId) => {
+    const index = documentos.findIndex((item) => item._id === docId);
+    setPreviewState({ open: true, index: Math.max(0, index) });
+  };
+
+  const startRename = (target: MenuTarget) => {
+    actionTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedTarget(target);
+    setDraftName(target.item.nombre);
+    setRenameDialogOpen(true);
+  };
+
+  const startMove = (target: MenuTarget) => {
+    actionTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedTarget(target);
+    const folderId =
+      target.kind === "document" ? target.item.folder_id : target.item.parent_folder_id;
+    setTargetFolderId(folderId || ROOT_VALUE);
+    setMoveDialogOpen(true);
+  };
+
+  const activeSalesProjectForCreation =
+    currentFolder?.sales_proyecto ?? selectedSalesProjectId;
+
+  const handleCreateFolder = async () => {
     try {
-      const doc = documentos?.find(d => d._id === documentToDelete);
-      if (!doc) return;
-
-      // 1. Delete from Convex database
-      await deleteDocumentMutation({ id: documentToDelete });
-
-
-      toast.success("Documento eliminado", {
-        description: "El documento se eliminó correctamente.",
+      await createFolder({
+        nombre: draftName,
+        parent_folder_id: folderDialogParentId ?? currentFolderId,
+        sales_proyecto: activeSalesProjectForCreation,
       });
-
-      setDeleteDialogOpen(false);
-      setDocumentToDelete(null);
+      setFolderDialogOpen(false);
+      setDraftName("");
+      setFolderDialogParentId(undefined);
+      toast.success("Carpeta creada");
     } catch (error) {
-      console.error("Error deleting document:", error);
-      toast.error("Error al eliminar", {
-        description: "No se pudo eliminar el documento.",
+      toast.error("No se pudo crear la carpeta", {
+        description: getErrorMessage(error),
       });
     }
   };
 
-  // const openDeleteDialog = (documentId: Id<"documentos">) => {
-  //   setDocumentToDelete(documentId);
-  //   setDeleteDialogOpen(true);
-  // };
-
-  const uploadModal = useUploadSalesDocumentsModal();
-
-  const handleUploadClick = () => {
-    // Open modal and let user select sales project and sales transaction
-    uploadModal.onOpen();
+  const handleCreateMoveFolder = async (name: string, parentFolderId?: FolderId) => {
+    try {
+      const folderId = await createFolder({
+        nombre: name,
+        parent_folder_id: parentFolderId,
+        sales_proyecto:
+          selectedTarget?.item && "sales_proyecto" in selectedTarget.item
+            ? selectedTarget.item.sales_proyecto
+            : activeSalesProjectForCreation,
+      });
+      toast.success("Carpeta creada");
+      return folderId;
+    } catch (error) {
+      toast.error("No se pudo crear la carpeta", {
+        description: getErrorMessage(error),
+      });
+    }
   };
 
+  const handleRename = async () => {
+    if (!selectedTarget) return;
+    try {
+      if (selectedTarget.kind === "folder") {
+        await renameFolder({ id: selectedTarget.item._id, nombre: draftName });
+      } else {
+        await renameDocument({ id: selectedTarget.item._id, nombre: draftName });
+      }
+      setRenameDialogOpen(false);
+      setDraftName("");
+      toast.success("Nombre actualizado");
+    } catch (error) {
+      toast.error("No se pudo renombrar", {
+        description: getErrorMessage(error),
+      });
+    }
+  };
+
+  const handleMove = async () => {
+    if (!selectedTarget) return;
+    const folderId = targetFolderId === ROOT_VALUE ? undefined : (targetFolderId as FolderId);
+    try {
+      if (selectedTarget.kind === "folder") {
+        await moveFolder({ id: selectedTarget.item._id, parent_folder_id: folderId });
+      } else {
+        await moveDocument({ id: selectedTarget.item._id, folder_id: folderId });
+      }
+      setMoveDialogOpen(false);
+      toast.success("Ubicación actualizada");
+    } catch (error) {
+      toast.error("No se pudo mover", {
+        description: getErrorMessage(error),
+      });
+    }
+  };
+
+  const requestDelete = (target: MenuTarget) => {
+    actionTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedTarget(target);
+    setDeleteTarget(target);
+  };
+
+  const restoreActionFocus = (event: Event) => {
+    if (actionTriggerRef.current?.isConnected) {
+      event.preventDefault();
+      actionTriggerRef.current.focus();
+    }
+    actionTriggerRef.current = null;
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      if (deleteTarget.kind === "folder") {
+        await deleteFolder({ id: deleteTarget.item._id });
+        if (currentFolderId === deleteTarget.item._id) setCurrentFolderId(undefined);
+        toast.success("Carpeta eliminada");
+      } else {
+        await deleteDocument({ id: deleteTarget.item._id });
+        toast.success("Documento eliminado");
+      }
+      setDeleteTarget(null);
+    } catch (error) {
+      toast.error("No se pudo eliminar", {
+        description:
+          deleteTarget.kind === "folder"
+            ? "La carpeta debe estar vacía antes de eliminarse."
+            : getErrorMessage(error),
+      });
+    }
+  };
+
+  const handleDownload = async (fileUrl: string, fileName: string) => {
+    try {
+      toast.loading("Descargando documento...", { id: "sales-global-download" });
+      const response = await fetch(fileUrl);
+      if (!response.ok) throw new Error("Error al descargar");
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(blobUrl);
+      toast.success("Documento descargado", { id: "sales-global-download" });
+    } catch (error) {
+      console.error("Error downloading file:", error);
+      toast.error("Error al descargar el documento", { id: "sales-global-download" });
+    }
+  };
+
+  const availableMoveFolders = useMemo(() => {
+    if (selectedTarget?.kind !== "folder") return folderOptions;
+    const blocked = new Set<string>([selectedTarget.item._id]);
+    collectDescendants(folders, selectedTarget.item._id, blocked);
+    return folderOptions.filter((option) => !blocked.has(option.id));
+  }, [folderOptions, folders, selectedTarget]);
 
   return (
-    <div className="bg-card min-h-screen">
-      <div className="max-w-full mx-auto py-8 text-left">
-        <div className="flex flex-col gap-4 px-4 sm:px-6 lg:px-12">
-          <div className="mb-6 flex flex-col gap-4 lg:mb-8 lg:flex-row lg:items-start lg:justify-between">
-            <div className="min-w-0">
-              <h1 className="text-3xl font-normal text-foreground mb-2">Documentos de Ventas</h1>
-              <p className="text-sm text-muted-foreground">
-                Gestiona los documentos asociados a las transacciones de ventas
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Button size="action" onClick={handleUploadClick} className="w-full sm:w-auto">
-                <Upload className="h-4 w-4" />
-                Subir documentos
-              </Button>
-            </div>
-          </div>
+    <TooltipProvider>
+      <div className="min-h-screen bg-card text-left">
+        <div className="border-b border-border px-4 py-6 sm:px-6 lg:px-12 lg:py-8">
+          <div className="flex flex-col gap-6">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
+              <div className="min-w-0">
+                <p className="mb-1 text-base text-muted-foreground">Gestión documental</p>
+                <h1 className="text-2xl font-normal text-foreground">Documentos de Ventas</h1>
+              </div>
 
-          {/* Search and Filter */}
-          <div className="mb-6 grid grid-cols-1 gap-4 lg:mb-8 md:grid-cols-2">
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-subtle-foreground h-5 w-5" aria-hidden="true" />
-              <Input
-                type="text"
-                placeholder="Buscar..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-12 rounded-none border-border-strong h-12"
-              />
+              <div className="w-full sm:w-auto">
+                <DocumentAddMenu
+                  dialogOpen={folderDialogOpen || uploadModal.isOpen}
+                  disabled={!canEditDocuments}
+                  onNewFolder={() => {
+                    setDraftName("");
+                    setFolderDialogParentId(undefined);
+                    setFolderDialogOpen(true);
+                  }}
+                  onUpload={() =>
+                    uploadModal.onOpen(
+                      activeSalesProjectForCreation,
+                      { folderId: currentFolderId },
+                    )
+                  }
+                />
+              </div>
             </div>
 
-            {/* Project Filter */}
-            <Select
-              value={selectedProyecto || undefined}
-              onValueChange={(value) => {
-                if (value === "clear") {
-                  setSelectedProyecto("");
-                } else {
-                  setSelectedProyecto(value as Id<"sales_projects">);
-                }
-              }}
-            >
-              <SelectTrigger className="rounded-none h-12">
-                <SelectValue placeholder="Todos los proyectos de ventas" />
-              </SelectTrigger>
-              <SelectContent>
-                {selectedProyecto && (
-                  <SelectItem value="clear">
-                    <span className="text-muted-foreground">Limpiar filtro</span>
-                  </SelectItem>
-                )}
-                {proyectos?.map((proyecto) => (
-                  <SelectItem key={proyecto._id} value={proyecto._id}>
-                    {proyecto.nombre}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="responsive-filters">
+              <div className="relative" data-viewer-readonly-allow="true">
+                <Search
+                  className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-subtle-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  value={searchTerm}
+                  onChange={(event) => handleSearchChange(event.target.value)}
+                  placeholder="Buscar por nombre, tipo o descripción"
+                  className="h-12 rounded-none border-border-strong pl-12"
+                />
+              </div>
+
+              <div data-viewer-readonly-allow="true">
+                <Select
+                  value={selectedProject}
+                  onValueChange={(value) => {
+                    setSelectedProject(value);
+                    setCurrentFolderId(undefined);
+                  }}
+                >
+                  <SelectTrigger className="h-12 rounded-none">
+                    <SelectValue placeholder="Proyecto de ventas" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ROOT_VALUE}>Todos los proyectos de ventas</SelectItem>
+                    {metadata?.salesProjects?.map((project) => (
+                      <SelectItem key={project._id} value={project._id}>
+                        {project.nombre}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div data-viewer-readonly-allow="true">
+                <Select value={selectedType} onValueChange={setSelectedType}>
+                  <SelectTrigger className="h-12 rounded-none">
+                    <SelectValue placeholder="Tipo" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ROOT_VALUE}>Todos los tipos</SelectItem>
+                    {documentTypes.map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {type}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <DocumentViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
+            </div>
           </div>
         </div>
 
-        {/* Table */}
-        <div className="mx-4 overflow-hidden border border-border rounded-none sm:mx-6 lg:mx-12">
-          <table className="block w-full table-fixed border-collapse md:table">
-            <colgroup className="hidden md:table-column-group">
-              <col className="w-[42%]" />
-              <col className="w-[24%]" />
-              <col className="w-[16%]" />
-              <col className="w-[18%]" />
-            </colgroup>
-            <thead className="hidden border-b border-border md:table-header-group">
-              <tr>
-                <th className="border-r border-border px-4 py-4 text-left text-sm font-normal text-muted-foreground lg:px-6">
-                  Documento
-                </th>
-                <th className="border-r border-border px-4 py-4 text-left text-sm font-normal text-muted-foreground lg:px-6">
-                  Cliente
-                </th>
-                <th className="border-r border-border px-4 py-4 text-left text-sm font-normal text-muted-foreground lg:px-6">
-                  Tipo
-                </th>
-                <th className="px-4 py-4 text-left text-sm font-normal text-muted-foreground lg:px-6">
-                  Transacción
-                </th>
-              </tr>
-            </thead>
-            <tbody className="block divide-y divide-border md:table-row-group">
-              {!documentos ? (
-                <tr className="block md:table-row">
-                  <td colSpan={4} className="block px-6 py-12 text-center text-muted-foreground md:table-cell">
-                    Cargando documentos...
-                  </td>
-                </tr>
-              ) : filteredDocumentos && filteredDocumentos.length === 0 ? (
-                <tr className="block md:table-row">
-                  <td colSpan={4} className="block px-6 py-12 text-center text-muted-foreground md:table-cell">
-                    No se encontraron documentos
-                  </td>
-                </tr>
-              ) : (
-                filteredDocumentos?.map((doc) => {
-                  const transaction = getTransactionForDoc(doc.sales_transaccion_id);
-                  return (
-                    <tr
-                      key={doc._id}
-                      className="block p-4 transition-colors hover:bg-background md:table-row md:p-0"
-                    >
-                      <td className="block pb-4 md:table-cell md:border-r md:border-border md:px-4 md:py-4 lg:px-6">
-                        <div className="flex min-w-0 items-start gap-3">
-                          <FileText className="mt-0.5 h-5 w-5 flex-none text-subtle-foreground" aria-hidden="true" />
-                          <div className="min-w-0">
-                            <div className="break-words text-sm font-medium text-foreground">
-                              {doc.nombre}
-                            </div>
-                            <div className="text-xs text-subtle-foreground">
-                              Subido el {formatDate(doc._creationTime, { day: "numeric", month: "long", fallback: "--" })}
-                            </div>
+        <div className="flex min-h-[calc(100vh-225px)]">
+          {!isCompact && (
+            <DocumentFolderSidebar
+              rootLabel="Biblioteca Ventas"
+              activeFolderId={currentFolderId}
+              folderOptions={folderOptions}
+              folderItemCount={folderItemCount}
+              foldersCount={folders.length}
+              metrics={[
+                { label: "Archivos", value: (documentsPage?.total || 0).toString() },
+                { label: "Carpetas", value: folders.length.toString() },
+                { label: "Almacenamiento", value: formatFileSize(totalSize) },
+              ]}
+              onFolderSelect={setCurrentFolderId}
+              visibleLimit={16}
+            />
+          )}
+
+          <Sheet open={foldersOpen && isCompact} onOpenChange={setFoldersOpen}>
+            <SheetContent side="left" className="flex w-full flex-col p-0 sm:max-w-sm">
+              <SheetHeader className="px-4 py-5">
+                <SheetTitle>Carpetas</SheetTitle>
+              </SheetHeader>
+              <DocumentFolderSidebar
+                rootLabel="Biblioteca Ventas"
+                activeFolderId={currentFolderId}
+                folderOptions={folderOptions}
+                folderItemCount={folderItemCount}
+                foldersCount={folders.length}
+                metrics={[]}
+                onFolderSelect={(id) => {
+                  setCurrentFolderId(id);
+                  setFoldersOpen(false);
+                }}
+                visibleLimit={folders.length}
+              />
+            </SheetContent>
+          </Sheet>
+
+          <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-12 lg:py-8">
+            <Button
+              variant="outline"
+              data-viewer-readonly-allow="true"
+              className="mb-4 min-h-11 lg:hidden"
+              onClick={() => setFoldersOpen(true)}
+            >
+              <FolderOpen className="mr-2 h-4 w-4" />
+              Carpetas
+            </Button>
+
+            <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="min-w-0">
+                <div
+                  className="mb-2 flex items-center gap-2 text-sm text-muted-foreground"
+                  data-viewer-readonly-allow="true"
+                >
+                  <button
+                    type="button"
+                    className="hover:text-foreground"
+                    onClick={() => setCurrentFolderId(undefined)}
+                  >
+                    Biblioteca
+                  </button>
+                  {breadcrumbs.map((folder) => (
+                    <span key={folder._id} className="flex min-w-0 items-center gap-2">
+                      <ChevronRight className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
+                      <button
+                        type="button"
+                        className="truncate hover:text-foreground"
+                        onClick={() => setCurrentFolderId(folder._id)}
+                      >
+                        {folder.nombre}
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <h2 className="text-3xl font-normal text-foreground">
+                  {currentFolder?.nombre || "Biblioteca de Ventas"}
+                </h2>
+              </div>
+
+              {hasFilters && (
+                <Button
+                  variant="ghost"
+                  data-viewer-readonly-allow="true"
+                  className="rounded-none text-muted-foreground"
+                  onClick={() => {
+                    handleSearchChange("");
+                    setSelectedProject(ROOT_VALUE);
+                    setSelectedType(ROOT_VALUE);
+                  }}
+                >
+                  Limpiar filtros
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+
+            {isLoading ? (
+              <div className="flex min-h-[360px] items-center justify-center text-muted-foreground">
+                Cargando documentos...
+              </div>
+            ) : visibleFolders.length === 0 && documentos.length === 0 ? (
+              <div className="flex min-h-[360px] flex-col items-center justify-center border border-dashed border-border-strong px-6 text-center">
+                <FolderOpen className="mb-4 h-10 w-10 text-subtle-foreground" aria-hidden="true" />
+                <h3 className="text-lg font-normal text-foreground">
+                  {hasFilters ? "No hay resultados" : "Esta ubicación está vacía"}
+                </h3>
+                <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                  {hasFilters
+                    ? "Ajusta la búsqueda o limpia los filtros para ver más documentos."
+                    : "Crea carpetas o sube documentos para organizar contratos, facturas y comprobantes de ventas."}
+                </p>
+                {!hasFilters && canEditDocuments && (
+                  <Button
+                    variant="outline"
+                    className="mt-6 rounded-none"
+                    onClick={() => {
+                      setDraftName("");
+                      setFolderDialogParentId(undefined);
+                      setFolderDialogOpen(true);
+                    }}
+                  >
+                    Crear carpeta
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <>
+                {viewMode === "list" ? (
+                  <div className="overflow-hidden border border-border">
+                    <table className="block w-full table-fixed border-collapse text-sm lg:table">
+                      <colgroup className="hidden lg:table-column-group">
+                        <col className="w-[30%]" />
+                        <col className="w-[18%]" />
+                        <col className="w-[16%]" />
+                        <col className="w-[12%]" />
+                        <col className="w-[12%]" />
+                        <col className="w-[12%]" />
+                      </colgroup>
+                      <thead className="hidden border-b border-border lg:table-header-group">
+                        <tr>
+                          <th className="h-12 px-4 text-left font-normal text-muted-foreground lg:px-6">Nombre</th>
+                          <th className="h-12 px-3 text-left font-normal text-muted-foreground">Proyecto</th>
+                          <th className="h-12 px-3 text-left font-normal text-muted-foreground">Cliente</th>
+                          <th className="h-12 px-3 text-left font-normal text-muted-foreground">Tipo</th>
+                          <th className="h-12 px-3 text-left font-normal text-muted-foreground">Modificado</th>
+                          <th className="h-12 px-2 text-right font-normal text-muted-foreground">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody className="block divide-y divide-border lg:table-row-group">
+                        {visibleFolders.map((folder) => (
+                          <tr key={folder._id} className="block p-4 hover:bg-background lg:table-row lg:p-0">
+                            <td className="block pb-3 lg:table-cell lg:px-6 lg:py-4">
+                              <button
+                                type="button"
+                                data-viewer-readonly-allow="true"
+                                className="flex min-w-0 items-center gap-3 text-left"
+                                onClick={() => setCurrentFolderId(folder._id)}
+                              >
+                                <Folder className="h-5 w-5 shrink-0 fill-muted-foreground text-foreground" aria-hidden="true" />
+                                <span className="min-w-0">
+                                  <span className="block break-words font-medium text-foreground">{folder.nombre}</span>
+                                  <span className="block truncate text-xs text-subtle-foreground">
+                                    {folderItemCount.get(folder._id) || 0} elementos
+                                  </span>
+                                </span>
+                              </button>
+                            </td>
+                            <td className="py-1 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
+                              {folder.sales_proyecto ? projectById.get(folder.sales_proyecto) || "Ventas" : "Biblioteca"}
+                            </td>
+                            <td className="hidden lg:table-cell lg:px-3 lg:py-4 text-muted-foreground">–</td>
+                            <td className="hidden lg:table-cell lg:px-3 lg:py-4 text-muted-foreground">Carpeta</td>
+                            <td className="hidden lg:table-cell lg:px-3 lg:py-4 text-muted-foreground">
+                              {formatDate(folder.updated_at || folder.created_at)}
+                            </td>
+                            <td className="block pt-2 lg:table-cell lg:px-2 lg:py-4">
+                              <InlineActions
+                                target={{ kind: "folder", item: folder }}
+                                canEdit={canEditDocuments && folder.system_kind !== "project_root"}
+                                onRename={startRename}
+                                onMove={startMove}
+                                onDelete={requestDelete}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+
+                        {documentos.map((doc) => {
+                          const transaction = doc.sales_transaccion_id
+                            ? salesTransaccionesById.get(doc.sales_transaccion_id)
+                            : undefined;
+
+                          return (
+                            <tr key={doc._id} className="block p-4 hover:bg-background lg:table-row lg:p-0">
+                              <td className="block pb-3 lg:table-cell lg:px-6 lg:py-4">
+                                <div className="flex min-w-0 items-start gap-3">
+                                  {getFileIcon(doc)}
+                                  <div className="min-w-0">
+                                    <button
+                                      type="button"
+                                      data-viewer-readonly-allow="true"
+                                      className="break-words text-left text-sm font-medium text-foreground hover:underline lg:line-clamp-2"
+                                      onClick={() => openDocumentPreview(doc._id)}
+                                    >
+                                      {doc.nombre}
+                                    </button>
+                                    <p className="line-clamp-2 break-words text-xs text-subtle-foreground">
+                                      {doc.descripcion || doc.type}
+                                    </p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-1 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
+                                {projectById.get(doc.sales_proyecto || "") || "--"}
+                              </td>
+                              <td className="py-1 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
+                                {transaction?.nombre_cliente || "--"}
+                              </td>
+                              <td className="py-1 lg:table-cell lg:px-3 lg:py-4">
+                                <Badge
+                                  variant="outline"
+                                  className={`${getDocumentTypeBadgeClass(doc.type)} rounded-none px-2 py-0.5 text-xs font-normal capitalize`}
+                                >
+                                  {doc.type || "--"}
+                                </Badge>
+                              </td>
+                              <td className="py-1 text-muted-foreground lg:table-cell lg:px-3 lg:py-4">
+                                {formatDate(doc.uploaded_at || doc._creationTime)}
+                              </td>
+                              <td className="block pt-2 lg:table-cell lg:px-2 lg:py-4">
+                                <div className="flex items-center justify-end gap-1">
+                                  {doc.url && (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        data-viewer-readonly-allow="true"
+                                        className="h-9 w-9 rounded-none"
+                                        aria-label={`Vista previa de ${doc.nombre}`}
+                                        onClick={() => openDocumentPreview(doc._id)}
+                                      >
+                                        <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        data-viewer-readonly-allow="true"
+                                        className="h-9 w-9 rounded-none"
+                                        aria-label={`Descargar ${doc.nombre}`}
+                                        onClick={() => handleDownload(doc.url!, doc.nombre)}
+                                      >
+                                        <Download className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                      </Button>
+                                    </>
+                                  )}
+                                  <InlineActions
+                                    target={{ kind: "document", item: doc }}
+                                    canEdit={canEditDocuments}
+                                    onHistory={() => setHistoryDocument(doc)}
+                                    onRename={startRename}
+                                    onMove={startMove}
+                                    onDelete={requestDelete}
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    {visibleFolders.map((folder) => (
+                      <div key={folder._id} className="min-h-32 border border-border p-4 text-left hover:bg-background">
+                        <div className="mb-6 flex items-center justify-between">
+                          <Folder className="h-8 w-8 fill-muted-foreground text-foreground" />
+                          <InlineActions
+                            target={{ kind: "folder", item: folder }}
+                            canEdit={canEditDocuments && folder.system_kind !== "project_root"}
+                            onRename={startRename}
+                            onMove={startMove}
+                            onDelete={requestDelete}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          data-viewer-readonly-allow="true"
+                          className="max-w-full truncate text-left font-medium text-foreground hover:underline"
+                          onClick={() => setCurrentFolderId(folder._id)}
+                        >
+                          {folder.nombre}
+                        </button>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {formatDate(folder.updated_at || folder.created_at)}
+                        </p>
+                      </div>
+                    ))}
+
+                    {documentos.map((doc) => (
+                      <div key={doc._id} className="min-h-40 border border-border p-4 hover:bg-background">
+                        <div className="mb-6 flex items-center justify-between">
+                          {getFileIcon(doc, "h-8 w-8")}
+                          <div className="flex items-center gap-1">
+                            {doc.url && (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  data-viewer-readonly-allow="true"
+                                  className="h-9 w-9 rounded-none"
+                                  aria-label={`Vista previa de ${doc.nombre}`}
+                                  onClick={() => openDocumentPreview(doc._id)}
+                                >
+                                  <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  data-viewer-readonly-allow="true"
+                                  className="h-9 w-9 rounded-none"
+                                  aria-label={`Descargar ${doc.nombre}`}
+                                  onClick={() => handleDownload(doc.url!, doc.nombre)}
+                                >
+                                  <Download className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                </Button>
+                              </>
+                            )}
+                            <InlineActions
+                              target={{ kind: "document", item: doc }}
+                              canEdit={canEditDocuments}
+                              onHistory={() => setHistoryDocument(doc)}
+                              onRename={startRename}
+                              onMove={startMove}
+                              onDelete={requestDelete}
+                            />
                           </div>
                         </div>
-                      </td>
-                      <td className="flex items-start justify-between gap-4 py-2 text-sm text-foreground md:table-cell md:border-r md:border-border md:px-4 md:py-4 lg:px-6">
-                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground md:hidden">
-                          Cliente
-                        </span>
-                        <span className="min-w-0 break-words text-right md:text-left">
-                          {transaction?.nombre_cliente || "-"}
-                        </span>
-                      </td>
-                      <td className="flex items-start justify-between gap-4 py-2 md:table-cell md:border-r md:border-border md:px-4 md:py-4 lg:px-6">
-                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground md:hidden">
-                          Tipo
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className={`${getDocumentTypeBadgeClass(
-                            doc.type
-                          )} max-w-full break-words px-3 py-1 text-xs font-normal capitalize rounded-none whitespace-normal`}
+                        <button
+                          type="button"
+                          data-viewer-readonly-allow="true"
+                          className="line-clamp-2 text-left font-medium text-foreground hover:underline"
+                          onClick={() => openDocumentPreview(doc._id)}
                         >
-                          {doc.type}
-                        </Badge>
-                      </td>
-                      <td className="flex items-start justify-between gap-4 pt-2 text-sm text-foreground md:table-cell md:px-4 md:py-4 lg:px-6">
-                        <span className="flex-none text-xs font-medium uppercase tracking-wide text-subtle-foreground md:hidden">
-                          Transacción
-                        </span>
-                        <span className="min-w-0 break-words text-right md:text-left">
-                          {transaction?.factura || transaction?.codigo_referencia || "-"}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                          {doc.nombre}
+                        </button>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <Badge variant="outline" className="rounded-none font-normal">
+                            {doc.type}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">{formatFileSize(doc.size)}</span>
+                        </div>
+                        <p className="mt-3 truncate text-xs text-muted-foreground">
+                          {projectById.get(doc.sales_proyecto || "") || "Sin proyecto"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-      {/* Delete Confirmation Dialog */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Eliminar documento?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta acción no se puede deshacer. El documento se eliminará permanentemente
-              del sistema y del almacenamiento.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setDocumentToDelete(null)}>
-              Cancelar
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                {documentsPage && (
+                  <PaginationControls
+                    page={documentsPage.page}
+                    pageSize={documentsPage.pageSize}
+                    total={documentsPage.total}
+                    totalPages={documentsPage.totalPages}
+                    onPageChange={setPage}
+                  />
+                )}
+              </>
+            )}
+          </main>
+        </div>
+
+        <Dialog open={folderDialogOpen} onOpenChange={setFolderDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="font-normal">Nueva carpeta</DialogTitle>
+              <DialogDescription>
+                Crea una carpeta dentro de{" "}
+                {(folderDialogParentId ? folderById.get(folderDialogParentId)?.nombre : currentFolder?.nombre) ||
+                  "Biblioteca"}
+                .
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="sales-global-folder-name">Nombre</Label>
+              <Input
+                id="sales-global-folder-name"
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+                className="rounded-none"
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" size="field" onClick={() => setFolderDialogOpen(false)}>
+                Cancelar
+              </Button>
+              <Button size="field" onClick={handleCreateFolder} disabled={!draftName.trim()}>
+                Crear carpeta
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={renameDialogOpen} onOpenChange={setRenameDialogOpen}>
+          <DialogContent onCloseAutoFocus={restoreActionFocus}>
+            <DialogHeader>
+              <DialogTitle className="font-normal">Renombrar</DialogTitle>
+              <DialogDescription>{selectedTargetLabel}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="sales-global-rename-name">Nombre</Label>
+              <Input
+                id="sales-global-rename-name"
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+                className="rounded-none"
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" className="rounded-none" onClick={() => setRenameDialogOpen(false)}>
+                Cancelar
+              </Button>
+              <Button className="rounded-none" onClick={handleRename} disabled={!draftName.trim()}>
+                Guardar
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <MoveLocationDialog
+          open={moveDialogOpen}
+          onOpenChange={setMoveDialogOpen}
+          onCloseAutoFocus={restoreActionFocus}
+          footerClassName="flex-col items-stretch gap-3 px-4 sm:flex-row sm:items-center sm:gap-0 sm:px-9"
+          itemName={selectedTargetLabel}
+          currentLocationId={
+            selectedTarget?.kind === "document"
+              ? selectedTarget.item.folder_id
+              : selectedTarget?.item.parent_folder_id
+          }
+          folders={folders}
+          folderOptions={availableMoveFolders}
+          targetFolderId={targetFolderId}
+          onTargetFolderChange={setTargetFolderId}
+          onMove={handleMove}
+          onCreateFolder={handleCreateMoveFolder}
+        />
+
+        <AlertDialog
+          open={Boolean(deleteTarget)}
+          onOpenChange={(open) => {
+            if (!open) setDeleteTarget(null);
+          }}
+        >
+          <AlertDialogContent onCloseAutoFocus={restoreActionFocus}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {deleteDialogTarget?.kind === "folder" ? "Eliminar carpeta" : "Eliminar documento"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {deleteDialogTarget?.kind === "folder"
+                  ? `Se eliminará la carpeta "${deleteDialogTarget.item.nombre}". La carpeta debe estar vacía para poder eliminarla.`
+                  : `Se eliminará el documento "${deleteDialogTarget?.item.nombre}". Esta acción no se puede deshacer.`}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setDeleteTarget(null)}>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={handleDelete}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              >
+                Eliminar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <DocumentPreviewDialog
+          open={previewState.open}
+          onOpenChange={(open) => setPreviewState((prev) => ({ ...prev, open }))}
+          items={previewItems}
+          initialIndex={previewState.index}
+        />
+
+        {historyDocument && (
+          <DocumentHistoryDialog
+            open={Boolean(historyDocument)}
+            onOpenChange={(open) => {
+              if (!open) setHistoryDocument(null);
+            }}
+            title={historyDocument.nombre}
+            subtitle="Historial de versiones y reemplazo de archivo"
+            currentFile={{
+              name: historyDocument.nombre,
+              url: historyDocument.url,
+              mimeType: historyDocument.mime_type,
+              typeLabel: historyDocument.type,
+              size: historyDocument.size,
+              updatedAt: historyDocument.uploaded_at || historyDocument._creationTime,
+            }}
+            versions={
+              historyRows
+                ? (historyRows.map((entry) => ({
+                    id: entry._id,
+                    name: entry.nombre,
+                    url: entry.url,
+                    mimeType: entry.mime_type,
+                    typeLabel: entry.type,
+                    size: entry.size,
+                    replacedAt: entry.replaced_at,
+                    replacedByName: entry.replaced_by_name,
+                  })) as DocumentVersionEntry[])
+                : undefined
+            }
+            canReplace={canEditDocuments}
+            onReplaceFile={async ({ file }) => {
+              const { storageId, contentType } = await uploadFileToConvexStorage(
+                file,
+                () => generateUploadUrl(),
+                DOCUMENT_UPLOAD_RULE,
+              );
+              await replaceDocumentFile({
+                id: historyDocument._id,
+                storage_id: storageId,
+                nombre: file.name,
+                size: file.size,
+                mime_type: contentType,
+              });
+              setHistoryDocument((current) =>
+                current
+                  ? {
+                      ...current,
+                      nombre: file.name,
+                      size: file.size,
+                      mime_type: contentType,
+                      uploaded_at: Date.now(),
+                    }
+                  : null,
+              );
+            }}
+          />
+        )}
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function PaginationControls({
+  page,
+  pageSize,
+  total,
+  totalPages,
+  onPageChange,
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+}) {
+  if (total <= pageSize) return null;
+  const firstItem = (page - 1) * pageSize + 1;
+  const lastItem = Math.min(page * pageSize, total);
+  const pages = getPaginationPages(page, totalPages);
+
+  return (
+    <div
+      data-viewer-readonly-allow="true"
+      className="mt-5 flex flex-col gap-3 border border-border px-4 py-3 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between"
+    >
+      <span>
+        Mostrando {firstItem}-{lastItem} de {total} documentos
+      </span>
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Página anterior"
+          className="h-9 w-9 rounded-none"
+          onClick={() => onPageChange(page - 1)}
+          disabled={page <= 1}
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </Button>
+        {pages.map((item, index) =>
+          item === "ellipsis" ? (
+            <span key={`${item}-${index}`} className="px-2 text-subtle-foreground">
+              ...
+            </span>
+          ) : (
+            <Button
+              key={item}
+              type="button"
+              variant={item === page ? "default" : "ghost"}
+              className="h-9 w-9 rounded-none px-0"
+              onClick={() => onPageChange(item)}
             >
-              Eliminar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              {item}
+            </Button>
+          ),
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Página siguiente"
+          className="h-9 w-9 rounded-none"
+          onClick={() => onPageChange(page + 1)}
+          disabled={page >= totalPages}
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
     </div>
   );
+}
+
+function InlineActions({
+  target,
+  canEdit,
+  onHistory,
+  onRename,
+  onMove,
+  onDelete,
+}: {
+  target: MenuTarget;
+  canEdit: boolean;
+  onHistory?: () => void;
+  onRename: (target: MenuTarget) => void;
+  onMove: (target: MenuTarget) => void;
+  onDelete: (target: MenuTarget) => void;
+}) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const pendingAction = useRef<(() => void) | null>(null);
+  const label = `Acciones ${target.kind === "folder" ? "de la carpeta" : "del archivo"} ${target.item.nombre}`;
+
+  if (!canEdit && !(target.kind === "document" && onHistory)) return null;
+
+  return (
+    <div className="flex items-center justify-end">
+      <Tooltip>
+        <DropdownMenu
+          onOpenChange={(open) => {
+            if (open) pendingAction.current = null;
+          }}
+        >
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={triggerRef}
+                type="button"
+                variant="ghost"
+                size="icon"
+                data-viewer-readonly-allow={target.kind === "document" && onHistory ? "true" : undefined}
+                className="h-11 w-11 shrink-0 rounded-none"
+                aria-label={label}
+              >
+                <MoreVertical className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="w-56 max-w-[calc(100vw-2rem)] rounded-none"
+            aria-label={label}
+            onCloseAutoFocus={(event) => {
+              const action = pendingAction.current;
+              pendingAction.current = null;
+              if (!action || !triggerRef.current?.isConnected) return;
+              event.preventDefault();
+              triggerRef.current.focus();
+              action();
+            }}
+          >
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+              Organizar
+            </DropdownMenuLabel>
+            <DropdownMenuGroup>
+              {onHistory && target.kind === "document" && (
+                <DropdownMenuItem
+                  className="min-h-11"
+                  data-viewer-readonly-allow="true"
+                  onSelect={() => {
+                    pendingAction.current = onHistory;
+                  }}
+                >
+                  <History className="h-4 w-4" aria-hidden="true" />
+                  {canEdit ? "Historial y reemplazo" : "Ver historial"}
+                </DropdownMenuItem>
+              )}
+              {canEdit && (
+                <>
+                  <DropdownMenuItem
+                    className="min-h-11"
+                    onSelect={() => {
+                      pendingAction.current = () => onRename(target);
+                    }}
+                  >
+                    <Edit3 className="h-4 w-4" aria-hidden="true" />
+                    Renombrar
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="min-h-11"
+                    onSelect={() => {
+                      pendingAction.current = () => onMove(target);
+                    }}
+                  >
+                    <FolderInput className="h-4 w-4" aria-hidden="true" />
+                    Mover
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuGroup>
+            {canEdit && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    pendingAction.current = () => onDelete(target);
+                  }}
+                  variant="destructive"
+                  className="min-h-11"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Eliminar
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
+function flattenFolders(folders: FolderItem[]) {
+  const byParent = new Map<string, FolderItem[]>();
+  folders.forEach((folder) => {
+    const key = folder.parent_folder_id || ROOT_VALUE;
+    const siblings = byParent.get(key) || [];
+    siblings.push(folder);
+    byParent.set(key, siblings);
+  });
+
+  byParent.forEach((siblings) => siblings.sort((a, b) => a.nombre.localeCompare(b.nombre, "es")));
+
+  const result: { id: FolderId; name: string; level: number }[] = [];
+  const walk = (parentId: string, level: number) => {
+    (byParent.get(parentId) || []).forEach((folder) => {
+      result.push({ id: folder._id, name: folder.nombre, level });
+      walk(folder._id, level + 1);
+    });
+  };
+
+  walk(ROOT_VALUE, 0);
+  return result;
+}
+
+function collectDescendants(folders: FolderItem[], folderId: FolderId, blocked: Set<string>) {
+  folders
+    .filter((folder) => folder.parent_folder_id === folderId)
+    .forEach((folder) => {
+      blocked.add(folder._id);
+      collectDescendants(folders, folder._id, blocked);
+    });
+}
+
+function getPaginationPages(page: number, totalPages: number) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const pages: Array<number | "ellipsis"> = [1];
+  const start = Math.max(2, page - 1);
+  const end = Math.min(totalPages - 1, page + 1);
+  if (start > 2) pages.push("ellipsis");
+  for (let item = start; item <= end; item += 1) {
+    pages.push(item);
+  }
+  if (end < totalPages - 1) pages.push("ellipsis");
+  pages.push(totalPages);
+  return pages;
+}
+
+function getFileIcon(doc: DocumentItem, className = "h-5 w-5 shrink-0") {
+  const text = `${doc.type} ${doc.nombre}`.toLowerCase();
+  if (text.includes("image") || text.match(/\.(png|jpg|jpeg|webp|gif)$/)) {
+    return <FileImage className={cn(className, "text-info")} />;
+  }
+  if (text.includes("sheet") || text.match(/\.(xls|xlsx|csv)$/)) {
+    return <FileSpreadsheet className={cn(className, "text-success")} />;
+  }
+  if (text.match(/\.(zip|rar|7z)$/)) {
+    return <FileArchive className={cn(className, "text-warning")} />;
+  }
+  if (text.includes("pdf") || text.includes("contrato") || text.includes("factura")) {
+    return <FileText className={cn(className, "text-danger")} />;
+  }
+  return <File className={cn(className, "text-muted-foreground")} />;
+}
+
+function formatDate(timestamp?: number) {
+  return formatDisplayDate(timestamp, { fallback: "--" });
+}
+
+function normalize(value: string) {
+  return value.toLowerCase().trim();
+}
+
+function getErrorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Intenta de nuevo.";
 }

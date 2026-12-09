@@ -1,0 +1,9 @@
+Hola, buenas tardes, Ro. Espero que te encuentres muy bien.
+
+Amplié el historial de cambios de la plataforma. Ahora puedes consultar desde la auditoría del proyecto quién hizo un cambio, cuándo ocurrió y qué valores se modificaron. También puedes buscar o filtrar los registros por acción, persona, módulo y fecha.
+
+Esta trazabilidad está disponible en partidas, transacciones y pagos, planos, proveedores, ingresos y registros de Ventas. En P&L agregué el historial de los movimientos OGC para consultar los valores antes y después de una corrección.
+
+Al reemplazar un comprobante OGC o un documento de Ingresos o Autorizaciones de Obra, puedes consultar las versiones anteriores y volver a abrirlas o descargarlas.
+
+Te adjunto capturas de la auditoría del proyecto, el historial de un movimiento OGC y las versiones de un comprobante.

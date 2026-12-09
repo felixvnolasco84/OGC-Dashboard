@@ -1,5 +1,11 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import {
+  parseBooleanParam,
+  parseEnumParam,
+  parseIntParam,
+} from "@/lib/deepLinks";
 import { MoreHorizontal, ScrollText, Settings2, Upload } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { isDispHonorarios } from "../../../convex/ogcClassificationRules";
@@ -64,20 +70,49 @@ import { ProjectProfitabilityView } from "./ProjectProfitabilityView";
 import { WorkInProgressView } from "./WorkInProgressView";
 import { toast } from "sonner";
 
+const PNL_TAB_IDS = ["pnl", "wip", "profitability"] as const;
+
 export default function ProfitAndLossPage() {
-  const [activeTab, setActiveTab] = useState<PnlTab>("pnl");
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
+  const defaultYear = useMemo(() => new Date().getFullYear(), []);
+  const defaultMonth = useMemo(() => new Date().getMonth() + 1, []);
+  const defaultLocation = DEFAULT_PROJECT_LOCATIONS[0].key;
+
+  const activeTab: PnlTab = parseEnumParam(searchParams.get("tab"), PNL_TAB_IDS, "pnl");
+  const periodYear = parseIntParam(searchParams.get("year"), 2000, 2100, defaultYear);
+  const cutoffMonth = parseIntParam(searchParams.get("month"), 1, 12, defaultMonth);
+  const ledgerOpen = parseBooleanParam(searchParams.get("ledger"));
+  const urlLocation = searchParams.get("location");
+
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [ledgerOpen, setLedgerOpen] = useState(false);
   const toolsTriggerRef = useRef<HTMLButtonElement>(null);
   const [isOgcUploadOpen, setIsOgcUploadOpen] = useState(false);
-  const [periodYear, setPeriodYear] = useState(() => new Date().getFullYear());
-  const [cutoffMonth, setCutoffMonth] = useState(() => new Date().getMonth() + 1);
   const [usdToMxn, setUsdToMxn] = useState(DEFAULT_USD_TO_MXN);
   const [eurToMxn, setEurToMxn] = useState(DEFAULT_EUR_TO_MXN);
   const [taxSettings, setTaxSettings] = useState(readTaxSettings);
-  const [locationFilter, setLocationFilter] = useState<string>(
-    DEFAULT_PROJECT_LOCATIONS[0].key,
-  );
+
+  const proyectos = useQuery(api.desarrollos.getAll) as DesarrolloOption[] | undefined;
+  const projectLocations = useQuery(api.project_locations.list);
+
+  const validLocations = useMemo(() => {
+    const keys = new Set<string>([ALL_PROJECT_LOCATIONS, NO_PROJECT_LOCATION, defaultLocation]);
+    for (const loc of projectLocations || []) {
+      keys.add(loc.key);
+    }
+    return keys;
+  }, [defaultLocation, projectLocations]);
+
+  const locationFilter =
+    urlLocation && (!projectLocations || validLocations.has(urlLocation))
+      ? urlLocation
+      : defaultLocation;
+
+  useEffect(() => {
+    if (!projectLocations || !urlLocation) return;
+    if (!validLocations.has(urlLocation)) {
+      updateParams({ location: null }, { replace: true });
+    }
+  }, [projectLocations, updateParams, urlLocation, validLocations]);
 
   const pnlQueryParams = useMemo<PnlQueryParams>(
     () => ({
@@ -104,8 +139,6 @@ export default function ProfitAndLossPage() {
     api.desarrollos.getProfitabilitySummary,
     activeTab === "pnl" ? "skip" : pnlQueryParams,
   ) as ProfitabilitySummary | undefined;
-  const proyectos = useQuery(api.desarrollos.getAll) as DesarrolloOption[] | undefined;
-  const projectLocations = useQuery(api.project_locations.list);
   const prepareLedger = useBackgroundReady(
     proyectos !== undefined &&
       projectLocations !== undefined &&
@@ -171,14 +204,43 @@ export default function ProfitAndLossPage() {
     applyTaxSettings({ ...taxSettings, [key]: value });
   };
 
+  const handleTabChange = (nextTab: PnlTab) => {
+    updateParams({ tab: nextTab === "pnl" ? null : nextTab }, { replace: true });
+  };
+
+  const handlePeriodYearChange = (nextYear: number) => {
+    updateParams(
+      { year: nextYear === defaultYear ? null : String(nextYear) },
+      { replace: true },
+    );
+  };
+
+  const handleCutoffMonthChange = (nextMonth: number) => {
+    updateParams(
+      { month: nextMonth === defaultMonth ? null : String(nextMonth) },
+      { replace: true },
+    );
+  };
+
+  const handleLocationChange = (nextLocation: string) => {
+    updateParams(
+      { location: nextLocation === defaultLocation ? null : nextLocation },
+      { replace: true },
+    );
+  };
+
+  const handleLedgerOpenChange = (open: boolean) => {
+    updateParams({ ledger: open ? "1" : null }, { replace: !open });
+  };
+
   const resetSettings = () => {
-    const now = new Date();
-    setPeriodYear(now.getFullYear());
-    setCutoffMonth(now.getMonth() + 1);
     setUsdToMxn(DEFAULT_USD_TO_MXN);
     setEurToMxn(DEFAULT_EUR_TO_MXN);
     applyTaxSettings(DEFAULT_TAX_SETTINGS);
-    setLocationFilter(DEFAULT_PROJECT_LOCATIONS[0].key);
+    updateParams(
+      { year: null, month: null, location: null },
+      { replace: true },
+    );
   };
 
   const focusToolsTrigger = (event: Event) => {
@@ -213,8 +275,8 @@ export default function ProfitAndLossPage() {
         usdToMxn={usdToMxn}
         eurToMxn={eurToMxn}
         taxSettings={taxSettings}
-        onPeriodYearChange={setPeriodYear}
-        onCutoffMonthChange={setCutoffMonth}
+        onPeriodYearChange={handlePeriodYearChange}
+        onCutoffMonthChange={handleCutoffMonthChange}
         onUsdToMxnChange={setUsdToMxn}
         onEurToMxnChange={setEurToMxn}
         onTaxSettingChange={updateTaxSetting}
@@ -224,7 +286,7 @@ export default function ProfitAndLossPage() {
         movements={ledgerMovements}
         proyectos={ledgerProjects}
         open={ledgerOpen}
-        onOpenChange={setLedgerOpen}
+        onOpenChange={handleLedgerOpenChange}
         onCloseAutoFocus={focusToolsTrigger}
       />
       <div className="max-w-full mx-auto space-y-6">
@@ -235,7 +297,8 @@ export default function ProfitAndLossPage() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  data-viewer-readonly-allow="true"
+                  onClick={() => handleTabChange(tab.id)}
                   className={cn(
                     "pb-4 text-base text-muted-foreground border-b-2 transition-colors",
                     activeTab === tab.id
@@ -248,7 +311,7 @@ export default function ProfitAndLossPage() {
               ))}
             </div>
             <div className="flex w-full flex-wrap items-center gap-2 pb-3 md:w-auto">
-              <Select value={locationFilter} onValueChange={setLocationFilter}>
+              <Select value={locationFilter} onValueChange={handleLocationChange}>
                 <SelectTrigger
                   aria-label="Filtrar Profit & Loss por ubicación"
                   size="action"
@@ -299,7 +362,7 @@ export default function ProfitAndLossPage() {
                   }}
                 >
                   <DropdownMenuLabel>Consultar</DropdownMenuLabel>
-                  <DropdownMenuItem onSelect={() => setLedgerOpen(true)}>
+                  <DropdownMenuItem onSelect={() => handleLedgerOpenChange(true)}>
                     <ScrollText aria-hidden="true" />
                     Movimientos OGC
                   </DropdownMenuItem>

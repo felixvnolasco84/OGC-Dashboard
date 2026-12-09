@@ -31,7 +31,7 @@ export const backfillPage = internalMutation({
         if (args.phase === "links") {
           if (!transaction.proveedor_id || !identityKey || transaction.payment_account_id) { counts.skipped++; continue; }
           const matches = (await ctx.db.query("payment_accounts")
-            .withIndex("by_scope_provider", q => q.eq("scope_key", scopeKey)
+            .withIndex("by_scope_provider_key", q => q.eq("scope_key", scopeKey)
               .eq("provider_id", transaction.proveedor_id!)).collect())
             .filter(account => account.status === "active" && accountMatchesSnapshot(account, transaction));
           if (matches.length === 1) {
@@ -78,7 +78,7 @@ export const backfillPage = internalMutation({
       if (!provider.banco && !provider.cuenta && !provider.clabe) { counts.skipped++; continue; }
       const scopeKeys = new Set<string>();
       const stats = await ctx.db.query("provider_project_stats")
-        .withIndex("by_provider", q => q.eq("provider_id", provider._id)).collect();
+        .withIndex("by_provider_project", q => q.eq("provider_id", provider._id)).collect();
       for (const stat of stats) {
         const project = await ctx.db.get(stat.proyecto_id);
         if (project) scopeKeys.add(paymentScopeKey(project));

@@ -57,7 +57,8 @@ describe("reviewed RFI transitions", () => {
     expect(f.list("rfi_history").map((h) => [h.action, h.old_value, h.new_value, h.actor_id])).toEqual([
       ["submitted_for_review", "draft", "pending_manager_review", "actor"], ["opened", "pending_manager_review", "open", "actor"],
     ]);
-    expect(f.scheduled).toHaveLength(0);
+    // Email dispatch scheduled for the manager review and the opening, nothing else.
+    expect(f.scheduled.map((s) => s[2].type)).toEqual(["submitted_for_review", "opened"]);
   });
 
   it("keeps multiple official responses, closes separately and preserves them on reopen", async () => {

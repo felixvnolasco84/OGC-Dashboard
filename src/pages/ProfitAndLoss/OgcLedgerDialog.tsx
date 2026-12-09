@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { OgcLedgerRow } from "./OgcLedgerRow";
+import { OgcMovementAuditSheet } from "./OgcMovementAuditSheet";
 import { createLedgerDraft, parseLedgerNumber } from "./pnlCalculations";
 import {
   LEDGER_TYPES,
@@ -97,6 +98,7 @@ function OgcLedgerDialogContent({
   const [typeFilter, setTypeFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [invoiceMovement, setInvoiceMovement] = useState<OgcLedgerMovement | null>(null);
+  const [auditMovement, setAuditMovement] = useState<OgcLedgerMovement | null>(null);
   const [tableScrollElement, setTableScrollElement] = useState<HTMLDivElement | null>(null);
 
   const categoryOptions = useMemo(() => {
@@ -476,6 +478,7 @@ function OgcLedgerDialogContent({
                             onOpenAction={openAction}
                             onUnreconcile={unreconcile}
                             onOpenInvoice={setInvoiceMovement}
+                            onOpenAudit={setAuditMovement}
                           />
                         );
                       })}
@@ -500,6 +503,12 @@ function OgcLedgerDialogContent({
           compact
         />
       )}
+
+      <OgcMovementAuditSheet
+        movement={auditMovement}
+        projectNameById={projectNameById}
+        onClose={() => setAuditMovement(null)}
+      />
 
       <Dialog open={!!action} onOpenChange={(next) => !next && closeAction()}>
         <DialogContent className="max-w-lg">

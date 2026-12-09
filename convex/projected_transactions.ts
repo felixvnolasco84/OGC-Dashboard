@@ -14,7 +14,7 @@ export const getByProject = query({
     await assertProjectionAccess(ctx, { kind: "expense", project_id: args.proyecto });
     const projections = await ctx.db
       .query("projected_transactions")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_partida", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     return projections.sort((a, b) => a.week_date - b.week_date);
@@ -28,7 +28,7 @@ export const getGroupedByWeek = query({
     await assertProjectionAccess(ctx, { kind: "expense", project_id: args.proyecto });
     const projections = await ctx.db
       .query("projected_transactions")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_partida", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     // Group by week_date and sum amounts
@@ -55,7 +55,7 @@ export const getCumulativeProjections = query({
     await assertProjectionAccess(ctx, { kind: "expense", project_id: args.proyecto });
     const projections = await ctx.db
       .query("projected_transactions")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_partida", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     // Group by week_date and sum amounts
@@ -121,7 +121,7 @@ export const deleteByProject = mutation({
     await assertProjectionAccess(ctx, { kind: "expense", project_id: args.proyecto });
     const projections = await ctx.db
       .query("projected_transactions")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_partida", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     for (const projection of projections) {

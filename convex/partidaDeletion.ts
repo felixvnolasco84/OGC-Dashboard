@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { getCurrentUserOrThrow, hasAdminAccess, canUserAccessDesarrollo } from "./permissions";
+import { diffFields, recordEntityHistory } from "./changeHistory";
 import { normalizeHierarchyText as normalize } from "./partidaRules";
 import { calculatePresupuestoMetrics } from "./presupuestoRules";
 import { calculateBudgetIndirectos, feeBudgetConvert } from "./indirectosBudget";
@@ -131,7 +132,7 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
   const target = await ctx.db.get(id);
   budget.charge(target);
   let records: { transactions: Doc<"transacciones">[]; pagos: Doc<"pagos">[] } | undefined;
-  if (!target) return { impact, project, target, selected: [] as Doc<"partidas">[], remaining: [] as Doc<"partidas">[], records };
+  if (!target) return { impact, project, target, selected: [] as Doc<"partidas">[], remaining: [] as Doc<"partidas">[], records, user };
   if (target.proyecto !== projectId) throw new ConvexError("La partida no pertenece al proyecto seleccionado.");
   impact.name = target.nivel === 1 ? target.nombre : target.nivel === 2 ? target.familia : (target.sub_partida || target.nombre);
   impact.nivel = target.nivel;
@@ -139,11 +140,11 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
   let selected: Doc<"partidas">[] = [];
   let remaining: Doc<"partidas">[] = [];
   try {
-    const partidas = await budget.collect(ctx.db.query("partidas").withIndex("by_proyecto", q => q.eq("proyecto", projectId)));
+    const partidas = await budget.collect(ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", projectId)));
     const root = partidaRootName(target);
     if (![1, 2, 3].includes(target.nivel) || !normalize(root) || !normalize(impact.name)) {
       impact.blockers.push("La jerarquía no es válida. Corrige el nivel y los nombres antes de eliminar.");
-      return { impact, project, target, selected, remaining, records };
+      return { impact, project, target, selected, remaining, records, user };
     }
     selected = partidas.filter(p => target.nivel === 1
       ? partidaRootName(p) === root
@@ -162,7 +163,7 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
     if (!Number.isFinite(project.honorarios_monto ?? 0) || partidas.some(p => (p.nivel === 1 || partidaRootName(p) === root) &&
       ![p.presupuesto_original, p.presupuesto_aprobado, p.pagado].every(Number.isFinite))) {
       impact.blockers.push("El presupuesto contiene importes no válidos que requieren conciliación.");
-      return { impact, project, target, selected, remaining, records };
+      return { impact, project, target, selected, remaining, records, user };
     }
     const roots = partidas.filter(p => p.nivel === 1 && p.nombre === root);
     const families = partidas.filter(p => p.nivel === 2 && partidaRootName(p) === root && p.familia === target.familia);
@@ -205,7 +206,7 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
       if (sources.length) {
         impact.blockers.push(`La partida es el origen de un concepto automático: ${sources.map(c => FEE_CONCEPT_LABELS[c.concepto]).join(", ")}. Desactiva ese cálculo o cambia su partida en Editar proyecto antes de eliminarla.`);
         impact.expectedScope = "";
-        return { impact, project, target, selected, remaining, records };
+        return { impact, project, target, selected, remaining, records, user };
       }
       const transactions = await budget.collect(ctx.db.query("transacciones").withIndex("by_proyecto", q => q.eq("proyecto", projectId)));
       const pagos: Doc<"pagos">[] = [];
@@ -221,7 +222,7 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
       catch (error) {
         impact.blockers.push(error instanceof Error ? error.message : "No se puede recalcular el cargo automático después de eliminar.");
         impact.expectedScope = "";
-        return { impact, project, target, selected, remaining, records };
+        return { impact, project, target, selected, remaining, records, user };
       }
       impact.expectedScope = JSON.stringify([impact.expectedScope, canonicalFeeConcepts(project.fee_concepts), partidas,
         [...transactions].sort((a,b) => a._id.localeCompare(b._id)), [...pagos].sort((a,b) => a._id.localeCompare(b._id))]);
@@ -234,7 +235,7 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
     if (![...Object.values(impact.budget.before), ...Object.values(impact.budget.after)].every(Number.isFinite)) {
       impact.budget = null;
       impact.blockers.push("Los importes exceden el rango de cálculo válido. Corrige el presupuesto antes de eliminar.");
-      return { impact, project, target, selected, remaining, records };
+      return { impact, project, target, selected, remaining, records, user };
     }
     const references = Object.fromEntries(Object.keys(labels).map(key => [key, new Set<string>()])) as Record<Category, Set<string>>;
     const add = <T extends { _id: string }>(category: Category, rows: T[], predicate: (row: T) => boolean = () => true) => {
@@ -304,9 +305,9 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
           : p.nivel === 3 && normalize(p.familia) === normalize(familia) && normalize(p.sub_partida || p.nombre) === normalize(sub));
       return selected.some(matches) && !remaining.some(matches);
     };
-    const details = await budget.collect(ctx.db.query("programa_obra_detalle").withIndex("by_proyecto", q => q.eq("proyecto", projectId)));
+    const details = await budget.collect(ctx.db.query("programa_obra_detalle").withIndex("by_proyecto_partida_familia", q => q.eq("proyecto", projectId)));
     add("programacion", details, d => removesName(d.partida) || removesName(d.partida, d.familia) || (d.nivel === 3 && removesName(d.partida, d.familia, d.subpartida || "")));
-    add("historial", await budget.collect(ctx.db.query("programa_obra_avance_historial").withIndex("by_proyecto", q => q.eq("proyecto", projectId))), h => removesName(h.partida) || removesName(h.partida, h.familia));
+    add("historial", await budget.collect(ctx.db.query("programa_obra_avance_historial").withIndex("by_proyecto_created", q => q.eq("proyecto", projectId))), h => removesName(h.partida) || removesName(h.partida, h.familia));
     // A requisition/RFI references its root by ID and children by name.
     for (const parent of roots.filter(p => !ids.has(p._id))) {
       add("requisiciones", await budget.collect(ctx.db.query("requisicion_items").withIndex("by_partida", q => q.eq("partida_id", parent._id))), i =>
@@ -317,7 +318,7 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
     }
     add("subcontratistas", await budget.collect(ctx.db.query("subcontratistas").withIndex("by_proyecto", q => q.eq("proyecto", projectId))), s =>
       !s.partida_id && Boolean(s.partida_nombre) && removesName(s.partida_nombre!));
-    add("proyecciones", await budget.collect(ctx.db.query("projected_transactions").withIndex("by_proyecto", q => q.eq("proyecto", projectId))), p => removesName(p.partida));
+    add("proyecciones", await budget.collect(ctx.db.query("projected_transactions").withIndex("by_proyecto_partida", q => q.eq("proyecto", projectId))), p => removesName(p.partida));
     for (const key of Object.keys(labels) as Category[]) {
       impact.counts[key] = references[key].size;
       if (impact.counts[key]) impact.blockers.push(`${impact.counts[key]} ${labels[key]}`);
@@ -333,7 +334,7 @@ async function inspect(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrol
     impact.expectedScope = "";
     impact.blockers.push("El volumen de datos excede el límite de verificación segura. No se eliminará ningún registro; solicita una revisión del presupuesto.");
   }
-  return { impact, project, target, selected, remaining, records };
+  return { impact, project, target, selected, remaining, records, user };
 }
 
 export async function analyzePartidaDeletion(ctx: Context, id: Id<"partidas">, projectId: Id<"desarrollos">) {
@@ -343,13 +344,32 @@ export async function analyzePartidaDeletion(ctx: Context, id: Id<"partidas">, p
 // Call only with the raw mutation context: all derived updates below are
 // explicit, atomic and run once, rather than once per deleted document.
 export async function executePartidaDeletion(ctx: MutationCtx, id: Id<"partidas">, projectId: Id<"desarrollos">, expectedScope?: string) {
-  const { impact, project, target, selected, remaining, records } = await inspect(ctx, id, projectId);
+  const { impact, project, target, selected, remaining, records, user } = await inspect(ctx, id, projectId);
   if (impact.status === "missing") return { status: "already_deleted" as const, deletedIds: [] as Id<"partidas">[], removedFilters: { partidas: [] as string[], familias: [] as string[] } };
   if (!impact.canDelete) throw new ConvexError(impact.blockers.join("\n"));
   if (expectedScope !== undefined && impact.expectedScope !== expectedScope) {
     throw new ConvexError("El presupuesto cambió después de la revisión. Revisa el nuevo alcance y vuelve a confirmar.");
   }
   const root = partidaRootName(target!);
+  const entityLabel = [
+    target!.partida_nombre || target!.nombre,
+    target!.nivel > 1 ? target!.familia : "",
+    target!.nivel === 3 ? target!.sub_partida : "",
+  ].filter(Boolean).join(" › ");
+  await recordEntityHistory(ctx, {
+    entity_type: "partida",
+    entity_id: String(id),
+    entity_label: entityLabel || target!.nombre,
+    proyecto: projectId,
+    action: "deleted",
+    reason: selected.length > 1 ? `Eliminación en cascada (${selected.length} conceptos)` : undefined,
+    changes: diffFields(
+      target!,
+      {},
+      ["presupuesto_original", "presupuesto_aprobado", "pagado"],
+    ),
+    actor: user,
+  });
   const proposedProject = withoutDeletedExclusions(project, new Set(selected.map(p => String(p._id))));
   if (impact.exclusionCleanup?.shared) await ctx.db.patch(projectId, { excluded_partidas_honorarios: proposedProject.excluded_partidas_honorarios });
   if (impact.exclusionCleanup?.concepts.length) await ctx.db.patch(projectId, { fee_concepts: proposedProject.fee_concepts });

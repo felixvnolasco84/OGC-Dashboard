@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { useQuery } from "convex/react";
+import { History } from "lucide-react";
+import { EntityHistoryTimeline } from "@/components/history/EntityHistoryTimeline";
+import type { TimelineHistoryItem } from "@/components/history/historyTypes";
 import { api } from "../../../../convex/_generated/api";
 import {
   safeJsonParse,
@@ -16,16 +19,6 @@ type ProgressPayload = {
   actual_finish?: string;
 };
 
-const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("es-MX", {
-  timeZone: "America/Mexico_City",
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-const DATE_FORMATTER = new Intl.DateTimeFormat("es-MX", {
-  timeZone: "America/Mexico_City",
-});
-
 function ActivityHistoryContent({
   model,
   activity,
@@ -40,60 +33,76 @@ function ActivityHistoryContent({
   const events =
     history?.events ?? model.events.filter((e) => e.activity_id === activity._id);
 
+  const items: TimelineHistoryItem[] = [
+    ...events.map((e) => {
+      const payload =
+        e.type === "progress"
+          ? safeJsonParse<ProgressPayload>(e.payload_json, {})
+          : null;
+
+      const changes = payload
+        ? [
+            {
+              field: "progress",
+              fieldLabel: "Avance",
+              oldValue: `${payload.old_progress ?? 0}%`,
+              newValue: `${payload.progress ?? 0}%`,
+            },
+            {
+              field: "actual_start",
+              fieldLabel: "Inicio real",
+              oldValue: payload.old_actual_start ?? "Sin fecha",
+              newValue: payload.actual_start ?? "Sin fecha registrada",
+            },
+            ...(payload.actual_finish || payload.old_actual_finish
+              ? [
+                  {
+                    field: "actual_finish",
+                    fieldLabel: "Terminación real",
+                    oldValue: payload.old_actual_finish ?? "Sin fecha",
+                    newValue: payload.actual_finish ?? "Sin fecha",
+                  },
+                ]
+              : []),
+          ]
+        : undefined;
+
+      return {
+        id: e._id,
+        action: e.type,
+        actionLabel: e.type === "progress" ? "Avance" : "Evento de ejecución",
+        tone: "info" as const,
+        icon: History,
+        title: e.reason || "Actualización de actividad",
+        subtitle: e.execution_date ? `Avance al día: ${e.execution_date}` : undefined,
+        actorName: e.actor_name,
+        timestamp: e.created_at,
+        changes,
+      };
+    }),
+    ...(history?.legacy ?? []).map((e) => ({
+      id: `legacy-${e._id}`,
+      action: "legacy_progress",
+      actionLabel: "Historial agregado (familia)",
+      tone: "neutral" as const,
+      icon: History,
+      title: `Avance agregado ${e.old_value ?? 0}% → ${e.new_value}%`,
+      subtitle: e.execution_date ? `Ejecución ${e.execution_date}` : undefined,
+      entityBadge: "Familia",
+      actorName: e.changed_by_name ?? "Usuario",
+      timestamp: e.created_at,
+    })),
+  ].sort((a, b) => b.timestamp - a.timestamp);
+
   return (
-    <>
-      {events.map((e) => {
-        const payload =
-          e.type === "progress"
-            ? safeJsonParse<ProgressPayload>(e.payload_json, {})
-            : null;
-        return (
-          <div
-            key={e._id}
-            className="mt-2 border-b border-border pb-2 text-xs"
-          >
-            <p>{e.reason}</p>
-            <p className="text-muted-foreground">
-              Capturado por {e.actor_name} ·{" "}
-              {DATE_TIME_FORMATTER.format(e.created_at)}
-            </p>
-            {e.execution_date && <p>Avance al día: {e.execution_date}</p>}
-            {payload && (
-              <>
-                <p>
-                  {payload.old_progress} % → {payload.progress} %
-                </p>
-                <p>
-                  Inicio real: {payload.old_actual_start ?? "Sin fecha"} →{" "}
-                  {payload.actual_start ?? "Sin fecha registrada"}
-                </p>
-                {(payload.actual_finish || payload.old_actual_finish) && (
-                  <p>
-                    Terminación real:{" "}
-                    {payload.old_actual_finish ?? "Sin fecha"} →{" "}
-                    {payload.actual_finish ?? "Sin fecha"}
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-        );
-      })}
-      {!!history?.legacy.length && (
-        <>
-          <p className="mt-3 text-xs font-medium">
-            Historial agregado de la familia
-          </p>
-          {history.legacy.map((e) => (
-            <p className="mt-2 text-xs" key={e._id}>
-              {e.old_value ?? 0} % → {e.new_value} % · Ejecución{" "}
-              {e.execution_date ?? "desconocida"} · Capturado por{" "}
-              {e.changed_by_name} el {DATE_FORMATTER.format(e.created_at)}
-            </p>
-          ))}
-        </>
-      )}
-    </>
+    <div className="mt-3">
+      <EntityHistoryTimeline
+        items={items}
+        compact
+        loading={history === undefined && events.length === 0}
+        emptyMessage="Sin historial registrado para esta actividad."
+      />
+    </div>
   );
 }
 

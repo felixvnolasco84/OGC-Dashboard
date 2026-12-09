@@ -18,7 +18,7 @@ export async function executionContext(ctx: Pick<Ctx, "db">, proyecto: Id<"desar
     ctx.db.query("programa_obra_fronts").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
     ctx.db.query("programa_obra_dependencies").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
     ctx.db.query("programa_obra_requirements").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
-    ctx.db.query("programa_obra_permissions").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
+    ctx.db.query("programa_obra_permissions").withIndex("by_proyecto_user", (q) => q.eq("proyecto", proyecto)).collect(),
   ]);
   return { config, activities, fronts, dependencies, requirements, permissions, calendar: config ? { weekdays: config.weekdays, holidays: config.holidays } : DEFAULT_PROGRAM_CALENDAR };
 }
@@ -99,11 +99,11 @@ export const getExecutionProgram = query({
     const user = await access(ctx, proyecto);
     const [context, schedules, details, exceptions, events, revisions, project, allUsers] = await Promise.all([
       executionContext(ctx, proyecto),
-      ctx.db.query("programa_obra").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
-      ctx.db.query("programa_obra_detalle").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
+      ctx.db.query("programa_obra").withIndex("by_proyecto_partida", (q) => q.eq("proyecto", proyecto)).collect(),
+      ctx.db.query("programa_obra_detalle").withIndex("by_proyecto_partida_familia", (q) => q.eq("proyecto", proyecto)).collect(),
       ctx.db.query("programa_obra_exceptions").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
       ctx.db.query("programa_obra_events").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).order("desc").take(100),
-      ctx.db.query("programa_obra_revisions").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).order("desc").take(20),
+      ctx.db.query("programa_obra_revisions").withIndex("by_proyecto_kind", (q) => q.eq("proyecto", proyecto)).order("desc").take(20),
       ctx.db.get(proyecto), ctx.db.query("users").collect(),
     ]);
     const permission = context.permissions.find((p) => p.user_id === user._id);
@@ -129,7 +129,7 @@ export const initializeExecutionProgram = mutation({
     if (!context.config) await ctx.db.insert("programa_obra_config", { proyecto, enabled: false, version: 0, ...DEFAULT_PROGRAM_CALENDAR });
     let front = context.fronts.find((f) => f.name === "General" && !f.archived)?._id;
     if (!front) front = await ctx.db.insert("programa_obra_fronts", { proyecto, name: "General", archived: false });
-    const details = await ctx.db.query("programa_obra_detalle").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect();
+    const details = await ctx.db.query("programa_obra_detalle").withIndex("by_proyecto_partida_familia", (q) => q.eq("proyecto", proyecto)).collect();
     let created = 0;
     for (const detail of details.filter((d) => d.nivel === 2 && d.orden != null && !d.archived)) {
       if (context.activities.some((a) => a.detalle_id === detail._id)) continue;
@@ -155,14 +155,14 @@ export const configureExecutionProgram = mutation({
     if (args.enabled) {
       const active = context.activities.filter((a) => !a.archived);
       if (!active.length || active.some((a) => !a.responsible_id)) throw new Error("Asigna un responsable a cada actividad antes de activar.");
-      const details = await ctx.db.query("programa_obra_detalle").withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto)).collect();
+      const details = await ctx.db.query("programa_obra_detalle").withIndex("by_proyecto_partida_familia", (q) => q.eq("proyecto", args.proyecto)).collect();
       if (details.some((d) => d.nivel === 2 && d.orden != null && !d.archived && !active.some((a) => a.detalle_id === d._id))) throw new Error("Incorpora todas las familias visibles antes de activar las reglas.");
       topologicalActivities(active, context.dependencies);
       for (const a of active) await eligibleUser(ctx, args.proyecto, a.responsible_id!);
     }
     if (!context.config.enabled && args.enabled) {
-      const details = await ctx.db.query("programa_obra_detalle").withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto)).collect();
-      const schedules = await ctx.db.query("programa_obra").withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto)).collect();
+      const details = await ctx.db.query("programa_obra_detalle").withIndex("by_proyecto_partida_familia", (q) => q.eq("proyecto", args.proyecto)).collect();
+      const schedules = await ctx.db.query("programa_obra").withIndex("by_proyecto_partida", (q) => q.eq("proyecto", args.proyecto)).collect();
       await ctx.db.insert("programa_obra_revisions", { proyecto: args.proyecto, kind: "baseline", actor_id: user._id, created_at: Date.now(), reason, version: args.version, snapshot_json: JSON.stringify({ activities: context.activities, details: details.map((d) => ({ id: d._id, weight: d.peso })), schedules: schedules.map((s) => ({ id: s._id, weight: s.peso })), calendar }) });
     }
     await ctx.db.patch(context.config._id, { ...calendar, enabled: args.enabled, version: args.version + 1 });
@@ -322,9 +322,9 @@ export const getExecutionSources = query({
     const user = await access(ctx, proyecto);
     const [requisitions, rfis, drawings, documents] = await Promise.all([
       ctx.db.query("requisiciones").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
-      ctx.db.query("rfis").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
-      ctx.db.query("planos").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
-      ctx.db.query("documentos").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
+      ctx.db.query("rfis").withIndex("by_proyecto_number", (q) => q.eq("proyecto", proyecto)).collect(),
+      ctx.db.query("planos").withIndex("by_proyecto_created", (q) => q.eq("proyecto", proyecto)).collect(),
+      ctx.db.query("documentos").withIndex("by_proyecto_uploaded", (q) => q.eq("proyecto", proyecto)).collect(),
     ]);
     return [
       ...requisitions.map((r) => ({ id: String(r._id), type: "requisicion" as const, name: `${r.fecha_solicitud} · ${r.descripcion || r.tipo} · ${r.status_entrega || "Pendiente"}` })),

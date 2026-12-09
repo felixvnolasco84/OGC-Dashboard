@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Doc } from "../../../convex/_generated/dataModel";
@@ -14,12 +14,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DocumentPreviewDialog, type PreviewDocumentItem } from "@/components/documents/DocumentPreviewDialog";
+import { formatDateTime, formatFileSize } from "@/lib/format";
 import {
   OGC_INVOICE_FILE_ACCEPT,
   uploadOgcInvoiceProof,
   validateOgcInvoiceFile,
 } from "@/lib/ogcInvoiceEvidence";
-import { ExternalLink, FileText, Loader2 } from "lucide-react";
+import { Download, Eye, FileText, History, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 export type InvoiceEvidenceMovement = Pick<
@@ -49,20 +51,56 @@ export function OgcInvoiceEvidenceDialog({
   const [file, setFile] = useState<File | null>(null);
   const [removeProof, setRemoveProof] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewIndex, setPreviewIndex] = useState(0);
   const generateUploadUrl = useMutation(api.ogc_movimientos.generateUploadUrl);
   const setInvoiceEvidence = useMutation(api.ogc_movimientos.setInvoiceEvidence);
   const proofUrl = useQuery(
     api.ogc_movimientos.getInvoiceProofUrl,
     open && movement.factura_comprobante ? { movimiento_id: movement._id } : "skip",
   );
+  const proofHistory = useQuery(
+    api.ogc_movimientos.getInvoiceProofHistory,
+    open ? { movimiento_id: movement._id } : "skip",
+  );
   const active = !movement.status || movement.status === "activo";
   const canEdit = active && canManageIngresos;
+
+  const previewItems = useMemo<PreviewDocumentItem[]>(() => {
+    const items: PreviewDocumentItem[] = [];
+    if (movement.factura_comprobante) {
+      items.push({
+        id: movement._id,
+        name: movement.factura_comprobante.nombre,
+        url: proofUrl || null,
+        mimeType: movement.factura_comprobante.type,
+        size: movement.factura_comprobante.size,
+        subtitle: reference ? `Folio ${reference} · Vigente` : "Versión vigente",
+      });
+    }
+    for (const version of proofHistory ?? []) {
+      items.push({
+        id: version._id,
+        name: version.nombre,
+        url: version.url,
+        mimeType: version.type,
+        size: version.size,
+        subtitle: `Reemplazado ${formatDateTime(version.replaced_at, {
+          timeZone: "America/Mexico_City",
+        })} por ${version.replaced_by_name}${
+          version.referencia ? ` · Folio ${version.referencia}` : ""
+        }`,
+      });
+    }
+    return items;
+  }, [movement._id, movement.factura_comprobante, proofHistory, proofUrl, reference]);
 
   useEffect(() => {
     if (isControlled && controlledOpen) {
       setReference(movement.factura_referencia || "");
       setFile(null);
       setRemoveProof(false);
+      setPreviewIndex(0);
     }
   }, [controlledOpen, isControlled, movement._id, movement.factura_referencia]);
 
@@ -80,6 +118,7 @@ export function OgcInvoiceEvidenceDialog({
       setReference(movement.factura_referencia || "");
       setFile(null);
       setRemoveProof(false);
+      setPreviewIndex(0);
     }
     setOpen(next);
   };
@@ -124,6 +163,7 @@ export function OgcInvoiceEvidenceDialog({
   if (movement.tipo !== "ingreso") return null;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={changeOpen}>
       {!hideTrigger && (
         <DialogTrigger asChild>
@@ -131,7 +171,8 @@ export function OgcInvoiceEvidenceDialog({
             type="button"
             variant="outline"
             size="sm"
-            className={compact ? "h-7 max-w-[180px] text-xs" : "max-w-full"}
+            data-viewer-readonly-allow="true"
+            className={compact ? "h-7 max-w-[180px] rounded-none text-xs" : "max-w-full rounded-none"}
             title={
               movement.factura_referencia ||
               (canEdit ? "Agregar factura" : "Ver factura")
@@ -148,7 +189,7 @@ export function OgcInvoiceEvidenceDialog({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent data-square-modal="" className="max-w-lg">
+      <DialogContent data-square-modal="" className="max-h-[88vh] max-w-lg overflow-y-auto rounded-none">
         <DialogHeader>
           <DialogTitle>Factura del ingreso OGC</DialogTitle>
           <DialogDescription>
@@ -165,6 +206,7 @@ export function OgcInvoiceEvidenceDialog({
               value={reference}
               onChange={(event) => setReference(event.target.value)}
               maxLength={120}
+              className="rounded-none"
               disabled={!canEdit || saving}
             />
           </div>
@@ -177,20 +219,26 @@ export function OgcInvoiceEvidenceDialog({
                 {movement.factura_comprobante.nombre}
               </span>
               {proofUrl && (
-                <a
-                  href={proofUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 underline"
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-viewer-readonly-allow="true"
+                  className="rounded-none"
+                  onClick={() => {
+                    setPreviewIndex(0);
+                    setPreviewOpen(true);
+                  }}
                 >
-                  <ExternalLink className="h-4 w-4" /> Abrir
-                </a>
+                  <Eye className="h-4 w-4" /> Vista previa
+                </Button>
               )}
               {canEdit && (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="rounded-none"
                   disabled={saving}
                   onClick={() => {
                     setRemoveProof(true);
@@ -207,6 +255,7 @@ export function OgcInvoiceEvidenceDialog({
               type="button"
               variant="outline"
               size="sm"
+              className="rounded-none"
               disabled={saving}
               onClick={() => setRemoveProof(false)}
             >
@@ -224,6 +273,7 @@ export function OgcInvoiceEvidenceDialog({
                 id={`ogc-invoice-file-${movement._id}`}
                 type="file"
                 accept={OGC_INVOICE_FILE_ACCEPT}
+                className="rounded-none"
                 disabled={saving}
                 onChange={(event) => {
                   const selected = event.target.files?.[0];
@@ -244,17 +294,85 @@ export function OgcInvoiceEvidenceDialog({
               )}
             </div>
           )}
+
+          {proofHistory && proofHistory.length > 0 && (
+            <section className="space-y-2 border-t border-border pt-4">
+              <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-subtle-foreground">
+                <History className="h-3.5 w-3.5" aria-hidden="true" />
+                Versiones anteriores del comprobante
+              </h3>
+              <div className="divide-y divide-border border border-border">
+                {proofHistory.map((version, index) => {
+                  const itemIndex = movement.factura_comprobante ? index + 1 : index;
+                  return (
+                    <div
+                      key={version._id}
+                      className="flex flex-wrap items-center justify-between gap-2 bg-card p-2.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-foreground">{version.nombre}</p>
+                        <p className="text-muted-foreground">
+                          {formatFileSize(version.size)} ·{" "}
+                          {formatDateTime(version.replaced_at, {
+                            timeZone: "America/Mexico_City",
+                          })}{" "}
+                          por {version.replaced_by_name}
+                          {version.referencia ? ` · Folio ${version.referencia}` : ""}
+                        </p>
+                      </div>
+                      {version.url && (
+                        <div className="flex items-center gap-1" data-viewer-readonly-allow="true">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 rounded-none px-2 text-xs"
+                            onClick={() => {
+                              setPreviewIndex(itemIndex);
+                              setPreviewOpen(true);
+                            }}
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            Ver
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 rounded-none"
+                            asChild
+                          >
+                            <a
+                              href={version.url}
+                              download={version.nombre}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Descargar ${version.nombre}`}
+                            >
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           <div className="flex justify-end gap-2">
             <Button
               type="button"
               variant="outline"
+              className="rounded-none"
               onClick={() => setOpen(false)}
               disabled={saving}
             >
               Cerrar
             </Button>
             {canEdit && (
-              <Button type="button" onClick={save} disabled={saving}>
+              <Button type="button" className="rounded-none" onClick={save} disabled={saving}>
                 {saving ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" /> Guardando...
@@ -268,5 +386,12 @@ export function OgcInvoiceEvidenceDialog({
         </div>
       </DialogContent>
     </Dialog>
+      <DocumentPreviewDialog
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        items={previewItems}
+        initialIndex={previewIndex}
+      />
+    </>
   );
 }

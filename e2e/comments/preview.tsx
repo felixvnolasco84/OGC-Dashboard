@@ -1,11 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { useConvexConnectionState, useQuery } from "convex/react";
+import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import ProgramaObraGanttItem from "../../src/pages/Programa Obra/ProgramaObraGanttItem";
 import { TooltipProvider } from "../../src/components/ui/tooltip";
 import BitacoraGalleryModal from "../../src/components/Bitacora/BitacoraGalleryModal";
 import ProgramaObraComentarios from "../../src/pages/Programa Obra/ProgramaObraComentarios";
+import CommentThread, {
+  type CommentExitGuard,
+} from "../../src/components/comments/CommentThread";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "../../src/components/ui/sheet";
+import type { MentionableUser } from "../../src/components/mentions/mentionTypes";
 import type { ProgramaItem } from "../../src/pages/Programa Obra/programa-obra-types";
 import type { Id } from "../../convex/_generated/dataModel";
 import "../../src/index.css";
@@ -49,9 +60,96 @@ const family = {
     fecha_fin: "31/10/2026",
   },
 } as unknown as ProgramaItem;
+function RequisicionCommentsPreview({
+  online,
+  onClose,
+}: {
+  online: boolean;
+  onClose: () => void;
+}) {
+  const reqId = "req-1" as Id<"requisiciones">;
+  const commentsData = useQuery(api.requisiciones.getComments, {
+    requisicion_id: reqId,
+  });
+  const mentionableUsers = useQuery(api.mentions.getMentionableUsers, {
+    proyecto: "project" as Id<"desarrollos">,
+  }) as MentionableUser[] | undefined;
+  const addComment = useMutation(api.requisiciones.addComment);
+  const editComment = useMutation(api.requisiciones.editComment);
+  const deleteComment = useMutation(api.requisiciones.deleteComment);
+  const exitGuard: CommentExitGuard = useRef(null);
+  const close = () => (exitGuard.current ? exitGuard.current(onClose) : onClose());
+
+  return (
+    <Sheet open onOpenChange={(open) => !open && close()}>
+      <SheetContent
+        data-square-modal=""
+        data-comment-panel="true"
+        className="w-full sm:max-w-[480px]"
+      >
+        <SheetHeader>
+          <SheetTitle>Comentarios de Requisición</SheetTitle>
+          <SheetDescription>Requisición REQ-001</SheetDescription>
+        </SheetHeader>
+        <div className="p-4">
+          <CommentThread
+            destination="Requisición REQ-001"
+            description="Conversación colaborativa de esta requisición. El historial de estados y revisiones se conserva aparte."
+            deleteNotice="La requisición, sus documentos y el historial de estados se conservan."
+            available={commentsData?.available}
+            online={online}
+            canCreate={Boolean(commentsData?.canCreate)}
+            mentionableUsers={mentionableUsers}
+            compact
+            squareModal
+            defaultComposer
+            exitGuard={exitGuard}
+            comments={commentsData?.comments.map((c) => ({
+              id: c._id,
+              text: c.comment,
+              author: c.user_name,
+              createdAt: c.created_at,
+              revision: c.revision ?? 1,
+              canManage: c.can_manage,
+              mentionedUsers: c.mentioned_users,
+            }))}
+            onAdd={(draft, operationId) =>
+              addComment({
+                requisicion_id: reqId,
+                comment: draft.text,
+                operationId,
+                mentions: draft.mentions,
+              })
+            }
+            onEdit={(original, draft, operationId) =>
+              editComment({
+                commentId: original.id as Id<"requisicion_comments">,
+                requisicion_id: reqId,
+                comment: draft.text,
+                expectedRevision: original.revision,
+                operationId,
+                mentions: draft.mentions,
+              })
+            }
+            onDelete={(original, operationId) =>
+              deleteComment({
+                commentId: original.id as Id<"requisicion_comments">,
+                requisicion_id: reqId,
+                expectedRevision: original.revision,
+                operationId,
+              })
+            }
+          />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 function Preview() {
   const [gallery, setGallery] = useState(false),
-    [program, setProgram] = useState<ProgramaItem | null>(null);
+    [program, setProgram] = useState<ProgramaItem | null>(null),
+    [requisicionOpen, setRequisicionOpen] = useState(false);
   const [photoList, setPhotoList] = useState(photos);
   useEffect(() => {
     Object.assign(window, {
@@ -88,6 +186,12 @@ function Preview() {
             onClick={() => setProgram(family)}
           >
             Comentarios de familia
+          </button>
+          <button
+            className="border border-border p-3"
+            onClick={() => setRequisicionOpen(true)}
+          >
+            Comentarios de requisición
           </button>
         </div>
       </div>
@@ -129,6 +233,12 @@ function Preview() {
           item={program}
           proyectoId={"project" as Id<"desarrollos">}
           onClose={() => setProgram(null)}
+        />
+      )}
+      {requisicionOpen && (
+        <RequisicionCommentsPreview
+          online={online}
+          onClose={() => setRequisicionOpen(false)}
         />
       )}
     </main>

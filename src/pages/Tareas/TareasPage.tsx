@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
-import { useSearchParams } from "react-router";
+import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import {
+  appRoutes,
+  parseBooleanParam,
+  parseEnumParam,
+  toAbsoluteAppUrl,
+} from "@/lib/deepLinks";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -55,6 +62,8 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import CommentThread, { type CommentExitGuard } from "@/components/comments/CommentThread";
+import type { MentionableUser } from "@/components/mentions/mentionTypes";
 import { cn } from "@/lib/utils";
 import { formatDate as formatSharedDate, formatDateTime as formatSharedDateTime } from "@/lib/format";
 import { STATIC_NEUTRAL_COLORS } from "@/lib/design-tokens";
@@ -69,13 +78,13 @@ import type {
   TaskGroup,
   TaskHistory,
   TaskLabelOption,
-  TaskNotification,
   UserSummary,
 } from "./tareasTypes";
 import {
   Ban,
-  Bell,
   Archive,
+  Bell,
+  Calendar as CalendarIcon,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -88,6 +97,8 @@ import {
   Filter,
   GripVertical,
   History,
+  Kanban,
+  List,
   ListChecks,
   Loader2,
   MessageSquare,
@@ -98,12 +109,25 @@ import {
   Play,
   Plus,
   Search,
-  Send,
   Trash2,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useNotificationCenter } from "@/hooks/use-notification-center";
+import { ViewModeToggle } from "@/components/Tables/ViewModeToggle";
+import { EntityHistoryTimeline } from "@/components/history/EntityHistoryTimeline";
+import type { TimelineActionTone, TimelineHistoryItem } from "@/components/history/historyTypes";
+import { TareasKanbanView } from "./TareasKanbanView";
+import { TareasCalendarView } from "./TareasCalendarView";
+
+type TaskViewMode = "list" | "kanban" | "calendar";
+const TASK_VIEW_MODES: readonly TaskViewMode[] = ["list", "kanban", "calendar"];
+const TASK_VIEW_OPTIONS = [
+  { id: "list" as const, label: "Lista", icon: List },
+  { id: "kanban" as const, label: "Tablero", icon: Kanban },
+  { id: "calendar" as const, label: "Calendario", icon: CalendarIcon },
+];
 
 const CATEGORY_OPTIONS = ["General", "Acabados", "Instalaciones", "Obra", "Finanzas", "Documentos", "Requisicion", "Bitacora"];
 const GENERAL_SCOPE = "__general__";
@@ -385,6 +409,8 @@ function formatHistoryValue(value?: string) {
 function historyLabel(item: TaskHistory) {
   if (item.action === "created") return "Creó la tarea";
   if (item.action === "comment_added") return "Agregó un comentario";
+  if (item.action === "comment_edited") return "Editó un comentario";
+  if (item.action === "comment_deleted") return "Eliminó un comentario";
   if (item.action === "status_changed") {
     return `Cambió el estado de ${formatHistoryValue(item.old_value)} a ${formatHistoryValue(item.new_value)}`;
   }
@@ -394,40 +420,13 @@ function historyLabel(item: TaskHistory) {
   return "Actualizó la tarea";
 }
 
-function notificationLabel(item: TaskNotification) {
-  if (item.notification_type === "mention") {
-    return "Te mencionó en un comentario";
-  }
-  if (item.notification_type === "assignment") {
-    return item.action === "created" ? "Te asignó una nueva tarea" : "Actualizó los asignados";
-  }
-  if (item.action === "created") return "Creó una tarea";
-  if (item.action === "comment_added") return "Agregó un comentario";
-  if (item.action === "status_changed") {
-    return `Cambió el estado a ${formatHistoryValue(item.new_value)}`;
-  }
-  if (item.field_changed) return `Actualizó ${item.field_changed.replace("_", " ")}`;
-  return "Actualizó una tarea";
-}
-
-function relativeTime(timestamp: number) {
-  const diff = Date.now() - timestamp;
-  const minute = 60 * 1000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-
-  if (diff < minute) return "Ahora";
-  if (diff < hour) {
-    const value = Math.floor(diff / minute);
-    return `${value} min`;
-  }
-  if (diff < day) {
-    const value = Math.floor(diff / hour);
-    return `${value} h`;
-  }
-
-  const value = Math.floor(diff / day);
-  return `${value} día${value === 1 ? "" : "s"}`;
+function taskHistoryActionMeta(action: string): { label: string; tone: TimelineActionTone; icon: LucideIcon } {
+  if (action === "created") return { label: "Creación", tone: "success", icon: Plus };
+  if (action === "status_changed") return { label: "Cambio de estado", tone: "warning", icon: CheckCircle2 };
+  if (action === "comment_added") return { label: "Comentario agregado", tone: "info", icon: MessageSquare };
+  if (action === "comment_edited") return { label: "Comentario editado", tone: "info", icon: Pencil };
+  if (action === "comment_deleted") return { label: "Comentario eliminado", tone: "danger", icon: Trash2 };
+  return { label: "Actualización", tone: "neutral", icon: Clock3 };
 }
 
 function userInitials(user: Pick<UserSummary, "name" | "email">) {
@@ -1625,8 +1624,8 @@ void InlinePartidaPicker;
 void InlinePartidaPickerForCreate;
 
 export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
-  const [searchParams] = useSearchParams();
-  const openedDeepLinkTaskRef = useRef<string>();
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
+  const invalidTaskToastRef = useRef<string | null>(null);
   const isProjectScoped = false;
   const proyecto = undefined;
   const currentUser = useQuery(api.users.getCurrentUser);
@@ -1634,18 +1633,73 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   const tareas = useQuery(api.tareas.getAllAccessible, {}) as Task[] | undefined;
   const taskCatalogs = useQuery(api.tareas.getCatalogs, {}) as TaskCatalogs | undefined;
   const organizationScopes = useQuery(api.tareas.getOrganizationScopes, {});
-  const [search, setSearch] = useState("");
-  const [taskTab, setTaskTab] = useState<"all" | "open" | "done">("all");
-  const [overdueOnly, setOverdueOnly] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [priorityFilter, setPriorityFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
-  const [partidaFilter, setPartidaFilter] = useState("all");
-  const [ownershipFilter, setOwnershipFilter] = useState<"all" | "mine" | "created">("all");
-  const [assigneeFilter, setAssigneeFilter] = useState("all");
+  const urlSearchQuery = searchParams.get("q") || "";
+  const [search, setSearch] = useState(urlSearchQuery);
+  const [taskTab, setTaskTab] = useState<"all" | "open" | "done">(() =>
+    parseEnumParam(searchParams.get("tab"), ["all", "open", "done"] as const, "all"),
+  );
+  const overdueOnly = parseBooleanParam(searchParams.get("overdue"));
+  const statusFilter = searchParams.get("status") || "all";
+  const priorityFilter = searchParams.get("priority") || "all";
+  const categoryFilter = searchParams.get("category") || "all";
+  const partidaFilter = searchParams.get("partida") || "all";
+  const ownershipFilter = parseEnumParam(
+    searchParams.get("ownership"),
+    ["all", "mine", "created"] as const,
+    "all",
+  );
+  const assigneeFilter = searchParams.get("assignee") || "all";
+  const viewMode = parseEnumParam(searchParams.get("view"), TASK_VIEW_MODES, "list");
   const scopedProjectFilter = proyectoId || searchParams.get("proyecto");
-  const canFilterProject = !isProjectScoped && !scopedProjectFilter;
+  const canFilterProject = !isProjectScoped && !proyectoId;
   const [projectFilter, setProjectFilter] = useState(() => scopedProjectFilter || "all");
+
+  useEffect(() => {
+    setSearch((current) => (current === urlSearchQuery ? current : urlSearchQuery));
+  }, [urlSearchQuery]);
+
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      setSearch(value);
+      updateParams({ q: value.trim() ? value : null }, { replace: true });
+    },
+    [updateParams],
+  );
+
+  const setPriorityFilter = useCallback(
+    (value: string) => updateParams({ priority: value === "all" ? null : value }, { replace: true }),
+    [updateParams],
+  );
+  const setCategoryFilter = useCallback(
+    (value: string) => updateParams({ category: value === "all" ? null : value }, { replace: true }),
+    [updateParams],
+  );
+  const setPartidaFilter = useCallback(
+    (value: string) => updateParams({ partida: value === "all" ? null : value }, { replace: true }),
+    [updateParams],
+  );
+  const setOwnershipFilter = useCallback(
+    (value: "all" | "mine" | "created") =>
+      updateParams({ ownership: value === "all" ? null : value }, { replace: true }),
+    [updateParams],
+  );
+  const setAssigneeFilter = useCallback(
+    (value: string) => updateParams({ assignee: value === "all" ? null : value }, { replace: true }),
+    [updateParams],
+  );
+  const toggleOverdueOnly = useCallback(
+    () => updateParams({ overdue: overdueOnly ? null : "1" }, { replace: true }),
+    [overdueOnly, updateParams],
+  );
+  const setOverdueOnly = useCallback(
+    (value: boolean) => updateParams({ overdue: value ? "1" : null }, { replace: true }),
+    [updateParams],
+  );
+  const handleViewModeChange = useCallback(
+    (nextView: TaskViewMode) =>
+      updateParams({ view: nextView === "list" ? null : nextView }, { replace: true }),
+    [updateParams],
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [filtersDialogOpen, setFiltersDialogOpen] = useState(false);
   const filtersTriggerRef = useRef<HTMLButtonElement>(null);
@@ -1702,41 +1756,87 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
     ? assignableUsersByProject?.[selectedFormProjectId]
     : organizationAssignableUsers;
   const formPartidas = selectedFormProjectId ? partidasByProject?.[selectedFormProjectId] : undefined;
-  const taskNotifications = useQuery(api.tareas.getAllNotifications, { limit: 60 }) as TaskNotification[] | undefined;
-  const taskNotificationSummary = useQuery(api.tareas.getAllUnreadSummary, {});
+  const taskNotificationSummary = useQuery(api.notifications.getUnreadSummary, {});
+  const openNotificationCenter = useNotificationCenter((state) => state.openCenter);
+  const markEntityRead = useMutation(api.notifications.markEntityRead);
+
+  const openTaskDetails = useCallback(
+    (taskId: Id<"tareas">, options?: { replace?: boolean }) => {
+      setSelectedTaskId(taskId);
+      updateParams({ tarea: taskId }, { replace: options?.replace ?? false });
+    },
+    [updateParams],
+  );
+
+  const closeTaskDetails = useCallback(() => {
+    setSelectedTaskId(null);
+    updateParams({ tarea: null }, { replace: true });
+  }, [updateParams]);
+
+  const handleProjectFilterChange = useCallback(
+    (nextProject: string) => {
+      setProjectFilter(nextProject);
+      if (!proyectoId) {
+        updateParams(
+          { proyecto: nextProject === "all" ? null : nextProject },
+          { replace: true },
+        );
+      }
+    },
+    [proyectoId, updateParams],
+  );
 
   useEffect(() => {
     const requestedProject = proyectoId || searchParams.get("proyecto") || "all";
     setProjectFilter(requestedProject);
-  }, [proyectoId, searchParams]);
+    setTaskTab(parseEnumParam(searchParams.get("tab"), ["all", "open", "done"] as const, "all"));
+    if (parseBooleanParam(searchParams.get("notifications"))) {
+      openNotificationCenter("tareas");
+      updateParams({ notifications: null }, { replace: true });
+    }
+  }, [proyectoId, searchParams, openNotificationCenter, updateParams]);
 
   useEffect(() => {
     const requestedTaskId = searchParams.get("tarea");
-    if (!requestedTaskId || openedDeepLinkTaskRef.current === requestedTaskId || !tareas?.some((task) => task._id === requestedTaskId)) return;
-    openedDeepLinkTaskRef.current = requestedTaskId;
-    setSelectedTaskId(requestedTaskId as Id<"tareas">);
-  }, [searchParams, tareas]);
+    if (!requestedTaskId) {
+      invalidTaskToastRef.current = null;
+      setSelectedTaskId(null);
+      return;
+    }
+    if (!tareas) return;
+    const match = tareas.find((task) => task._id === requestedTaskId);
+    if (match) {
+      invalidTaskToastRef.current = null;
+      setSelectedTaskId(match._id);
+      return;
+    }
+    setSelectedTaskId(null);
+    if (invalidTaskToastRef.current !== requestedTaskId) {
+      invalidTaskToastRef.current = requestedTaskId;
+      toast.error("No se encontró la tarea o no tienes permiso para verla.");
+    }
+    updateParams({ tarea: null }, { replace: true });
+  }, [searchParams, tareas, updateParams]);
 
   const createTask = useMutation(api.tareas.create);
   const updateTask = useMutation(api.tareas.update);
   const updateStatus = useMutation(api.tareas.updateStatus);
   const removeTask = useMutation(api.tareas.remove);
   const addComment = useMutation(api.tareas.addComment);
+  const editComment = useMutation(api.tareas.editComment);
   const removeComment = useMutation(api.tareas.removeComment);
-  const markNotificationsAsRead = useMutation(api.tareas.markNotificationsAsRead);
-  const markNotificationAsRead = useMutation(api.tareas.markNotificationAsRead);
+  const online = useConvexConnectionState().isWebSocketConnected;
+  const commentExitGuardRef: CommentExitGuard = useRef(null);
+  const runWithCommentExitGuard = useCallback((action: () => void) => {
+    if (commentExitGuardRef.current) commentExitGuardRef.current(action);
+    else action();
+  }, []);
   const duplicateTask = useMutation(api.tareas.duplicate);
   const reorderTasks = useMutation(api.tareas.reorderSiblings);
 
-  const [commentText, setCommentText] = useState("");
+  const [detailTab, setDetailTab] = useState<"comments" | "history">("comments");
   const [submitting, setSubmitting] = useState(false);
-  const [commentSubmitting, setCommentSubmitting] = useState(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const notificationsTriggerRef = useRef<HTMLButtonElement>(null);
-  const [notificationTab, setNotificationTab] = useState<"all" | "comments" | "mentions" | "assignments">("all");
-  const [notificationSearch, setNotificationSearch] = useState("");
-  const [onlyUnreadNotifications, setOnlyUnreadNotifications] = useState(false);
   const [contextMenu, setContextMenu] = useState<TaskContextMenu>(null);
   const [subtaskTitle, setSubtaskTitle] = useState("");
   const [subtaskAssignees, setSubtaskAssignees] = useState<Id<"users">[]>([]);
@@ -1781,9 +1881,26 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   ) as { task: Task; comments: TaskComment[]; history: TaskHistory[] } | undefined;
 
   const selectedTask = taskDetail?.task || tareas?.find((task) => task._id === selectedTaskId);
+  const taskMentionableUsers = useQuery(
+    api.mentions.getMentionableUsers,
+    selectedTask?.proyecto
+      ? { proyecto: selectedTask.proyecto }
+      : selectedTask?.organization_id
+        ? { organization_id: selectedTask.organization_id }
+        : "skip",
+  ) as MentionableUser[] | undefined;
   const canCreate = Boolean(currentUser?.role && currentUser.role !== "viewer");
   const canComment = canCreate && selectedTask;
-  const unreadNotificationCount = taskNotificationSummary?.total || 0;
+
+  useEffect(() => {
+    setDetailTab("comments");
+  }, [selectedTaskId]);
+
+  useEffect(() => {
+    if (!selectedTaskId) return;
+    void markEntityRead({ module: "tareas", entity_id: selectedTaskId }).catch(() => undefined);
+  }, [selectedTaskId, markEntityRead]);
+  const unreadNotificationCount = taskNotificationSummary?.byModule.tareas || 0;
   const canManageTask = useCallback(
     (task: Task) => currentUser?.role === "admin" || currentUser?._id === task.created_by_id ||
       Boolean(canCreate && task.tipo === "minuta" && task.origen === "sistema" && task.organization_id === currentUser?.organization_id),
@@ -1921,21 +2038,27 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   }, [canFilterProject, categoryFilter, ownershipFilter, partidaFilter, priorityFilter, projectFilter]);
 
   const clearAdditionalFilters = () => {
-    setPriorityFilter("all");
-    setCategoryFilter("all");
-    setOwnershipFilter("all");
-    setPartidaFilter("all");
+    updateParams(
+      {
+        priority: null,
+        category: null,
+        ownership: null,
+        partida: null,
+        ...(canFilterProject && !proyectoId ? { proyecto: null } : {}),
+      },
+      { replace: true },
+    );
     if (canFilterProject) setProjectFilter("all");
   };
   const clearStatusFilter = () => {
     setTaskTab("all");
-    setStatusFilter("all");
+    updateParams({ tab: null, status: null }, { replace: true });
   };
   const projectFilterLabel = projectFilter === GENERAL_SCOPE
     ? "General"
     : proyectos?.find((project) => project._id === projectFilter)?.nombre || "Proyecto seleccionado";
   const activeFilters = [
-    ...(search.trim() ? [{ id: "search", label: `Búsqueda: ${search.trim()}`, clear: () => setSearch("") }] : []),
+    ...(search.trim() ? [{ id: "search", label: `Búsqueda: ${search.trim()}`, clear: () => handleSearchChange("") }] : []),
     ...(taskTab !== "all" || statusFilter !== "all" ? [{
       id: "status",
       label: `Estado: ${taskTab === "open" ? "Abiertas" : taskTab === "done" ? "Completas" : statusFilter}`,
@@ -1955,7 +2078,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
       label: `Partida: ${partidaFilterOptions.find((partida) => partida._id === partidaFilter)?.nombre || "Seleccionada"}`,
       clear: () => setPartidaFilter("all"),
     }] : []),
-    ...(canFilterProject && projectFilter !== "all" ? [{ id: "project", label: `Proyecto: ${projectFilterLabel}`, clear: () => setProjectFilter("all") }] : []),
+    ...(canFilterProject && projectFilter !== "all" ? [{ id: "project", label: `Proyecto: ${projectFilterLabel}`, clear: () => handleProjectFilterChange("all") }] : []),
   ];
 
   const { groupedTasks, projectedChildrenByGroup } = useMemo(() => {
@@ -2042,26 +2165,6 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
       projectedChildrenByGroup: projectedChildren,
     };
   }, [filteredTasks, orderOverride, organizationScopes, projectFilter, proyectos, tareas]);
-
-  const filteredNotifications = useMemo(() => {
-    const term = notificationSearch.trim().toLowerCase();
-    return (taskNotifications || []).filter((item) => {
-      const matchesTab =
-        notificationTab === "all" ||
-        (notificationTab === "comments" && item.notification_type === "comment") ||
-        (notificationTab === "mentions" && item.notification_type === "mention") ||
-        (notificationTab === "assignments" && item.notification_type === "assignment");
-      const matchesUnread = !onlyUnreadNotifications || item.is_unread;
-      const matchesSearch =
-        !term ||
-        item.task.titulo.toLowerCase().includes(term) ||
-        item.proyecto_nombre?.toLowerCase().includes(term) ||
-        item.changed_by_name.toLowerCase().includes(term) ||
-        notificationLabel(item).toLowerCase().includes(term);
-
-      return matchesTab && matchesUnread && matchesSearch;
-    });
-  }, [notificationSearch, notificationTab, onlyUnreadNotifications, taskNotifications]);
 
   const openCreateDialog = () => {
     setEditingTask(null);
@@ -2164,7 +2267,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
           fecha_limite: form.fecha_limite || undefined,
           categoria: payload.categoria,
         });
-        setSelectedTaskId(taskId);
+        openTaskDetails(taskId);
         toast.success("Tarea creada");
       }
       setDialogOpen(false);
@@ -2291,7 +2394,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
         setSubtaskProjectId("");
         setAddingSubtaskFor(null);
       }
-      if (openDetails) setSelectedTaskId(taskId);
+      if (openDetails) openTaskDetails(taskId);
       toast.success("Subtarea creada");
       if (keepAdding) {
         requestAnimationFrame(() => subtaskTitleInputRef.current?.focus());
@@ -2334,7 +2437,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
       setNewTaskPriority("Media");
       setNewTaskPartidas([]);
       if (!keepAdding) setAddingTaskInSection(null);
-      if (openDetails) setSelectedTaskId(taskId);
+      if (openDetails) openTaskDetails(taskId);
       toast.success("Tarea creada");
       if (keepAdding) {
         requestAnimationFrame(() => newTaskTitleInputRef.current?.focus());
@@ -2447,7 +2550,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   const handleDuplicate = async (task: Task) => {
     try {
       const taskId = await duplicateTask({ id: task._id });
-      setSelectedTaskId(taskId);
+      openTaskDetails(taskId);
       toast.success("Tarea duplicada");
     } catch (error) {
       console.error("Error duplicating task:", error);
@@ -2461,15 +2564,19 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   };
 
   const copyTaskUrl = async (task: Task) => {
-    const scope = task.proyecto ? `proyecto=${task.proyecto}&` : "";
-    const url = `${window.location.origin}/tareas?${scope}tarea=${task._id}`;
+    const url = toAbsoluteAppUrl(
+      appRoutes.tareas({ proyecto: task.proyecto, tarea: task._id }),
+    );
     await navigator.clipboard.writeText(url);
     toast.success("URL copiada");
   };
 
   const openProjectTaskRoute = (task: Task) => {
-    const scope = task.proyecto ? `proyecto=${task.proyecto}&` : "";
-    window.open(`/tareas?${scope}tarea=${task._id}`, "_blank", "noopener,noreferrer");
+    window.open(
+      appRoutes.tareas({ proyecto: task.proyecto, tarea: task._id }),
+      "_blank",
+      "noopener,noreferrer",
+    );
   };
 
   const toggleProjectCollapse = (projectId: string) => {
@@ -2624,50 +2731,12 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
     if (!taskToDelete) return;
     try {
       await removeTask({ id: taskToDelete._id });
-      if (selectedTaskId === taskToDelete._id) setSelectedTaskId(null);
+      if (selectedTaskId === taskToDelete._id) closeTaskDetails();
       setTaskToDelete(null);
       toast.success("Tarea eliminada");
     } catch (error) {
       console.error("Error deleting task:", error);
       toast.error("No se pudo eliminar la tarea");
-    }
-  };
-
-  const handleAddComment = async () => {
-    if (!selectedTask || !commentText.trim()) return;
-    setCommentSubmitting(true);
-    try {
-      await addComment({ id: selectedTask._id, comment: commentText });
-      setCommentText("");
-      toast.success("Comentario agregado");
-    } catch (error) {
-      console.error("Error adding comment:", error);
-      toast.error("No se pudo agregar el comentario");
-    } finally {
-      setCommentSubmitting(false);
-    }
-  };
-
-  const handleOpenNotification = async (item: TaskNotification) => {
-    setSelectedTaskId(item.task._id);
-    setNotificationsOpen(false);
-
-    if (!item.is_unread) return;
-
-    try {
-      await markNotificationAsRead({ id: item._id });
-    } catch (error) {
-      console.error("Error marking notification as read:", error);
-    }
-  };
-
-  const handleRemoveComment = async (commentId: Id<"tarea_comments">) => {
-    try {
-      await removeComment({ id: commentId });
-      toast.success("Comentario eliminado");
-    } catch (error) {
-      console.error("Error deleting comment:", error);
-      toast.error("No se pudo eliminar el comentario");
     }
   };
 
@@ -2893,6 +2962,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   {hasChildren ? (
                     <button
                       type="button"
+                      data-viewer-readonly-allow="true"
                       onClick={() => toggleTaskCollapse(task._id)}
                       className="flex h-9 w-9 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted min-[1440px]:h-5 min-[1440px]:w-5"
                       aria-label={`${isTaskCollapsed ? "Expandir" : "Contraer"} subtareas de ${task.titulo}`}
@@ -3027,7 +3097,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 />
               </div>
               <div className={TASK_ACTION_CELL}>
-                <Button variant="ghost" size="icon" aria-label={`Acciones de ${task.titulo}`} onClick={(event) => { event.stopPropagation(); setContextMenu({ task, x: event.clientX, y: event.clientY }); }} className="h-9 w-9 text-subtle-foreground hover:text-muted-foreground min-[1440px]:h-6 min-[1440px]:w-6">
+                <Button variant="ghost" size="icon" data-viewer-readonly-allow="true" aria-label={`Acciones de ${task.titulo}`} onClick={(event) => { event.stopPropagation(); setContextMenu({ task, x: event.clientX, y: event.clientY }); }} className="h-9 w-9 text-subtle-foreground hover:text-muted-foreground min-[1440px]:h-6 min-[1440px]:w-6">
                   <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
@@ -3243,8 +3313,8 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
           <div className="flex w-full flex-wrap gap-2 self-start sm:w-auto min-[1200px]:self-auto">
             <Button
               variant="outline"
-              ref={notificationsTriggerRef}
-              onClick={() => setNotificationsOpen(true)}
+              data-viewer-readonly-allow="true"
+              onClick={() => openNotificationCenter("tareas")}
               size="action"
               className="relative flex-1 rounded-sm border-border bg-card font-normal text-muted-foreground shadow-none hover:bg-card hover:text-muted-foreground sm:flex-none"
             >
@@ -3272,14 +3342,14 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
       </div>
 
       <div className="space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-8 lg:px-10 min-[1440px]:px-16">
-        <section aria-label="Filtros de tareas" className="space-y-3">
+        <section aria-label="Filtros de tareas" data-viewer-readonly-allow="true" className="space-y-3">
         <div className="grid grid-cols-2 items-end gap-2 md:grid-cols-[minmax(180px,1fr)_minmax(140px,0.65fr)_minmax(160px,0.75fr)_auto] md:gap-3">
           <div className="relative col-span-2 md:col-span-1">
             <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label="Buscar tareas"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => handleSearchChange(event.target.value)}
               placeholder="Buscar tareas…"
               className="h-11 rounded-none border-border bg-card pl-9 text-sm font-normal shadow-none md:h-9"
             />
@@ -3292,14 +3362,20 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
             onValueChange={(value) => {
               if (value === "all" || value === "open" || value === "done") {
                 setTaskTab(value);
-                setStatusFilter("all");
+                updateParams(
+                  { tab: value === "all" ? null : value, status: null },
+                  { replace: true },
+                );
               } else {
                 setTaskTab("all");
-                setStatusFilter(value.slice("status:".length));
+                updateParams(
+                  { tab: null, status: value.slice("status:".length) },
+                  { replace: true },
+                );
               }
             }}
           >
-            <SelectTrigger id="task-status-filter" className="h-11 min-w-0 rounded-none border-border bg-card text-sm font-normal shadow-none md:h-9">
+            <SelectTrigger id="task-status-filter" data-viewer-readonly-allow="true" className="h-11 min-w-0 rounded-none border-border bg-card text-sm font-normal shadow-none md:h-9">
               <SelectValue placeholder="Estado" />
             </SelectTrigger>
             <SelectContent>
@@ -3354,7 +3430,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
             type="button"
             variant="outline"
             aria-pressed={overdueOnly}
-            onClick={() => setOverdueOnly((value) => !value)}
+            onClick={toggleOverdueOnly}
             className={cn("h-11 gap-1.5 px-3 text-sm font-normal shadow-none md:h-9", overdueOnly && "border-foreground bg-muted text-foreground")}
           >
             Vencidas · {stats.overdue}
@@ -3362,9 +3438,18 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
           <p aria-label="Resumen del alcance" className="text-xs text-muted-foreground">
             Total {stats.total} · Abiertas {stats.pending} · Completas {stats.done}
           </p>
-          <p role="status" className="text-xs text-muted-foreground md:ml-auto">
-            {filteredTasks.length} {filteredTasks.length === 1 ? "resultado" : "resultados"}
-          </p>
+          <div className="flex flex-wrap items-center gap-3 md:ml-auto">
+            <p role="status" className="text-xs text-muted-foreground">
+              {filteredTasks.length} {filteredTasks.length === 1 ? "resultado" : "resultados"}
+            </p>
+            <ViewModeToggle
+              value={viewMode}
+              onChange={handleViewModeChange}
+              options={TASK_VIEW_OPTIONS}
+              ariaLabel="Vista de tareas"
+              size="compact"
+            />
+          </div>
         </div>
 
         {((!canFilterProject && projectFilter !== "all") || activeFilters.length > 0) && (
@@ -3395,10 +3480,23 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 className="h-9 px-2 text-xs font-normal"
                 onClick={() => {
                   setSearch("");
-                  clearStatusFilter();
-                  setOverdueOnly(false);
-                  setAssigneeFilter("all");
-                  clearAdditionalFilters();
+                  setTaskTab("all");
+                  if (canFilterProject) setProjectFilter("all");
+                  updateParams(
+                    {
+                      q: null,
+                      tab: null,
+                      status: null,
+                      overdue: null,
+                      assignee: null,
+                      priority: null,
+                      category: null,
+                      ownership: null,
+                      partida: null,
+                      ...(canFilterProject && !proyectoId ? { proyecto: null } : {}),
+                    },
+                    { replace: true },
+                  );
                 }}
               >
                 Limpiar filtros
@@ -3408,6 +3506,22 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
         )}
         </section>
 
+        {viewMode === "kanban" ? (
+          <TareasKanbanView
+            tasks={filteredTasks}
+            allTasks={tareas || []}
+            statusLabels={effectiveStatusLabels}
+            canChangeStatus={canChangeTaskStatus}
+            updatingStatusId={updatingStatusId}
+            onStatusChange={handleStatusChange}
+            onOpenTask={(taskId) => openTaskDetails(taskId)}
+          />
+        ) : viewMode === "calendar" ? (
+          <TareasCalendarView
+            tasks={filteredTasks}
+            onOpenTask={(taskId) => openTaskDetails(taskId)}
+          />
+        ) : (
         <div className="space-y-6 bg-card sm:space-y-8 min-[1440px]:space-y-10">
               {groupedTasks.map((group) => {
                 const isCollapsed = collapsedProjects.has(group.projectId);
@@ -3424,6 +3538,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                     {!isProjectScoped && (
                       <button
                         type="button"
+                        data-viewer-readonly-allow="true"
                         onClick={() => toggleProjectCollapse(group.projectId)}
                         className={cn(
                           "flex min-h-20 w-full items-center gap-2 bg-card px-4 text-left sm:px-6 md:px-8 min-[1440px]:min-h-32 min-[1440px]:gap-3",
@@ -3456,6 +3571,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                                 <div className="px-4 pb-3 pt-6 md:px-6 md:pt-8 min-[1440px]:px-8">
                                     <button
                                       type="button"
+                                      data-viewer-readonly-allow="true"
                                       onClick={() => toggleStatusCollapse(sectionKey)}
                                       className="flex min-w-0 items-center gap-2 text-left text-sm text-muted-foreground hover:text-foreground"
                                       aria-expanded={!isStatusCollapsed}
@@ -3649,6 +3765,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                 </div>
               )}
         </div>
+        )}
       </div>
 
       {contextMenu && (
@@ -3668,7 +3785,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   <Copy className="h-4 w-4" />
                   Copiar nombre
                 </CommandItem>
-                <CommandItem onSelect={() => { setSelectedTaskId(contextMenu.task._id); setContextMenu(null); }} className="data-[selected=true]:bg-muted">
+                <CommandItem onSelect={() => { openTaskDetails(contextMenu.task._id); setContextMenu(null); }} className="data-[selected=true]:bg-muted">
                   <Eye className="h-4 w-4" />
                   Abrir tarea
                 </CommandItem>
@@ -3746,160 +3863,16 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
         </div>
       )}
 
-      <Sheet open={notificationsOpen} onOpenChange={setNotificationsOpen}>
-        <SheetContent
-          side="right"
-          className="w-full overflow-y-auto border-l border-border bg-card p-0 text-foreground sm:max-w-xl"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            notificationsTriggerRef.current?.focus();
-          }}
-        >
-          <SheetHeader className="border-b border-border py-4 pl-4 pr-14 sm:py-6 sm:pl-6">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <SheetTitle className="text-left text-2xl font-normal text-foreground">Notificaciones</SheetTitle>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => markNotificationsAsRead(proyectoId ? { proyecto: proyectoId as Id<"desarrollos"> } : {})}
-                className="min-h-11 text-muted-foreground hover:bg-muted hover:text-foreground min-[480px]:min-h-0"
-              >
-                Marcar leídas
-              </Button>
-            </div>
-            <SheetDescription className="text-left text-muted-foreground">
-              {isProjectScoped
-                ? "Actividad reciente de tareas en este proyecto."
-                : "Actividad reciente de tareas en todos tus proyectos."}
-            </SheetDescription>
-          </SheetHeader>
-
-          <div className="space-y-5 p-4 sm:p-6">
-            <Tabs value={notificationTab} onValueChange={(value) => setNotificationTab(value as typeof notificationTab)}>
-              <TabsList className="grid h-auto w-full grid-cols-2 gap-1 overflow-visible rounded-none bg-muted min-[480px]:grid-cols-4">
-                <TabsTrigger className="min-h-11 rounded-none px-1 min-[480px]:min-h-0" value="all">Todas</TabsTrigger>
-                <TabsTrigger className="min-h-11 rounded-none px-1 min-[480px]:min-h-0" value="comments">Comentarios</TabsTrigger>
-                <TabsTrigger className="min-h-11 rounded-none px-1 min-[480px]:min-h-0" value="mentions">Menciones</TabsTrigger>
-                <TabsTrigger className="min-h-11 rounded-none px-1 min-[480px]:min-h-0" value="assignments">Asignaciones</TabsTrigger>
-              </TabsList>
-            </Tabs>
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground" />
-                <Input
-                  value={notificationSearch}
-                  onChange={(event) => setNotificationSearch(event.target.value)}
-                  aria-label="Buscar notificaciones por persona o tarea"
-                  placeholder="Buscar notificaciones"
-                  className="min-h-11 border-border bg-card pl-9 text-foreground placeholder:text-subtle-foreground min-[480px]:min-h-0"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setOnlyUnreadNotifications((current) => !current)}
-                aria-pressed={onlyUnreadNotifications}
-                className="flex min-h-11 items-center gap-2 text-sm text-foreground min-[480px]:min-h-0"
-              >
-                <span
-                  className={cn(
-                    "flex h-5 w-9 items-center rounded-full border border-border-strong p-0.5 transition",
-                    onlyUnreadNotifications ? "bg-info" : "bg-disabled"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "h-4 w-4 rounded-full bg-card shadow-sm transition",
-                      onlyUnreadNotifications && "translate-x-4"
-                    )}
-                  />
-                </span>
-                Solo no leídas
-              </button>
-            </div>
-
-            <div className="rounded-none border border-border bg-background p-4">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-none bg-info-muted text-info">
-                  <Bell className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">Seguimiento de tareas activo</p>
-                  <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                    Recibe avisos cuando te asignen, mencionen o actualicen tareas.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-sm font-medium text-foreground">Ultimos movimientos</h3>
-                {unreadNotificationCount > 0 && (
-                  <span className="rounded-full bg-info-muted px-2 py-1 text-xs text-info">
-                    {unreadNotificationCount} sin leer
-                  </span>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                {!taskNotifications ? (
-                  <div className="flex h-24 items-center justify-center text-muted-foreground">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  </div>
-                ) : filteredNotifications.length ? (
-                  filteredNotifications.map((item) => (
-                    <button
-                      key={item._id}
-                      type="button"
-                      onClick={() => void handleOpenNotification(item)}
-                      className={cn(
-                        "flex w-full gap-3 rounded-none border p-3 text-left transition hover:bg-background",
-                        item.is_unread
-                          ? "border-info-border bg-info-muted"
-                          : "border-border bg-card"
-                      )}
-                    >
-                      <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                        {item.notification_type === "assignment" ? (
-                          <ListChecks className="h-4 w-4" />
-                        ) : item.notification_type === "mention" || item.notification_type === "comment" ? (
-                          <MessageSquare className="h-4 w-4" />
-                        ) : (
-                          <Clock3 className="h-4 w-4" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
-                          <p className="text-sm leading-5 break-words text-foreground">
-                            <span className="font-medium text-foreground">{item.changed_by_name}</span>{" "}
-                            {notificationLabel(item).toLowerCase()}{" "}
-                            <span className="font-medium text-foreground">"{item.task.titulo}"</span>
-                          </p>
-                          <span className="shrink-0 text-xs text-subtle-foreground">{relativeTime(item.created_at)}</span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          {!isProjectScoped && item.proyecto_nombre && <span>{item.proyecto_nombre}</span>}
-                          <span>{item.task.status}</span>
-                          <span>Prioridad {priorityDisplayName(item.task.prioridad)}</span>
-                          {item.task.fecha_limite && <span>Límite {formatDate(item.task.fecha_limite)}</span>}
-                        </div>
-                      </div>
-                      {item.is_unread && <span className="mt-3 h-2 w-2 shrink-0 rounded-full bg-info" />}
-                    </button>
-                  ))
-                ) : (
-                  <div className="rounded-none border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                    No hay notificaciones con los filtros actuales.
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      <Sheet open={Boolean(selectedTaskId)} onOpenChange={(open) => !open && setSelectedTaskId(null)}>
+      <Sheet
+        open={Boolean(selectedTaskId)}
+        onOpenChange={(open) => {
+          if (!open) {
+            runWithCommentExitGuard(() => {
+              closeTaskDetails();
+            });
+          }
+        }}
+      >
         <SheetContent side="right" className="w-full overflow-y-auto p-0 sm:max-w-2xl">
           {selectedTask ? (
             <>
@@ -3923,6 +3896,15 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   {selectedTask.categoria || "General"} · Creada por {selectedTask.created_by_name} · {formatDateTime(selectedTask.created_at)}
                 </SheetDescription>
                 <div className="flex flex-wrap gap-2 pt-2">
+                  <CopyLinkButton
+                    path={appRoutes.tareas({
+                      proyecto:
+                        selectedTask.proyecto ||
+                        (projectFilter !== "all" ? projectFilter : undefined),
+                      tarea: selectedTask._id,
+                    })}
+                    size="sm"
+                  />
                   {canManageTask(selectedTask) && (
                     <Button variant="outline" size="sm" onClick={() => openEditDialog(selectedTask)} className="gap-2">
                       <Pencil className="h-4 w-4" />
@@ -3977,89 +3959,127 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   </div>
                 </div>
 
-                <Tabs defaultValue="comments">
+                <Tabs
+                  value={detailTab}
+                  onValueChange={(value) => {
+                    runWithCommentExitGuard(() =>
+                      setDetailTab(value as "comments" | "history"),
+                    );
+                  }}
+                >
                   <TabsList className="grid w-full grid-cols-2">
                     <TabsTrigger value="comments" className="gap-2">
                       <MessageSquare className="h-4 w-4" />
                       Comentarios
                     </TabsTrigger>
-                    <TabsTrigger value="history" className="gap-2">
+                    <TabsTrigger value="history" data-viewer-readonly-allow="true" className="gap-2">
                       <History className="h-4 w-4" />
                       Historial
                     </TabsTrigger>
                   </TabsList>
 
-                  <TabsContent value="comments" className="mt-4 space-y-4">
-                    {canComment && (
-                      <div className="space-y-2">
-                        <Textarea
-                          value={commentText}
-                          onChange={(event) => setCommentText(event.target.value)}
-                          placeholder="Agregar comentario"
-                          rows={3}
-                        />
-                        <div className="flex justify-end">
-                          <Button onClick={handleAddComment} disabled={commentSubmitting || !commentText.trim()} className="gap-2">
-                            {commentSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                            Enviar
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-3">
-                      {taskDetail?.comments?.length ? taskDetail.comments.map((comment) => {
-                        const canDeleteComment = currentUser?.role === "admin" || currentUser?._id === comment.user_id;
-                        return (
-                          <div key={comment._id} className="border border-border p-4">
-                            <div className="flex items-start justify-between gap-3">
-                              <div>
-                                <p className="text-sm font-medium text-foreground">{comment.user_name}</p>
-                                <p className="mt-0.5 text-xs text-muted-foreground">{formatDateTime(comment.created_at)}</p>
-                              </div>
-                              {canDeleteComment && (
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleRemoveComment(comment._id)}
-                                  aria-label="Eliminar comentario"
-                                  className="h-8 w-8 text-subtle-foreground hover:text-destructive"
-                                >
-                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                </Button>
-                              )}
-                            </div>
-                            <p className="mt-3 whitespace-pre-line break-words text-sm leading-6 text-foreground">{comment.comment}</p>
-                          </div>
-                        );
-                      }) : (
-                        <div className="border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                          Aún no hay comentarios en esta tarea.
-                        </div>
-                      )}
-                    </div>
+                  <TabsContent value="comments" className="mt-4">
+                    <CommentThread
+                      key={selectedTask._id}
+                      destination={`${selectedTask.tipo === "minuta" ? "Minuta" : "Tarea"} · ${selectedTask.titulo}`}
+                      description={
+                        selectedTask.tipo === "minuta"
+                          ? "Conversación colaborativa de esta minuta."
+                          : "Conversación colaborativa de esta tarea."
+                      }
+                      deleteNotice="La tarea, sus subtareas y el historial se conservan."
+                      available={Boolean(taskDetail)}
+                      online={online}
+                      canCreate={Boolean(canComment)}
+                      mentionableUsers={taskMentionableUsers}
+                      compact
+                      defaultComposer
+                      exitGuard={commentExitGuardRef}
+                      comments={taskDetail?.comments.map((comment) => ({
+                        id: comment._id,
+                        text: comment.comment,
+                        author: comment.user_name,
+                        createdAt: comment.created_at,
+                        revision: comment.revision ?? 1,
+                        canManage:
+                          comment.can_manage ??
+                          Boolean(
+                            canCreate &&
+                              (currentUser?.role === "admin" ||
+                                currentUser?._id === comment.user_id),
+                          ),
+                        mentionedUsers: comment.mentioned_users,
+                      }))}
+                      onAdd={(draft, operationId) =>
+                        addComment({
+                          id: selectedTask._id,
+                          comment: draft.text,
+                          operationId,
+                          mentions: draft.mentions,
+                        })
+                      }
+                      onEdit={(original, draft, operationId) =>
+                        editComment({
+                          id: original.id as Id<"tarea_comments">,
+                          tarea_id: selectedTask._id,
+                          comment: draft.text,
+                          expectedRevision: original.revision,
+                          operationId,
+                          mentions: draft.mentions,
+                        })
+                      }
+                      onDelete={(original, operationId) =>
+                        removeComment({
+                          id: original.id as Id<"tarea_comments">,
+                          tarea_id: selectedTask._id,
+                          expectedRevision: original.revision,
+                          operationId,
+                        })
+                      }
+                    />
                   </TabsContent>
 
                   <TabsContent value="history" className="mt-4">
-                    <div className="space-y-3">
-                      {taskDetail?.history?.length ? taskDetail.history.map((item) => (
-                        <div key={item._id} className="flex gap-3 border-b border-border pb-3 last:border-b-0">
-                          <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                            <Clock3 className="h-4 w-4" />
-                          </div>
-                          <div>
-                            <p className="text-sm break-words text-foreground">{historyLabel(item)}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {item.changed_by_name} · {formatDateTime(item.created_at)}
-                            </p>
-                          </div>
-                        </div>
-                      )) : (
-                        <div className="border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                          Aún no hay historial registrado.
-                        </div>
-                      )}
-                    </div>
+                    <EntityHistoryTimeline
+                      compact
+                      loading={!taskDetail}
+                      emptyMessage="Aún no hay historial registrado."
+                      items={taskDetail?.history?.map((item): TimelineHistoryItem => {
+                        const meta = taskHistoryActionMeta(item.action);
+                        const hasDiff =
+                          item.action !== "created" &&
+                          (item.old_value !== undefined || item.new_value !== undefined);
+                        return {
+                          id: item._id,
+                          action: item.action,
+                          actionLabel: meta.label,
+                          tone: meta.tone,
+                          icon: meta.icon,
+                          title: historyLabel(item),
+                          actorName: item.changed_by_name,
+                          timestamp: item.created_at,
+                          changes: hasDiff
+                            ? [
+                                {
+                                  field: item.field_changed || item.action,
+                                  fieldLabel:
+                                    item.field_changed === "comment"
+                                      ? "Comentario"
+                                      : item.field_changed?.replace(/_/g, " ") || "Valor",
+                                  oldValue:
+                                    item.old_value !== undefined
+                                      ? formatHistoryValue(item.old_value)
+                                      : undefined,
+                                  newValue:
+                                    item.new_value !== undefined
+                                      ? formatHistoryValue(item.new_value)
+                                      : undefined,
+                                },
+                              ]
+                            : undefined,
+                        };
+                      })}
+                    />
                   </TabsContent>
                 </Tabs>
               </div>
@@ -4074,6 +4094,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
 
       <Dialog open={filtersDialogOpen} onOpenChange={setFiltersDialogOpen}>
         <DialogContent
+          data-viewer-readonly-allow="true"
           className="max-h-[90vh] w-[90vw] max-w-3xl overflow-y-auto"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -4156,7 +4177,7 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
             {!isProjectScoped && (
               <div className="space-y-2 md:col-span-2">
                 <Label htmlFor="task-project-filter">Proyecto</Label>
-                <Select value={projectFilter} onValueChange={setProjectFilter} disabled={!canFilterProject}>
+                <Select value={projectFilter} onValueChange={handleProjectFilterChange} disabled={!canFilterProject}>
                   <SelectTrigger id="task-project-filter" className="h-11">
                     <SelectValue placeholder="Proyecto" />
                   </SelectTrigger>

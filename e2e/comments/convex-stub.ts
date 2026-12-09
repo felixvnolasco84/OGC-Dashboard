@@ -67,6 +67,28 @@ let programComments: Row[] = [
     revision: 1,
   },
 ];
+let requisicionComments: Row[] = [
+  {
+    _id: "req-comment",
+    requisicion_id: "req-1",
+    proyecto: "project",
+    user_id: "actor",
+    user_name: "Ana López",
+    comment: "Confirmar entrega parcial con almacén.",
+    created_at: Date.UTC(2026, 9, 13, 18),
+    revision: 1,
+  },
+  {
+    _id: "req-other-comment",
+    requisicion_id: "req-1",
+    proyecto: "project",
+    user_id: "other",
+    user_name: "Luis Pérez",
+    comment: "Factura validada por finanzas.",
+    created_at: Date.UTC(2026, 9, 13, 19),
+    revision: 1,
+  },
+];
 const calls: Row[] = [],
   commits: Row[] = [],
   receipts = new Map<string, unknown>();
@@ -105,11 +127,17 @@ Object.assign(window, {
       publish();
     },
     change: (module: string) => {
-      const rows = module === "photo" ? photoComments : programComments;
+      const rows =
+        module === "photo"
+          ? photoComments
+          : module === "requisicion"
+            ? requisicionComments
+            : programComments;
       const row = rows[0];
       row.revision++;
-      if (module === "photo") row.comment = "Cambio externo verificado.";
-      else {
+      if (module === "photo" || module === "requisicion") {
+        row.comment = "Cambio externo verificado.";
+      } else {
         row.comentario = "Cambio externo verificado.";
         row.fecha_fin = "18/10/2026";
       }
@@ -117,6 +145,7 @@ Object.assign(window, {
     },
     remove: (module: string) => {
       if (module === "photo") photoComments = photoComments.slice(1);
+      else if (module === "requisicion") requisicionComments = requisicionComments.slice(1);
       else programComments = programComments.slice(1);
       publish();
     },
@@ -137,8 +166,27 @@ export function useQuery(
   switch (getFunctionName(reference)) {
     case "users:getCurrentUser":
       return actor;
+    case "mentions:getMentionableUsers":
+      return [
+        {
+          _id: "actor",
+          clerkId: "actor",
+          name: "Ana López",
+          email: "ana@example.test",
+          role: actor.role,
+          identity_incomplete: false,
+        },
+        {
+          _id: "other",
+          clerkId: "other",
+          name: "Luis Pérez",
+          email: "luis@example.test",
+          role: "user",
+          identity_incomplete: false,
+        },
+      ];
     case "bitacora:getPhotoCommentContext":
-      return { available, canCreate: available && canWrite() };
+      return { available, canCreate: available && canWrite(), proyectoId: "project" };
     case "bitacora:getPhotoComments":
       return available
         ? photoComments
@@ -154,6 +202,21 @@ export function useQuery(
       return { available, canWrite: available && canWrite() };
     case "programa_obra:getComentariosByProyecto":
       return available ? programComments : [];
+    case "requisiciones:getComments":
+      return available
+        ? {
+            available: true,
+            canCreate: actor.role !== "viewer",
+            comments: requisicionComments
+              .filter((c) => c.requisicion_id === args.requisicion_id)
+              .map((c) => ({
+                ...c,
+                can_manage:
+                  actor.role !== "viewer" &&
+                  (actor.role === "admin" || actor._id === c.user_id),
+              })),
+          }
+        : { available: false, canCreate: false, comments: [] };
     default:
       return [];
   }
@@ -171,7 +234,8 @@ export function useMutation(reference: Parameters<typeof getFunctionName>[0]) {
         code: "TEST",
         message: "No se pudo guardar. Tu borrador se conserva.",
       });
-    if (!connected || !available || !canWrite())
+    const isRequisicion = name.startsWith("requisiciones:");
+    if (!connected || !available || (isRequisicion ? actor.role === "viewer" : !canWrite()))
       throw new ConvexError({
         code: "FORBIDDEN",
         message: "El destino o tu permiso ya no están disponibles.",
@@ -179,13 +243,21 @@ export function useMutation(reference: Parameters<typeof getFunctionName>[0]) {
     const operation = args.operationId || args.operation_id;
     if (receipts.has(operation)) return receipts.get(operation);
     const photo = name.startsWith("bitacora:");
-    const rows = photo ? photoComments : programComments;
+    const rows = photo
+      ? photoComments
+      : isRequisicion
+        ? requisicionComments
+        : programComments;
     const id = args.commentId || args.comentario_id;
     const row = rows.find((c) => c._id === id);
     const editing =
-      name.endsWith("editPhotoComment") || name.endsWith("updateComentario");
+      name.endsWith("editPhotoComment") ||
+      name.endsWith("updateComentario") ||
+      name.endsWith("editComment");
     const deleting =
-      name.endsWith("deletePhotoComment") || name.endsWith("deleteComentario");
+      name.endsWith("deletePhotoComment") ||
+      name.endsWith("deleteComentario") ||
+      name.endsWith("deleteComment");
     if (editing || deleting) {
       if (!row)
         throw new ConvexError({
@@ -201,9 +273,10 @@ export function useMutation(reference: Parameters<typeof getFunctionName>[0]) {
     let result: unknown = "ok";
     if (deleting) {
       if (photo) photoComments = rows.filter((c) => c._id !== id);
+      else if (isRequisicion) requisicionComments = rows.filter((c) => c._id !== id);
       else programComments = rows.filter((c) => c._id !== id);
     } else if (editing && row) {
-      if (photo) row.comment = args.comment;
+      if (photo || isRequisicion) row.comment = args.comment;
       else
         Object.assign(row, {
           comentario: args.comentario,
@@ -219,6 +292,20 @@ export function useMutation(reference: Parameters<typeof getFunctionName>[0]) {
           {
             _id: newId,
             photo_id: args.photoId,
+            user_id: "actor",
+            user_name: actor.name,
+            comment: args.comment,
+            created_at: Date.now(),
+            revision: 1,
+          },
+        ];
+      else if (isRequisicion)
+        requisicionComments = [
+          ...rows,
+          {
+            _id: newId,
+            requisicion_id: args.requisicion_id,
+            proyecto: "project",
             user_id: "actor",
             user_name: actor.name,
             comment: args.comment,

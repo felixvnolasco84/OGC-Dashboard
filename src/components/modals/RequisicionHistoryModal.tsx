@@ -2,11 +2,14 @@ import { type RefObject } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useRequisicionHistoryModal } from "../../hooks/requisicion-history-modal";
-import { Clock, FileText, CheckCircle, AlertCircle, Trash2, Edit, Plus, Package, ArrowRight, ClipboardCheck, RotateCcw, Loader2 } from "lucide-react";
-import { formatRelativeTime } from "@/lib/format";
+import { Clock, FileText, CheckCircle, AlertCircle, Trash2, Edit, Plus, Package, ArrowRight, ClipboardCheck, RotateCcw, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import MentionText from "@/components/mentions/MentionText";
+import type { StoredMention } from "@/components/mentions/mentionTypes";
+import { EntityHistoryTimeline } from "@/components/history/EntityHistoryTimeline";
+import type { TimelineActionTone, TimelineHistoryItem } from "@/components/history/historyTypes";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +29,7 @@ interface HistoryEntry {
   old_value?: string;
   new_value?: string;
   comentario?: string;
+  mentioned_users?: StoredMention[];
   documento_ids?: Id<"requisicion_documentos">[];
   documentos?: Array<{ nombre: string; type: string; size: number; categoria?: string; url: string | null }>;
   changed_by_id: Id<"users">;
@@ -59,7 +63,9 @@ function HistoryCommentAndDocuments({ entry, data }: { entry: HistoryEntry; data
       {comentario && (
         <div>
           <span className="text-subtle-foreground">Comentario:</span>{" "}
-          <span className="text-foreground">{comentario}</span>
+          <span className="text-foreground">
+            <MentionText text={comentario} mentionedUsers={entry.mentioned_users} />
+          </span>
         </div>
       )}
       {documentos && documentos.length > 0 && (
@@ -95,19 +101,19 @@ function tryParseJSON(str: string | undefined): Record<string, unknown> | null {
 }
 
 // Action type config
-const actionIcons: Record<string, { icon: React.ElementType; color: string; label: string }> = {
-  created: { icon: Plus, color: "text-success bg-success-muted", label: "Nueva Requisición" },
-  updated: { icon: Edit, color: "text-info bg-info-muted", label: "Requisición Actualizada" },
-  status_changed: { icon: CheckCircle, color: "text-foreground bg-secondary", label: "Estado de Pago" },
-  status_entrega_changed: { icon: Package, color: "text-info bg-info-muted", label: "Estado de Entrega" },
-  cancelled: { icon: AlertCircle, color: "text-danger bg-danger-muted", label: "Requisición Cancelada" },
-  deleted: { icon: Trash2, color: "text-danger bg-danger-muted", label: "Requisición Eliminada" },
-  document_added: { icon: FileText, color: "text-info bg-info-muted", label: "Documento Adjuntado" },
-  remission_photos_added: { icon: FileText, color: "text-info bg-info-muted", label: "Notas de remisión agregadas" },
-  document_removed: { icon: FileText, color: "text-warning bg-warning-muted", label: "Documento Eliminado" },
-  reviewed: { icon: ClipboardCheck, color: "text-warning bg-warning-muted", label: "Revisión Realizada" },
-  onsite_payment_requested: { icon: Clock, color: "text-warning bg-warning-muted", label: "Pago en obra solicitado" },
-  resubmitted: { icon: RotateCcw, color: "text-info bg-info-muted", label: "Re-enviada para Revisión" },
+const actionConfigs: Record<string, { icon: LucideIcon; tone: TimelineActionTone; label: string }> = {
+  created: { icon: Plus, tone: "success", label: "Nueva Requisición" },
+  updated: { icon: Edit, tone: "info", label: "Requisición Actualizada" },
+  status_changed: { icon: CheckCircle, tone: "neutral", label: "Estado de Pago" },
+  status_entrega_changed: { icon: Package, tone: "info", label: "Estado de Entrega" },
+  cancelled: { icon: AlertCircle, tone: "danger", label: "Requisición Cancelada" },
+  deleted: { icon: Trash2, tone: "danger", label: "Requisición Eliminada" },
+  document_added: { icon: FileText, tone: "info", label: "Documento Adjuntado" },
+  remission_photos_added: { icon: FileText, tone: "info", label: "Notas de remisión agregadas" },
+  document_removed: { icon: FileText, tone: "warning", label: "Documento Eliminado" },
+  reviewed: { icon: ClipboardCheck, tone: "warning", label: "Revisión Realizada" },
+  onsite_payment_requested: { icon: Clock, tone: "warning", label: "Pago en obra solicitado" },
+  resubmitted: { icon: RotateCcw, tone: "info", label: "Re-enviada para Revisión" },
 };
 
 // Format field names for display
@@ -278,7 +284,6 @@ function StatusChangeDetails({ entry }: { entry: HistoryEntry }) {
   const oldData = tryParseJSON(entry.old_value);
   const newData = tryParseJSON(entry.new_value);
 
-  // Extract status values
   const statusField = entry.action === "status_entrega_changed" ? "status_entrega" : "status";
   const oldStatus = oldData ? (oldData[statusField] as string) : entry.old_value;
   const newStatus = newData ? (newData[statusField] as string) : entry.new_value;
@@ -287,7 +292,6 @@ function StatusChangeDetails({ entry }: { entry: HistoryEntry }) {
 
   return (
     <div className="mt-2 p-3 bg-card border border-border text-xs space-y-2 text-left">
-      {/* Which requisicion */}
       {(solicitante || tipo) && (
         <div className="flex items-center gap-2 pb-2 border-b border-border">
           {tipo && (
@@ -300,7 +304,6 @@ function StatusChangeDetails({ entry }: { entry: HistoryEntry }) {
           )}
         </div>
       )}
-      {/* Status transition */}
       <p className="font-medium text-muted-foreground">{FIELD_LABELS[statusField]}</p>
       <div className="flex items-center gap-2">
         <span className="px-2 py-0.5 rounded-none bg-danger-muted text-danger line-through">{oldStatus}</span>
@@ -320,7 +323,6 @@ function UpdatedFieldDetails({ entry }: { entry: HistoryEntry }) {
     <div className="mt-2 p-3 bg-card border border-border text-xs space-y-2 text-left">
       <div className="text-muted-foreground font-medium mb-1">{fieldLabel}</div>
       {isItems ? (
-        // Items: show as lists
         <div className="space-y-2">
           {entry.old_value && (
             <div>
@@ -344,7 +346,6 @@ function UpdatedFieldDetails({ entry }: { entry: HistoryEntry }) {
           )}
         </div>
       ) : (
-        // Simple field: inline before/after
         <div className="flex items-center gap-2 flex-wrap">
           {entry.old_value && (
             <span className="px-2 py-0.5 rounded-none bg-danger-muted text-danger line-through">{entry.old_value}</span>
@@ -385,7 +386,6 @@ function ReviewedDetails({ entry }: { entry: HistoryEntry }) {
 
   return (
     <div className="mt-2 p-3 bg-card border border-border text-xs space-y-3 text-left">
-      {/* Header: who + decision */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           {tipo && (
@@ -409,7 +409,6 @@ function ReviewedDetails({ entry }: { entry: HistoryEntry }) {
         )}
       </div>
 
-      {/* Summary counts */}
       {itemsTotal !== undefined && (
         <div className="flex items-center gap-3 text-xs">
           <span className="text-muted-foreground">{itemsTotal} items</span>
@@ -422,7 +421,6 @@ function ReviewedDetails({ entry }: { entry: HistoryEntry }) {
         </div>
       )}
 
-      {/* Per-item breakdown */}
       {items && items.length > 0 && (
         <div className="space-y-1 border-t border-border pt-2">
           {items.map((item, i) => (
@@ -456,7 +454,6 @@ function ReviewedDetails({ entry }: { entry: HistoryEntry }) {
         </div>
       )}
 
-      {/* Revision note */}
       {notaRevision && (
         <div className="p-2 bg-background border border-border text-foreground italic">
           "{notaRevision}"
@@ -504,11 +501,74 @@ function ResubmittedDetails({ entry }: { entry: HistoryEntry }) {
   );
 }
 
+function RequisicionEntryDetails({ entry }: { entry: HistoryEntry }) {
+  const payment = entry.action === "onsite_payment_requested" ? tryParseJSON(entry.new_value) : null;
+
+  return (
+    <>
+      {entry.action === "created" && <CreatedDetails entry={entry} />}
+      {entry.action === "deleted" && <DeletedDetails entry={entry} />}
+      {(entry.action === "status_changed" || entry.action === "status_entrega_changed" || entry.action === "cancelled") && (
+        <StatusChangeDetails entry={entry} />
+      )}
+      {entry.action === "updated" && <UpdatedFieldDetails entry={entry} />}
+      {entry.action === "document_added" && entry.new_value && (
+        <div className="mt-2 p-2 bg-card border border-border text-xs flex items-center gap-2 text-left">
+          <FileText className="w-3 h-3 text-info" aria-hidden="true" />
+          <span className="text-foreground">{entry.new_value}</span>
+        </div>
+      )}
+      {entry.action === "remission_photos_added" && (
+        <div className="mt-2 space-y-2 text-xs">
+          <p className="text-muted-foreground">{entry.new_value}</p>
+          <HistoryCommentAndDocuments entry={entry} data={null} />
+        </div>
+      )}
+      {entry.action === "reviewed" && <ReviewedDetails entry={entry} />}
+      {payment && (
+        <div className="mt-2 border border-border bg-card p-3 text-sm">
+          Importe: <strong>${Number(payment.importe).toLocaleString("es-MX")} MXN</strong>
+          <p>Motivo: {String(payment.motivo || "")}</p>
+        </div>
+      )}
+      {entry.action === "resubmitted" && <ResubmittedDetails entry={entry} />}
+      {"requisicion" in entry && entry.requisicion && (
+        <div className="mt-2 p-2 bg-card border border-border">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className={cn("px-2 py-0.5 text-xs font-medium capitalize", tipoBadgeClass(entry.requisicion.tipo))}>
+                {entry.requisicion.tipo}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {entry.requisicion.solicitante_nombre}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className={cn(
+                "px-2 py-0.5 text-xs",
+                entry.requisicion.status === "Pagado"
+                  ? "bg-success-muted text-success"
+                  : entry.requisicion.status === "Cancelado"
+                    ? "bg-danger-muted text-danger"
+                    : "bg-muted text-muted-foreground"
+              )}>
+                {entry.requisicion.status}
+              </span>
+              <span className="text-xs text-subtle-foreground">
+                {entry.requisicion.fecha_solicitud}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function RequisicionHistoryModal({ returnFocusRef }: { returnFocusRef?: RefObject<HTMLButtonElement> }) {
   const { isOpen, proyectoId, requisicionId, mode, close } = useRequisicionHistoryModal();
   const currentUser = useQuery(api.users.getCurrentUser);
 
-  // Fetch history based on mode
   const allHistory = useQuery(
     api.requisicion_history.getRecentWithDetails,
     isOpen && mode === "all" && proyectoId && currentUser
@@ -524,6 +584,39 @@ export default function RequisicionHistoryModal({ returnFocusRef }: { returnFocu
   );
 
   const history = mode === "all" ? allHistory : singleHistory;
+  const timelineItems: TimelineHistoryItem[] | undefined = history?.map((entry: HistoryEntry) => {
+    const cfg = actionConfigs[entry.action] ?? {
+      icon: Clock,
+      tone: "neutral" as const,
+      label: entry.action,
+    };
+    const title =
+      entry.action === "updated" && entry.field_changed
+        ? `${cfg.label} — ${FIELD_LABELS[entry.field_changed] || entry.field_changed}`
+        : cfg.label;
+
+    return {
+      id: entry._id,
+      action: entry.action,
+      actionLabel: cfg.label,
+      tone: cfg.tone,
+      icon: cfg.icon,
+      title,
+      actorName: entry.changed_by_name,
+      timestamp: entry.created_at,
+      customDetails: <RequisicionEntryDetails entry={entry} />,
+      searchText: [
+        entry.old_value,
+        entry.new_value,
+        entry.comentario,
+        entry.requisicion?.solicitante_nombre,
+        entry.requisicion?.tipo,
+        entry.requisicion?.status,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    };
+  });
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
@@ -534,7 +627,7 @@ export default function RequisicionHistoryModal({ returnFocusRef }: { returnFocu
             returnFocusRef.current.focus({ preventScroll: true });
           }
         }}
-        className="flex max-h-[80vh] w-full max-w-2xl flex-col gap-0 overflow-hidden bg-card p-0 shadow-xl"
+        className="flex max-h-[82vh] w-full max-w-2xl flex-col gap-0 overflow-hidden rounded-none bg-card p-0 shadow-xl"
       >
         <DialogHeader className="border-b border-border p-6 pr-14">
           <DialogTitle className="text-lg font-semibold text-foreground">
@@ -548,127 +641,16 @@ export default function RequisicionHistoryModal({ returnFocusRef }: { returnFocu
         </DialogHeader>
 
         <div className="flex-1 overflow-y-auto p-6">
-          {!history ? (
-            <div className="flex items-center justify-center py-12" role="status" aria-label="Cargando historial">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden="true" />
-            </div>
-          ) : history.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-              <Clock className="w-12 h-12 mb-4 text-subtle-foreground" aria-hidden="true" />
-              <p className="text-sm">No hay cambios registrados</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {history.map((entry: HistoryEntry) => {
-                const defaultCfg = { icon: Clock, color: "text-muted-foreground bg-muted", label: entry.action };
-                const cfg = actionIcons[entry.action] || defaultCfg;
-                const Icon = cfg.icon;
-
-                return (
-                  <div
-                    key={entry._id}
-                    className="flex gap-3 p-4 bg-background hover:bg-muted transition-colors border border-border"
-                  >
-                    {/* Icon */}
-                    <div className={cn("p-2 h-fit flex-shrink-0", cfg.color)}>
-                      <Icon className="w-4 h-4" aria-hidden="true" />
-                    </div>
-
-                    {/* Content */}
-                    <div className="flex-1 min-w-0">
-                      {/* Header row */}
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-semibold text-foreground">
-                          {cfg.label}
-                          {entry.action === "updated" && entry.field_changed && (
-                            <span className="text-subtle-foreground font-normal"> — {FIELD_LABELS[entry.field_changed] || entry.field_changed}</span>
-                          )}
-                        </p>
-                        <span className="text-xs text-subtle-foreground whitespace-nowrap">
-                          {formatRelativeTime(entry.created_at)}
-                        </span>
-                      </div>
-
-                      {/* Action-specific details */}
-                      {entry.action === "created" && <CreatedDetails entry={entry} />}
-                      {entry.action === "deleted" && <DeletedDetails entry={entry} />}
-                      {(entry.action === "status_changed" || entry.action === "status_entrega_changed") && (
-                        <StatusChangeDetails entry={entry} />
-                      )}
-                      {entry.action === "updated" && <UpdatedFieldDetails entry={entry} />}
-                      {entry.action === "cancelled" && (
-                        <StatusChangeDetails entry={entry} />
-                      )}
-                      {entry.action === "document_added" && entry.new_value && (
-                        <div className="mt-2 p-2 bg-card border border-border text-xs flex items-center gap-2 text-left">
-                          <FileText className="w-3 h-3 text-info" aria-hidden="true" />
-                          <span className="text-foreground">{entry.new_value}</span>
-                        </div>
-                      )}
-                      {entry.action === "remission_photos_added" && (
-                        <div className="mt-2 space-y-2 text-xs">
-                          <p className="text-muted-foreground">{entry.new_value}</p>
-                          <HistoryCommentAndDocuments entry={entry} data={null} />
-                        </div>
-                      )}
-                      {entry.action === "reviewed" && <ReviewedDetails entry={entry} />}
-                      {entry.action === "onsite_payment_requested" && (() => {
-                        const payment = tryParseJSON(entry.new_value);
-                        return payment ? (
-                          <div className="mt-2 border border-border bg-card p-3 text-sm">
-                            Importe: <strong>${Number(payment.importe).toLocaleString("es-MX")} MXN</strong>
-                            <p>Motivo: {String(payment.motivo || "")}</p>
-                          </div>
-                        ) : null;
-                      })()}
-                      {entry.action === "resubmitted" && <ResubmittedDetails entry={entry} />}
-
-                      {/* Requisicion info card (for all history mode) */}
-                      {"requisicion" in entry && entry.requisicion && (
-                        <div className="mt-3 p-2 bg-card border border-border">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <span className={cn("px-2 py-0.5 text-xs font-medium capitalize", tipoBadgeClass(entry.requisicion.tipo))}>
-                                {entry.requisicion.tipo}
-                              </span>
-                              <span className="text-xs text-muted-foreground">
-                                {entry.requisicion.solicitante_nombre}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className={cn(
-                                "px-2 py-0.5 text-xs",
-                                entry.requisicion.status === "Pagado"
-                                  ? "bg-success-muted text-success"
-                                  : entry.requisicion.status === "Cancelado"
-                                    ? "bg-danger-muted text-danger"
-                                    : "bg-muted text-muted-foreground"
-                              )}>
-                                {entry.requisicion.status}
-                              </span>
-                              <span className="text-xs text-subtle-foreground">
-                                {entry.requisicion.fecha_solicitud}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* User footer */}
-                      <p className="text-xs text-subtle-foreground mt-2 flex items-center gap-1">
-                        <span>por</span>
-                        <span className="font-medium text-muted-foreground">{entry.changed_by_name}</span>
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <EntityHistoryTimeline
+            items={timelineItems}
+            loading={!history}
+            squareModal
+            emptyMessage="No hay cambios registrados"
+          />
         </div>
 
         <DialogFooter className="border-t border-border p-4">
-          <Button type="button" variant="secondary" onClick={close}>
+          <Button type="button" variant="secondary" className="rounded-none" onClick={close}>
             Cerrar
           </Button>
         </DialogFooter>

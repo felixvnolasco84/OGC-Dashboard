@@ -9,6 +9,39 @@ export type RfiPermissionTarget = {
   status: string;
 };
 
+export type RfiVisibilityTarget = RfiPermissionTarget & {
+  assignee_ids: readonly string[];
+  distribution_user_ids: readonly string[];
+  is_private: boolean;
+};
+
+export function isInRfiAudience(
+  user: Pick<RfiPermissionUser, "_id">,
+  rfi: Pick<
+    RfiVisibilityTarget,
+    "creator_id" | "rfi_manager_id" | "assignee_ids" | "distribution_user_ids"
+  >,
+): boolean {
+  return (
+    rfi.creator_id === user._id ||
+    rfi.rfi_manager_id === user._id ||
+    rfi.assignee_ids.includes(user._id) ||
+    rfi.distribution_user_ids.includes(user._id)
+  );
+}
+
+export function canViewRfi(
+  user: RfiPermissionUser,
+  rfi: RfiVisibilityTarget,
+): boolean {
+  if (user.role === "admin") return true;
+  if (rfi.status === "draft" || rfi.status === "pending_manager_review") {
+    return rfi.creator_id === user._id || rfi.rfi_manager_id === user._id;
+  }
+  if (user.role === "finance") return isInRfiAudience(user, rfi);
+  return !rfi.is_private || isInRfiAudience(user, rfi);
+}
+
 export function canDeleteRfi(
   user: RfiPermissionUser,
   rfi: RfiPermissionTarget,

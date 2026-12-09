@@ -40,6 +40,7 @@ export function DocumentActions({
           type="button"
           variant="ghost"
           size="sm"
+          data-viewer-readonly-allow={onToggleHistory ? "true" : undefined}
           className="shrink-0 text-muted-foreground"
           aria-label={`Documento: ${context || nombre || "sin archivo"}`}
           aria-busy={uploading}
@@ -61,7 +62,7 @@ export function DocumentActions({
           </DropdownMenuItem>
         )}
         {onToggleHistory && (
-          <DropdownMenuItem onSelect={onToggleHistory}>
+          <DropdownMenuItem data-viewer-readonly-allow="true" onSelect={onToggleHistory}>
             <History aria-hidden="true" />
             {historyOpen ? "Ocultar historial" : "Ver historial"}
           </DropdownMenuItem>

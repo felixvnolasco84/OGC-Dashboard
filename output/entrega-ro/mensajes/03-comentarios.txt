@@ -1,0 +1,7 @@
+Hola, buenas tardes, Ro. Espero que te encuentres muy bien.
+
+Unifiqué la forma de comentar en Planos, Tareas y Minutas, y Requisiciones. Ahora puedes mencionar a otras personas y, según tus permisos, editar o eliminar comentarios. Requisiciones también tiene su propia pestaña de Comentarios dentro del detalle.
+
+Si alguien modifica un comentario mientras lo estás editando, la plataforma te avisa y conserva tu borrador. En RFIs, las respuestas enviadas quedan como parte del registro y el campo muestra cuántos caracteres llevas antes de publicar.
+
+Te adjunto ejemplos de edición en Planos, del aviso de edición simultánea en Tareas y de la pestaña de Comentarios en Requisiciones.

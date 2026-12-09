@@ -115,6 +115,7 @@ export const RequisicionCard = memo(function RequisicionCard({
           <button
             type="button"
             data-requisicion-title
+            data-viewer-readonly-allow="true"
             className="min-h-11 w-full text-left text-sm uppercase [overflow-wrap:anywhere] hover:underline focus-visible:outline focus-visible:outline-2"
             aria-label={`Ver detalles de ${categoryLabel}`}
             onClick={(event) => {
@@ -279,6 +280,7 @@ export const RequisicionCard = memo(function RequisicionCard({
           </DropdownMenu>
           <button
             onClick={() => onToggleCard(req._id)}
+            data-viewer-readonly-allow="true"
             className="flex h-11 w-11 items-center justify-center hover:bg-muted rounded transition-colors"
             aria-label={isExpanded ? "Contraer requisición" : "Expandir requisición"}
             title={isExpanded ? "Contraer requisición" : "Expandir requisición"}

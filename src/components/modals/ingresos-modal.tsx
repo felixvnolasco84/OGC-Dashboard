@@ -6,6 +6,9 @@ import { Id, Doc } from "../../../convex/_generated/dataModel";
 import { hasIncomeManagementAccess } from "../../../convex/ingresoRules";
 import { useIngresosModal } from "@/hooks/ingresos-modal";
 import { OgcInvoiceEvidenceDialog } from "@/components/modals/ogc-invoice-evidence-dialog";
+import { DocumentHistoryDialog, type DocumentVersionEntry } from "@/components/documents/DocumentHistoryDialog";
+import { EntityChangeHistoryDialog } from "@/components/history/EntityChangeHistoryDialog";
+import { OgcMovementAuditSheet } from "@/pages/ProfitAndLoss/OgcMovementAuditSheet";
 import { IncomeBulkUpload } from "@/components/ingresos/IncomeBulkUpload";
 import { IncomeImportHistoryDialog, IngresoSourceDialog } from "@/components/ingresos/IncomeImportHistory";
 import { formatCurrency } from "@/lib/utils";
@@ -149,6 +152,16 @@ export default function IngresosModal() {
   const [voidTargetRow, setVoidTargetRow] = useState<Extract<IncomeTableRow, { source: "ogc" }> | null>(null);
   const [voidReason, setVoidReason] = useState("Eliminado desde presupuesto");
   const [isDeletingRow, setIsDeletingRow] = useState(false);
+  const [historyIngresoRow, setHistoryIngresoRow] = useState<Extract<IncomeTableRow, { source: "ingresos" }> | null>(null);
+  const [auditOgcMovement, setAuditOgcMovement] = useState<OgcIncomeMovement | null>(null);
+  const [historyDoc, setHistoryDoc] = useState<{
+    id: Id<"ingresos_documentos">;
+    nombre: string;
+    type: string;
+    size: number;
+    uploadedAt?: number;
+    url?: string | null;
+  } | null>(null);
   // Queries
   const ingresos = useQuery(
     api.ingresos.getByProyecto,
@@ -190,8 +203,13 @@ export default function IngresosModal() {
   const voidOgcMovement = useMutation(api.ogc_movimientos.voidMovement);
   const generateUploadUrl = useMutation(api.ingresos_documentos.generateUploadUrl);
   const createIngresoDocument = useMutation(api.ingresos_documentos.create);
+  const replaceIngresoDocument = useMutation(api.ingresos_documentos.replace);
   const deleteIngresoDocuments = useMutation(api.ingresos_documentos.removeByIngreso);
   const deleteIngresoDocument = useMutation(api.ingresos_documentos.remove);
+  const docHistoryRows = useQuery(
+    api.ingresos_documentos.getHistory,
+    historyDoc ? { documento_id: historyDoc.id } : "skip"
+  );
 
   // Reset form when modal closes
   useEffect(() => {
@@ -656,6 +674,26 @@ export default function IngresosModal() {
                                   type="button"
                                   variant="outline"
                                   size="iconSm"
+                                  data-viewer-readonly-allow="true"
+                                  aria-label="Historial de versiones"
+                                  title="Historial de versiones"
+                                  onClick={() =>
+                                    setHistoryDoc({
+                                      id: doc._id,
+                                      nombre: doc.nombre,
+                                      type: doc.type,
+                                      size: doc.size,
+                                      uploadedAt: doc.uploaded_at,
+                                      url: doc.url,
+                                    })
+                                  }
+                                >
+                                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="iconSm"
                                   aria-label="Reemplazar documento"
                                   title="Reemplazar documento"
                                   disabled={isReplacingDocument}
@@ -706,17 +744,14 @@ export default function IngresosModal() {
                                             });
                                             const { storageId } = await result.json();
 
-                                            await createIngresoDocument({
-                                              ingreso_id: editingIngreso._id,
-                                              proyecto: context.projectId,
+                                            await replaceIngresoDocument({
+                                              id: doc._id,
+                                              storage_id: storageId,
                                               nombre: replaceFile.name,
                                               descripcion: doc.descripcion || "",
-                                              storage_id: storageId,
-                                              type: doc.type,
+                                              type: replaceFile.type || doc.type,
                                               size: replaceFile.size,
                                             });
-
-                                            await deleteIngresoDocument({ id: doc._id });
 
                                             toast.success("Documento reemplazado exitosamente");
                                             setReplaceFile(null);
@@ -1009,16 +1044,37 @@ export default function IngresosModal() {
                                 if (docs.length > 0) {
                                   const doc = docs[0];
                                   return (
-                                    <Button
-                                      type="button"
-                                      variant="quiet"
-                                      size="iconXs"
-                                      aria-label={`Ver ${doc.nombre}`}
-                                      onClick={() => doc.url && window.open(doc.url, "_blank")}
-                                      title={doc.nombre}
-                                    >
-                                      <FileText className="h-4 w-4" aria-hidden="true" />
-                                    </Button>
+                                    <div className="flex items-center gap-1" data-viewer-readonly-allow="true">
+                                      <Button
+                                        type="button"
+                                        variant="quiet"
+                                        size="iconXs"
+                                        aria-label={`Ver ${doc.nombre}`}
+                                        onClick={() => doc.url && window.open(doc.url, "_blank")}
+                                        title={doc.nombre}
+                                      >
+                                        <FileText className="h-4 w-4" aria-hidden="true" />
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="quiet"
+                                        size="iconXs"
+                                        aria-label={`Versiones de ${doc.nombre}`}
+                                        title="Versiones del documento"
+                                        onClick={() =>
+                                          setHistoryDoc({
+                                            id: doc._id,
+                                            nombre: doc.nombre,
+                                            type: doc.type,
+                                            size: doc.size,
+                                            uploadedAt: doc.uploaded_at,
+                                            url: doc.url,
+                                          })
+                                        }
+                                      >
+                                        <History className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </Button>
+                                    </div>
                                   );
                                 }
                                 if (ingreso.documento_adjunto) {
@@ -1039,8 +1095,23 @@ export default function IngresosModal() {
                               })()}
                             </TableCell>
                             <TableCell variant="ledger">
-                              {row.source === "ingresos" && <IngresoSourceDialog ingresoId={row.id} />}
-                              {canManageIngresos && <DropdownMenu>
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  type="button"
+                                  variant="quiet"
+                                  size="iconXs"
+                                  data-viewer-readonly-allow="true"
+                                  aria-label="Ver historial"
+                                  title="Ver historial"
+                                  onClick={() => {
+                                    if (row.source === "ingresos") setHistoryIngresoRow(row);
+                                    else setAuditOgcMovement(row.ogcMovement);
+                                  }}
+                                >
+                                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                                </Button>
+                                {row.source === "ingresos" && <IngresoSourceDialog ingresoId={row.id} />}
+                                {canManageIngresos && <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                   <Button type="button" variant="quiet" size="iconXs" aria-label="Acciones del ingreso">
                                     <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -1068,6 +1139,7 @@ export default function IngresosModal() {
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>}
+                              </div>
                             </TableCell>
                           </TableRow>
                         ))}
@@ -1147,6 +1219,82 @@ export default function IngresosModal() {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {historyIngresoRow && (
+      <EntityChangeHistoryDialog
+        open={Boolean(historyIngresoRow)}
+        onOpenChange={(open) => !open && setHistoryIngresoRow(null)}
+        title={`Historial · ${historyIngresoRow.descripcion || "Ingreso"}`}
+        subtitle={`${formatCurrency(historyIngresoRow.monto, historyIngresoRow.moneda)} · ${historyIngresoRow.fecha}`}
+        entityType="ingreso"
+        entityId={historyIngresoRow.id}
+        currency={historyIngresoRow.moneda}
+      />
+    )}
+    <OgcMovementAuditSheet
+      movement={auditOgcMovement}
+      onClose={() => setAuditOgcMovement(null)}
+    />
+    {historyDoc && (
+      <DocumentHistoryDialog
+        open={Boolean(historyDoc)}
+        onOpenChange={(open) => !open && setHistoryDoc(null)}
+        title={`Versiones · ${historyDoc.nombre}`}
+        subtitle="Consulta versiones anteriores del comprobante o sube un reemplazo."
+        currentFile={{
+          name: historyDoc.nombre,
+          url: historyDoc.url,
+          mimeType: historyDoc.type,
+          typeLabel: historyDoc.type,
+          size: historyDoc.size,
+          updatedAt: historyDoc.uploadedAt,
+        }}
+        versions={
+          docHistoryRows
+            ? (docHistoryRows.map((entry) => ({
+                id: entry._id,
+                name: entry.nombre,
+                url: entry.url,
+                mimeType: entry.type,
+                typeLabel: entry.type,
+                size: entry.size,
+                replacedAt: entry.replaced_at,
+                replacedByName: entry.replaced_by_name,
+              })) as DocumentVersionEntry[])
+            : undefined
+        }
+        canReplace={canManageIngresos}
+        onReplaceFile={async ({ file }) => {
+          const uploadUrl = await generateUploadUrl();
+          const result = await fetch(uploadUrl, {
+            method: "POST",
+            headers: { "Content-Type": file.type || "application/octet-stream" },
+            body: file,
+          });
+          if (!result.ok) {
+            throw new Error("No se pudo subir el nuevo archivo.");
+          }
+          const { storageId } = await result.json();
+          await replaceIngresoDocument({
+            id: historyDoc.id,
+            storage_id: storageId,
+            nombre: file.name,
+            type: file.type || historyDoc.type,
+            size: file.size,
+          });
+          setHistoryDoc((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  nombre: file.name,
+                  type: file.type || prev.type,
+                  size: file.size,
+                  uploadedAt: Date.now(),
+                }
+              : null,
+          );
+        }}
+      />
+    )}
     </>
   );
 }

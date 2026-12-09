@@ -279,7 +279,7 @@ describe("atomic labor imports with multiple weeks", () => {
     const f = await fixture();
     await f.test.run(async ctx => {
       await ctx.db.patch(f.ids.fee, { presupuesto_original: 10000, presupuesto_aprobado: 10000 });
-      const partidas = await ctx.db.query("partidas").withIndex("by_proyecto", q => q.eq("proyecto", f.ids.project)).collect();
+      const partidas = await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", f.ids.project)).collect();
       const concepts = deriveFeeConcepts([{ concepto: "honorarios", partida_id: f.ids.fee, excluded_partidas: [f.ids.fee] }], partidas);
       await ctx.db.patch(f.ids.project, { fee_concepts: concepts.map(concept => ({ ...concept, fecha_inicio: "2026-07-01" })) });
     });

@@ -20,7 +20,9 @@
     "program: revoked permission and unavailable destination preserve draft",
     "photo: navigation cancel and reorder preserve identity and draft",
     "program: family destination, outside-range notice and lost response retry",
-    "program: keyboard Gantt marker, reactive text/date update and marker deletion"
+    "program: keyboard Gantt marker, reactive text/date update and marker deletion",
+    "requisicion 1440: non-dated discard copy, custom notices, retry, delete, layout",
+    "requisicion 390: non-dated discard copy, custom notices, retry, delete, layout"
   ],
   "screenshots": [
     "photo-delete-1440.png",

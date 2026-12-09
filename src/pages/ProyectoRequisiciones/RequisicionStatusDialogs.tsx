@@ -1,4 +1,6 @@
+import { useQuery } from "convex/react";
 import { FileUp, Loader2, MessageSquare, Paperclip, X } from "lucide-react";
+import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
   AlertDialog,
@@ -21,6 +23,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import MentionTextarea from "@/components/mentions/MentionTextarea";
+import type {
+  CommentMentionDraft,
+  MentionableUser,
+} from "@/components/mentions/mentionTypes";
 import { cn } from "@/lib/utils";
 import {
   RESPONSIVE_DIALOG_CLASS_NAME,
@@ -67,6 +74,8 @@ export interface RequisicionStatusDialogsProps {
   onMaterialsReceivedByChange: (value: string) => void;
   statusHistoryComment: string;
   onStatusHistoryCommentChange: (value: string) => void;
+  statusHistoryMentions: CommentMentionDraft[];
+  onStatusHistoryMentionsChange: (mentions: CommentMentionDraft[]) => void;
   statusHistoryDocument: File | null;
   onStatusHistoryDocumentChange: (file: File | null) => void;
   isSubmittingStatusHistory: boolean;
@@ -79,6 +88,13 @@ export interface RequisicionStatusDialogsProps {
 }
 
 export function RequisicionStatusDialogs(props: RequisicionStatusDialogsProps) {
+  const mentionableUsers = useQuery(
+    api.mentions.getMentionableUsers,
+    props.statusHistoryDialogOpen && props.pendingRequisicion?.proyecto
+      ? { proyecto: props.pendingRequisicion.proyecto }
+      : "skip",
+  ) as MentionableUser[] | undefined;
+
   return (
     <>
       <Dialog
@@ -404,14 +420,20 @@ export function RequisicionStatusDialogs(props: RequisicionStatusDialogsProps) {
                         ? "Comentario (opcional con foto)"
                         : "Comentario *"}
                   </Label>
-                  <Textarea
+                  <MentionTextarea
                     id="status-history-comment"
                     value={props.statusHistoryComment}
-                    onChange={(e) =>
-                      props.onStatusHistoryCommentChange(e.target.value)
-                    }
+                    mentions={props.statusHistoryMentions}
+                    mentionableUsers={mentionableUsers ?? []}
+                    disabled={props.isSubmittingStatusHistory}
+                    onChange={(nextComment, nextMentions) => {
+                      props.onStatusHistoryCommentChange(nextComment);
+                      props.onStatusHistoryMentionsChange(nextMentions);
+                    }}
                     placeholder="Ej. Pago confirmado con transferencia, entrega validada en obra, aprobación autorizada por dirección..."
-                    className="min-h-[110px] rounded-none border-border-strong resize-none"
+                    className="min-h-[110px] border-border-strong resize-none"
+                    square
+                    showHint
                   />
                 </div>
 

@@ -69,7 +69,7 @@ export const getFilteredMetrics = query({
         // Get all transactions for the project
         const allTransactions = await ctx.db
             .query("sales_transacciones")
-            .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.proyecto_id))
+            .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", args.proyecto_id))
             .collect();
 
         // Filter transactions by date range if specified
@@ -96,7 +96,7 @@ export const getFilteredMetrics = query({
         // Get all partidas for this proyecto
         const allPartidas = await ctx.db
             .query("sales_partidas")
-            .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.proyecto_id))
+            .withIndex("by_sales_proyecto_nivel_nombre", (q) => q.eq("sales_proyecto", args.proyecto_id))
             .collect();
 
         // Get presupuesto_aprobado from nivel 1 partidas
@@ -158,11 +158,8 @@ export const recalculate = mutation({
         // Get all partidas for this proyecto (nivel 1 only for aggregated totals)
         const nivel1Partidas = await ctx.db
             .query("sales_partidas")
-            .filter((q) =>
-                q.and(
-                    q.eq(q.field("nivel"), 1),
-                    q.eq(q.field("sales_proyecto"), args.proyecto_id)
-                )
+            .withIndex("by_sales_proyecto_nivel_nombre", (q) =>
+                q.eq("sales_proyecto", args.proyecto_id).eq("nivel", 1)
             )
             .collect();
 

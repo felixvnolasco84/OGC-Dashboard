@@ -6,6 +6,8 @@ import { calculateHierarchyPaymentTotals } from "./paymentHierarchyRules";
 import { calculateHonorariosFromRecords } from "./honorariosRules";
 import { calculatePresupuestoMetrics } from "./presupuestoRules";
 import { currentFeeConcepts, canonicalFeeConcepts } from "./feeConceptRules";
+import { mapReadBatches } from "./queryReads";
+import { countTransactionCurrencies } from "./functions";
 
 export async function repairProjectPaymentTotals(
   ctx: Pick<MutationCtx, "db">,
@@ -15,14 +17,14 @@ export async function repairProjectPaymentTotals(
 ) {
   const [project, partidas, transactions, existingMetrics] = await Promise.all([
     records ? records.project : ctx.db.get(projectId),
-    records ? records.partidas : ctx.db.query("partidas").withIndex("by_proyecto", q => q.eq("proyecto", projectId)).collect(),
+    records ? records.partidas : ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", projectId)).collect(),
     records ? records.transactions : ctx.db.query("transacciones").withIndex("by_proyecto", q => q.eq("proyecto", projectId)).collect(),
     ctx.db.query("meticas_presupuesto").withIndex("by_proyecto", q => q.eq("proyecto", projectId)).first(),
   ]);
   if (!project) throw new Error("Proyecto no encontrado");
-  const pagos = records?.pagos ?? (await Promise.all(transactions.map(transaction =>
+  const pagos = records?.pagos ?? (await mapReadBatches(transactions, transaction =>
     ctx.db.query("pagos").withIndex("by_transaccion", q => q.eq("transaccion_id", transaction._id)).collect()
-  ))).flat();
+  )).flat();
   const paidTransactionIds = new Set(transactions.filter(t => t.status === "Pagado").map(t => t._id));
   const directPayments = new Map<string, number>();
   for (const pago of pagos) {
@@ -59,6 +61,9 @@ export async function repairProjectPaymentTotals(
     }
     const projectPatch: Partial<Doc<"desarrollos">> = {};
     if (project.honorarios_monto !== honorariosMonto) projectPatch.honorarios_monto = honorariosMonto;
+    if (!project.moneda_counts && transactions.length > 0) {
+      projectPatch.moneda_counts = countTransactionCurrencies(transactions);
+    }
     if (project.indirectos_fecha_inicio !== undefined) projectPatch.indirectos_fecha_inicio = undefined;
     if ((project.fee_concepts || []).some(c => c.fecha_inicio !== undefined) ||
         JSON.stringify(canonicalFeeConcepts(project.fee_concepts)) !== JSON.stringify(canonicalFeeConcepts(effectiveProject.fee_concepts))) {
@@ -68,7 +73,7 @@ export async function repairProjectPaymentTotals(
     if (existingMetrics) await ctx.db.patch(existingMetrics._id, metrics);
     else await ctx.db.insert("meticas_presupuesto", { proyecto: projectId, ...metrics });
   }
-  return { projectId, nombre: project.nombre, dryRun, partidasUpdated: changes.length, changes, obsoleteStartDates,
+  return { projectId, nombre: project.nombre, dryRun, totalPartidas: partidas.length, partidasUpdated: changes.length, changes, obsoleteStartDates,
     honorariosBefore: project.honorarios_monto ?? 0, honorariosAfter: honorariosMonto,
     metricsBefore: existingMetrics, metricsAfter: metrics };
 }

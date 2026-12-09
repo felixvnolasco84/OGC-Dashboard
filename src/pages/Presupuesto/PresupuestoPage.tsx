@@ -50,6 +50,9 @@ import { cn, formatPercentage } from "@/lib/utils";
 import { InvoiceIntakeDialog } from "@/components/invoices/InvoiceIntakeDialog";
 import { useUploadProjectTransactionsModal } from "@/hooks/upload-project-transactions-modal";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { parseBooleanParam } from "@/lib/deepLinks";
+import { toast } from "sonner";
 import styles from "./PresupuestoPage.module.css";
 
 type CurrencyMetricProps = {
@@ -107,13 +110,19 @@ function focusFilterInput(input: HTMLInputElement | null) {
 export default function PresupuestoPage() {
   const { proyectoId } = useParams<{ proyectoId: string }>();
   const navigate = useNavigate();
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
   const isMobile = useIsMobile();
   const currentUser = useQuery(api.users.getCurrentUser);
   const isAdmin = currentUser?.role === "admin";
   const canCreateTransactions = Boolean(currentUser && currentUser.role !== "viewer");
   const canWriteBudget = Boolean(currentUser && currentUser.role !== "viewer" && currentUser.role !== "almacenista");
 
-  const [selectedPartidas, setSelectedPartidas] = useState<string[]>([]);
+  const [selectedPartidas, setSelectedPartidas] = useState<string[]>(() =>
+    (searchParams.get("partida") || "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
   const [selectedFamilias, setSelectedFamilias] = useState<string[]>([]);
   const [dateFilter, setDateFilter] = useState<"total" | "ultima_semana" | "este_mes" | "mes_pasado" | "rango">("total");
   const [calendarRange, setCalendarRange] = useState<DateRange | undefined>(undefined);
@@ -237,6 +246,82 @@ export default function PresupuestoPage() {
 
   // Fetch current project
   const proyecto = useQuery(api.desarrollos.getById, proyectoId ? { id: proyectoId as Id<"desarrollos"> } : "skip");
+
+  const prevIngresosStateRef = useRef<{ urlIngresos: boolean; isOpen: boolean }>({
+    urlIngresos: parseBooleanParam(searchParams.get("ingresos")),
+    isOpen: ingresosModal.isOpen,
+  });
+  const unauthorizedIngresosToastRef = useRef(false);
+  const prevUrlPartidaRef = useRef<string>(searchParams.get("partida") || "");
+
+  useEffect(() => {
+    const urlPartida = searchParams.get("partida") || "";
+    if (urlPartida === prevUrlPartidaRef.current) return;
+    prevUrlPartidaRef.current = urlPartida;
+    const parsed = urlPartida
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    setSelectedPartidas(parsed);
+  }, [searchParams]);
+
+  useEffect(() => {
+    const serialized = selectedPartidas.filter(Boolean).join(",");
+    if (serialized === (searchParams.get("partida") || "")) return;
+    prevUrlPartidaRef.current = serialized;
+    updateParams({ partida: serialized || null }, { replace: true });
+  }, [searchParams, selectedPartidas, updateParams]);
+
+  useEffect(() => {
+    const urlIngresos = parseBooleanParam(searchParams.get("ingresos"));
+    const isModalOpen = ingresosModal.isOpen;
+    const prev = prevIngresosStateRef.current;
+
+    const urlChanged = urlIngresos !== prev.urlIngresos;
+    const justClosed = prev.isOpen && !isModalOpen;
+    const justOpened = !prev.isOpen && isModalOpen;
+
+    prevIngresosStateRef.current = { urlIngresos, isOpen: isModalOpen };
+
+    if (!urlIngresos) {
+      unauthorizedIngresosToastRef.current = false;
+    }
+
+    if (urlChanged && !urlIngresos) {
+      if (isModalOpen && ingresosModal.context?.projectId === proyectoId) {
+        ingresosModal.onClose();
+      }
+      return;
+    }
+
+    if (justClosed && urlIngresos) {
+      updateParams({ ingresos: null }, { replace: true });
+      return;
+    }
+
+    if (justOpened && !urlIngresos && ingresosModal.context?.projectId === proyectoId) {
+      updateParams({ ingresos: "1" }, { replace: false });
+      return;
+    }
+
+    if (!urlIngresos || !proyecto || currentUser === undefined) return;
+
+    if (!hasIncomeManagementAccess(currentUser)) {
+      if (!unauthorizedIngresosToastRef.current) {
+        unauthorizedIngresosToastRef.current = true;
+        toast.error("No tienes permiso para ver los ingresos de este proyecto.");
+      }
+      updateParams({ ingresos: null }, { replace: true });
+      return;
+    }
+
+    if (!isModalOpen || ingresosModal.context?.projectId !== proyecto._id) {
+      ingresosModal.onOpen({
+        projectId: proyecto._id,
+        projectName: proyecto.nombre,
+      });
+    }
+  }, [currentUser, ingresosModal, proyecto, proyectoId, searchParams, updateParams]);
 
   // Get project's default currency (efficient - uses cached field)
   const currencyInfo = useQuery(

@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
+import { COMMENT_MAX_LENGTH } from "../../../convex/commentRules";
 import { Link, useNavigate, useParams } from "react-router";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { appRoutes, isLikelyConvexId, parseEnumParam } from "@/lib/deepLinks";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -29,7 +34,15 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Textarea } from "@/components/ui/textarea";
+import MentionText from "@/components/mentions/MentionText";
+import { DocumentPreviewDialog, type PreviewDocumentItem } from "@/components/documents/DocumentPreviewDialog";
+import { getPreviewKind } from "@/lib/attachments";
+import MentionTextarea from "@/components/mentions/MentionTextarea";
+import {
+  trimMentionDraft,
+  type CommentMentionDraft,
+  type MentionableUser,
+} from "@/components/mentions/mentionTypes";
 import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
@@ -73,6 +86,9 @@ type RfiDetailProps = {
   onBusyChange?: (busy: boolean) => void;
 };
 
+type RfiDetailTab = "general" | "responses" | "history";
+const RFI_DETAIL_TABS: readonly RfiDetailTab[] = ["general", "responses", "history"];
+
 export default function RFIDetailPage({
   embedded = false,
   projectIdOverride,
@@ -86,11 +102,22 @@ export default function RFIDetailPage({
     proyectoId: string;
     rfiId: string;
   }>();
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
+  const urlTab = parseEnumParam(searchParams.get("tab"), RFI_DETAIL_TABS, "general");
+  const [activeTab, setActiveTab] = useState<RfiDetailTab>(() =>
+    !embedded ? urlTab : "general",
+  );
   const projectId =
     projectIdOverride ?? (proyectoId as Id<"desarrollos"> | undefined);
-  const id = rfiIdOverride ?? (rfiId as Id<"rfis"> | undefined);
+  const rawId = rfiIdOverride ?? rfiId;
+  const hasValidId = isLikelyConvexId(rawId);
+  const id = hasValidId ? (rawId as Id<"rfis">) : undefined;
 
   const detail = useQuery(api.rfis.getDetail, id ? { id } : "skip");
+  const mentionableUsers = useQuery(
+    api.mentions.getMentionableUsers,
+    id ? { rfi_id: id } : "skip",
+  ) as MentionableUser[] | undefined;
   const formOptions = useQuery(
     api.rfis.getFormOptions,
     projectId ? { proyecto: projectId } : "skip",
@@ -118,7 +145,9 @@ export default function RFIDetailPage({
   const addAttachment = useMutation(api.rfis.addAttachment);
 
   const [responseBody, setResponseBody] = useState("");
+  const [responseMentions, setResponseMentions] = useState<CommentMentionDraft[]>([]);
   const [responseFiles, setResponseFiles] = useState<File[]>([]);
+  const responseOperationRef = useRef<{ signature: string; id: string } | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [editMenuOpen, setEditMenuOpen] = useState(false);
@@ -131,6 +160,25 @@ export default function RFIDetailPage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [reviewRejected, setReviewRejected] = useState(false);
   const loadedRfiId = detail?.rfi._id;
+
+  useEffect(() => {
+    setResponseBody("");
+    setResponseMentions([]);
+    responseOperationRef.current = null;
+  }, [id]);
+
+  useEffect(() => {
+    if (embedded) return;
+    setActiveTab(urlTab);
+  }, [embedded, urlTab]);
+
+  const handleTabChange = (nextTab: string) => {
+    const resolved = parseEnumParam(nextTab, RFI_DETAIL_TABS, "general");
+    setActiveTab(resolved);
+    if (!embedded) {
+      updateParams({ tab: resolved === "general" ? null : resolved }, { replace: true });
+    }
+  };
 
   useEffect(() => {
     onBusyChange?.(busyAction !== null);
@@ -174,7 +222,15 @@ export default function RFIDetailPage({
       } else toast.success(successMessage);
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "No se pudo completar la acción";
+      const message =
+        error instanceof ConvexError &&
+        typeof error.data === "object" &&
+        error.data &&
+        "message" in error.data
+          ? String(error.data.message)
+          : error instanceof Error
+            ? error.message
+            : "No se pudo completar la acción";
       setActionError(message);
       if (message.includes("cambió mientras")) setReviewRejected(true);
       toast.error(message);
@@ -239,17 +295,31 @@ export default function RFIDetailPage({
       toast.error("Escribe una respuesta");
       return;
     }
+    const trimmed = trimMentionDraft(responseBody, responseMentions);
+    if (trimmed.text.length > COMMENT_MAX_LENGTH) {
+      toast.error(`La respuesta admite hasta ${COMMENT_MAX_LENGTH} caracteres.`);
+      return;
+    }
+    const signature = JSON.stringify(["rfi-response", id, trimmed.text, trimmed.mentions]);
+    if (responseOperationRef.current?.signature !== signature) {
+      responseOperationRef.current = { signature, id: crypto.randomUUID() };
+    }
+    const operationId = responseOperationRef.current.id;
     await runAction(
       "respond",
       async () => {
         const responseId = await addResponse({
           rfi_id: id,
-          body: responseBody,
+          body: trimmed.text,
+          operationId,
+          mentions: trimmed.mentions,
         });
+        responseOperationRef.current = null;
         if (responseFiles.length > 0) {
           await uploadResponseFiles(id, responseId);
         }
         setResponseBody("");
+        setResponseMentions([]);
         setResponseFiles([]);
       },
       "Respuesta agregada",
@@ -279,7 +349,12 @@ export default function RFIDetailPage({
   };
 
   if (!projectId || !id) {
-    return <CenteredMessage message="No se identificó la RFI." />;
+    return (
+      <CenteredMessage
+        message="La RFI no existe o no tienes permiso para verla."
+        backTo={projectId ? appRoutes.rfis(projectId) : undefined}
+      />
+    );
   }
 
   if (detail === undefined || formOptions === undefined) {
@@ -287,6 +362,15 @@ export default function RFIDetailPage({
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" aria-label="Cargando RFI" />
       </div>
+    );
+  }
+
+  if (!detail) {
+    return (
+      <CenteredMessage
+        message="La RFI no existe o no tienes permiso para verla."
+        backTo={appRoutes.rfis(projectId)}
+      />
     );
   }
 
@@ -362,6 +446,13 @@ export default function RFIDetailPage({
             </div>
 
             <div className="flex flex-wrap gap-2 sm:justify-end">
+              <CopyLinkButton
+                path={appRoutes.rfiDetail(projectId, id, {
+                  tab: activeTab,
+                })}
+                size="action"
+                className="rounded-[4px] border-border bg-card font-normal text-muted-foreground shadow-none"
+              />
               {permissions.can_delete && (
                 <Button
                   type="button"
@@ -489,18 +580,18 @@ export default function RFIDetailPage({
           {!review && actionError && <p role="alert" className="mt-3 text-sm text-destructive">{actionError}</p>}
         </header>
 
-        <Tabs defaultValue="general" className="min-w-0">
-            <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-none border-b border-border-strong bg-card p-0">
-              <TabsTrigger value="general" className="h-12 rounded-none px-4 font-normal text-muted-foreground shadow-none data-[state=active]:border-b-2 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none">
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="min-w-0">
+            <TabsList data-viewer-readonly-allow="true" className="h-auto w-full justify-start overflow-x-auto rounded-none border-b border-border-strong bg-card p-0">
+              <TabsTrigger data-viewer-readonly-allow="true" value="general" className="h-12 rounded-none px-4 font-normal text-muted-foreground shadow-none data-[state=active]:border-b-2 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none">
                 General
               </TabsTrigger>
-              <TabsTrigger value="responses" className="h-12 gap-3 rounded-none px-4 font-normal text-muted-foreground shadow-none data-[state=active]:border-b-2 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none">
+              <TabsTrigger data-viewer-readonly-allow="true" value="responses" className="h-12 gap-3 rounded-none px-4 font-normal text-muted-foreground shadow-none data-[state=active]:border-b-2 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none">
                 Respuestas
                 <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-muted px-1.5 text-xs text-muted-foreground">
                   {detail.responses.length}
                 </span>
               </TabsTrigger>
-              <TabsTrigger value="history" className="ml-auto h-12 rounded-none px-4 font-normal text-muted-foreground shadow-none data-[state=active]:border-b-2 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none">
+              <TabsTrigger data-viewer-readonly-allow="true" value="history" className="ml-auto h-12 rounded-none px-4 font-normal text-muted-foreground shadow-none data-[state=active]:border-b-2 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-none">
                 Historial
               </TabsTrigger>
             </TabsList>
@@ -652,7 +743,10 @@ export default function RFIDetailPage({
                       )}
                     </div>
                     <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-foreground">
-                      {response.body}
+                      <MentionText
+                        text={response.body}
+                        mentionedUsers={response.mentioned_users}
+                      />
                     </p>
                     {response.attachments.length > 0 && (
                       <div className="mt-4 border-t border-border pt-4">
@@ -668,13 +762,25 @@ export default function RFIDetailPage({
                   <label htmlFor="response-body" className="sr-only">
                     Respuesta
                   </label>
-                  <Textarea
+                  <MentionTextarea
                     id="response-body"
                     value={responseBody}
-                    onChange={(event) => setResponseBody(event.target.value)}
-                    placeholder="Escribe una respuesta clara y verificable"
-                    className="min-h-32 rounded-sm"
+                    mentions={responseMentions}
+                    mentionableUsers={mentionableUsers ?? []}
+                    disabled={busyAction !== null}
+                    onChange={(nextBody, nextMentions) => {
+                      setResponseBody(nextBody);
+                      setResponseMentions(nextMentions);
+                    }}
+                    onSubmitShortcut={handleResponse}
+                    placeholder="Escribe una respuesta clara y verificable. Usa @ para etiquetar"
+                    className="min-h-32"
+                    showHint
+                    hintText="Escribe @ para etiquetar integrantes con acceso · Ctrl/⌘ + Enter para enviar"
                   />
+                  <p className="mt-1 text-right text-xs text-muted-foreground">
+                    {responseBody.length} / {COMMENT_MAX_LENGTH} caracteres
+                  </p>
                   <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
                       <Paperclip className="h-4 w-4" aria-hidden="true" />
@@ -696,7 +802,11 @@ export default function RFIDetailPage({
                     <Button
                       type="button"
                       onClick={handleResponse}
-                      disabled={busyAction !== null || !responseBody.trim()}
+                      disabled={
+                        busyAction !== null ||
+                        !responseBody.trim() ||
+                        responseBody.trim().length > COMMENT_MAX_LENGTH
+                      }
                       className="rounded-sm bg-inverse text-on-color hover:bg-inverse"
                     >
                       {busyAction === "respond" ? (
@@ -1021,39 +1131,94 @@ function AttachmentList({
     nombre: string;
     size: number;
     url: string | null;
+    mime_type?: string;
   }>;
   compact?: boolean;
 }) {
+  const [previewState, setPreviewState] = useState<{ open: boolean; index: number }>({
+    open: false,
+    index: 0,
+  });
+
+  const previewItems = useMemo<PreviewDocumentItem[]>(
+    () =>
+      attachments.map((attachment) => ({
+        id: attachment._id,
+        name: attachment.nombre,
+        url: attachment.url,
+        mimeType: attachment.mime_type,
+        size: attachment.size,
+      })),
+    [attachments],
+  );
+
   return (
-    <ul className="space-y-2">
-      {attachments.map((attachment) => (
-        <li key={attachment._id}>
-          {attachment.url ? (
-            <a
-              href={attachment.url}
-              target="_blank"
-              rel="noreferrer"
-              className={cn(
-                "flex items-center justify-between gap-3 rounded-[4px] text-sm text-foreground hover:bg-background",
-                compact ? "px-0 py-2" : "border border-border px-3 py-2",
+    <>
+      <ul className="space-y-2" data-viewer-readonly-allow="true">
+        {attachments.map((attachment, index) => {
+          const previewKind = attachment.url
+            ? getPreviewKind({
+                mimeType: attachment.mime_type,
+                name: attachment.nombre,
+                url: attachment.url,
+              })
+            : "unsupported";
+
+          return (
+            <li key={attachment._id}>
+              {attachment.url ? (
+                previewKind !== "unsupported" ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewState({ open: true, index })}
+                    className={cn(
+                      "flex w-full items-center justify-between gap-3 rounded-[4px] text-left text-sm text-foreground hover:bg-background",
+                      compact ? "px-0 py-2" : "border border-border px-3 py-2",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Paperclip className="h-4 w-4 shrink-0 text-subtle-foreground" aria-hidden="true" />
+                      <span className="truncate">{attachment.nombre}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-subtle-foreground">
+                      {formatFileSize(attachment.size)}
+                    </span>
+                  </button>
+                ) : (
+                  <a
+                    href={attachment.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(
+                      "flex items-center justify-between gap-3 rounded-[4px] text-sm text-foreground hover:bg-background",
+                      compact ? "px-0 py-2" : "border border-border px-3 py-2",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Paperclip className="h-4 w-4 shrink-0 text-subtle-foreground" aria-hidden="true" />
+                      <span className="truncate">{attachment.nombre}</span>
+                    </span>
+                    <span className="shrink-0 text-xs text-subtle-foreground">
+                      {formatFileSize(attachment.size)}
+                    </span>
+                  </a>
+                )
+              ) : (
+                <div className="rounded-sm border border-border px-3 py-2 text-sm text-muted-foreground">
+                  {attachment.nombre}
+                </div>
               )}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <Paperclip className="h-4 w-4 shrink-0 text-subtle-foreground" aria-hidden="true" />
-                <span className="truncate">{attachment.nombre}</span>
-              </span>
-              <span className="shrink-0 text-xs text-subtle-foreground">
-                {formatFileSize(attachment.size)}
-              </span>
-            </a>
-          ) : (
-            <div className="rounded-sm border border-border px-3 py-2 text-sm text-muted-foreground">
-              {attachment.nombre}
-            </div>
-          )}
-        </li>
-      ))}
-    </ul>
+            </li>
+          );
+        })}
+      </ul>
+      <DocumentPreviewDialog
+        open={previewState.open}
+        onOpenChange={(open) => setPreviewState((prev) => ({ ...prev, open }))}
+        items={previewItems}
+        initialIndex={previewState.index}
+      />
+    </>
   );
 }
 
@@ -1085,10 +1250,15 @@ function ImpactSummary({
   );
 }
 
-function CenteredMessage({ message }: { message: string }) {
+function CenteredMessage({ message, backTo }: { message: string; backTo?: string }) {
   return (
-    <div className="flex min-h-[60vh] items-center justify-center px-4">
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4">
       <p className="max-w-md text-center text-sm text-muted-foreground">{message}</p>
+      {backTo && (
+        <Button asChild variant="outline" className="rounded-sm">
+          <Link to={backTo}>Volver al registro de RFIs</Link>
+        </Button>
+      )}
     </div>
   );
 }

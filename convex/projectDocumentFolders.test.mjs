@@ -1,7 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { assertProjectFolder, ensureProjectDocumentRoot, resolveProjectDocumentFolder } from "./projectDocumentFolders";
+import {
+  assertNonProjectFolder,
+  assertProjectFolder,
+  assertSalesProjectFolder,
+  ensureProjectDocumentRoot,
+  ensureSalesProjectDocumentRoot,
+  resolveProjectDocumentFolder,
+  resolveSalesProjectDocumentFolder,
+} from "./projectDocumentFolders";
 import { startProjectDocumentMigration, stepProjectDocumentMigration } from "./projectDocumentMigration";
-import { createWithStorage, create, createFolder, moveDocument, moveFolder, update, listFileManagerDocuments } from "./documentos";
+import {
+  createWithStorage,
+  create,
+  createFolder,
+  deleteDocument as deleteLibraryDocument,
+  getAll as getAllDocuments,
+  getDocumentHistory,
+  getFileManager,
+  getFileManagerMetadata,
+  getSalesProjectFileManagerMetadata,
+  moveDocument,
+  moveFolder,
+  replaceDocumentFile,
+  update,
+  listFileManagerDocuments,
+} from "./documentos";
+import {
+  getAll as getAllSalesDocuments,
+  getBySalesProyecto as getSalesDocsByProyecto,
+  deleteDocument as deleteSalesDocument,
+} from "./sales_documentos";
+import {
+  create as createPlan,
+  getRevisions as getPlanRevisions,
+  replacePlanFile,
+} from "./planos";
 import { createLogEntry, updateLogEntry, uploadBitacoraPhoto } from "./bitacora";
 import { applyOfflineOperation } from "./bitacoraOffline";
 import { startDirectInvoiceIntake } from "./invoiceAnalysis";
@@ -53,8 +86,17 @@ function database() {
     },
   };
   db.system = { get: db.get };
-  return { db, auth: { getUserIdentity: async () => ({ subject: "test-user" }) },
-    storage: { getUrl: async id => `https://files.test/${id}` }, scheduler: { runAfter: async () => "scheduled" } };
+  const deletedStorageIds = [];
+  return {
+    db,
+    deletedStorageIds,
+    auth: { getUserIdentity: async () => ({ subject: "test-user" }) },
+    storage: {
+      getUrl: async id => `https://files.test/${id}`,
+      delete: async id => { deletedStorageIds.push(id); },
+    },
+    scheduler: { runAfter: async () => "scheduled" },
+  };
 }
 
 async function fixture() {
@@ -285,6 +327,219 @@ describe("project document organization", () => {
     expect((await ctx.db.query("documentos").collect()).filter(doc => doc.folder_id === target)).toHaveLength(125);
     expect((await ctx.db.query("document_folders").collect()).filter(folder => folder.parent_folder_id === target)).toHaveLength(125);
     expect((await migrate(ctx)).changed).toBe(0);
+  });
+
+  it("organizes sales project folders, isolates Obra vs Ventas trees, and blocks cross-scope moves", async () => {
+    const { ctx, proyecto } = await fixture();
+    const salesProject = await ctx.db.insert("sales_projects", { nombre: "Ventas Torre Sur" });
+    const otherSales = await ctx.db.insert("sales_projects", { nombre: "Ventas Torre Norte" });
+    const salesRoot = await ensureSalesProjectDocumentRoot(ctx, salesProject);
+    const salesType = await resolveSalesProjectDocumentFolder(ctx, salesProject, "Factura");
+    expect(await resolveSalesProjectDocumentFolder(ctx, salesProject, "  factura ")).toEqual(salesType);
+    expect((await ctx.db.get(salesRoot)).nombre).toBe("Ventas Torre Sur");
+
+    const obraFolder = (await resolveProjectDocumentFolder(ctx, proyecto, "Factura")).folder_id;
+    const otherSalesFolder = (await resolveSalesProjectDocumentFolder(ctx, otherSales, "Factura")).folder_id;
+    await expect(assertSalesProjectFolder(ctx, obraFolder, salesProject)).rejects.toThrow("no pertenece");
+    await expect(assertSalesProjectFolder(ctx, otherSalesFolder, salesProject)).rejects.toThrow("no pertenece");
+    await expect(assertNonProjectFolder(ctx, salesType.folder_id)).rejects.toThrow("proyecto de ventas");
+
+    const salesDoc = await createWithStorage._handler(ctx, {
+      sales_proyecto: salesProject,
+      nombre: "contrato.pdf",
+      descripcion: "",
+      type: "Contrato",
+      storage_id: "_storage:s1",
+      size: 100,
+    });
+    expect((await ctx.db.get(salesDoc)).folder_assignment).toBe("automatic");
+    await expect(moveDocument._handler(ctx, { id: salesDoc, folder_id: obraFolder })).rejects.toThrow("no pertenece");
+  });
+
+  it("enforces auth, sales project scoping, and read-only role restrictions", async () => {
+    const { ctx, proyecto } = await fixture();
+    const allowedSales = await ctx.db.insert("sales_projects", { nombre: "Permitido" });
+    const forbiddenSales = await ctx.db.insert("sales_projects", { nombre: "Restringido" });
+
+    const allowedDoc = await createWithStorage._handler(ctx, {
+      sales_proyecto: allowedSales,
+      nombre: "permitido.pdf",
+      descripcion: "",
+      type: "Factura",
+      storage_id: "_storage:allowed",
+      size: 50,
+    });
+    const forbiddenDoc = await createWithStorage._handler(ctx, {
+      sales_proyecto: forbiddenSales,
+      nombre: "restringido.pdf",
+      descripcion: "",
+      type: "Factura",
+      storage_id: "_storage:forbidden",
+      size: 50,
+    });
+
+    // Unauthenticated access fails on hardened endpoints
+    const anonCtx = { ...ctx, auth: { getUserIdentity: async () => null } };
+    await expect(getAllSalesDocuments._handler(anonCtx, {})).rejects.toThrow("Not authenticated");
+    await expect(getSalesDocsByProyecto._handler(anonCtx, { sales_proyecto_id: allowedSales })).rejects.toThrow("Not authenticated");
+    await expect(getAllDocuments._handler(anonCtx, {})).rejects.toThrow("Not authenticated");
+    await expect(getFileManager._handler(anonCtx, {})).rejects.toThrow("Not authenticated");
+    await expect(getFileManagerMetadata._handler(anonCtx, {})).rejects.toThrow("Not authenticated");
+    await expect(listFileManagerDocuments._handler(anonCtx, { page: 1, pageSize: 10 })).rejects.toThrow("Not authenticated");
+
+    // Non-admin user scoped strictly to allowed_sales_projects
+    await ctx.db.insert("users", {
+      clerkId: "sales-user",
+      email: "sales@example.com",
+      role: "user",
+      allowed_desarrollos: [proyecto],
+      allowed_sales_projects: [allowedSales],
+    });
+    const salesUserCtx = { ...ctx, auth: { getUserIdentity: async () => ({ subject: "sales-user" }) } };
+
+    const visibleSalesDocs = await getAllSalesDocuments._handler(salesUserCtx, {});
+    expect(visibleSalesDocs.map((d) => d._id)).toEqual([allowedDoc]);
+    expect(visibleSalesDocs[0].url).toBe("https://files.test/_storage:allowed");
+
+    await expect(
+      getSalesDocsByProyecto._handler(salesUserCtx, { sales_proyecto_id: forbiddenSales }),
+    ).rejects.toThrow("No tienes acceso");
+    await expect(
+      getSalesProjectFileManagerMetadata._handler(salesUserCtx, { sales_proyecto: forbiddenSales }),
+    ).rejects.toThrow("No tienes acceso");
+    await expect(
+      listFileManagerDocuments._handler(salesUserCtx, { sales_proyecto: forbiddenSales, page: 1, pageSize: 10 }),
+    ).rejects.toThrow("No tienes acceso");
+    await expect(
+      deleteSalesDocument._handler(salesUserCtx, { id: forbiddenDoc }),
+    ).rejects.toThrow("No tienes acceso");
+
+    // Viewer cannot delete or replace documents
+    await ctx.db.insert("users", {
+      clerkId: "viewer-user",
+      email: "viewer@example.com",
+      role: "viewer",
+      allowed_desarrollos: [proyecto],
+      allowed_sales_projects: [allowedSales],
+    });
+    const viewerCtx = { ...ctx, auth: { getUserIdentity: async () => ({ subject: "viewer-user" }) } };
+    await expect(deleteSalesDocument._handler(viewerCtx, { id: allowedDoc })).rejects.toThrow("Unauthorized");
+    await expect(
+      replaceDocumentFile._handler(viewerCtx, {
+        id: allowedDoc,
+        storage_id: "_storage:new",
+        nombre: "nuevo.pdf",
+        size: 10,
+      }),
+    ).rejects.toThrow("Unauthorized");
+  });
+
+  it("preserves version history on replaceDocumentFile and cleans unreferenced storage on delete", async () => {
+    const { ctx } = await fixture();
+    const salesProject = await ctx.db.insert("sales_projects", { nombre: "Ventas Historial" });
+    const sharedStorage = "_storage:shared-blob";
+    const docA = await createWithStorage._handler(ctx, {
+      sales_proyecto: salesProject,
+      nombre: "v1.pdf",
+      descripcion: "",
+      type: "Contrato",
+      storage_id: "_storage:v1",
+      size: 100,
+      mime_type: "application/pdf",
+    });
+    await createWithStorage._handler(ctx, {
+      sales_proyecto: salesProject,
+      nombre: "copy1.pdf",
+      descripcion: "",
+      type: "Contrato",
+      storage_id: sharedStorage,
+      size: 200,
+    });
+    const docShared = await createWithStorage._handler(ctx, {
+      sales_proyecto: salesProject,
+      nombre: "copy2.pdf",
+      descripcion: "",
+      type: "Contrato",
+      storage_id: sharedStorage,
+      size: 200,
+    });
+
+    await replaceDocumentFile._handler(ctx, {
+      id: docA,
+      storage_id: "_storage:v2",
+      nombre: "v2.pdf",
+      size: 150,
+      mime_type: "application/pdf",
+    });
+    const updated = await ctx.db.get(docA);
+    expect(updated.nombre).toBe("v2.pdf");
+    expect(updated.storage_id).toBe("_storage:v2");
+
+    const history = await getDocumentHistory._handler(ctx, { documento_id: docA });
+    expect(history).toHaveLength(1);
+    expect(history[0].nombre).toBe("v1.pdf");
+    expect(history[0].url).toBe("https://files.test/_storage:v1");
+
+    // Deleting docShared should NOT delete sharedStorage because copy1 still references it
+    await deleteSalesDocument._handler(ctx, { id: docShared });
+    expect(ctx.deletedStorageIds).not.toContain(sharedStorage);
+
+    // Deleting docA removes both current & history storage blobs when unreferenced
+    await deleteLibraryDocument._handler(ctx, { id: docA });
+    expect(ctx.deletedStorageIds).toContain("_storage:v1");
+    expect(ctx.deletedStorageIds).toContain("_storage:v2");
+  });
+
+  it("records plan revisions on replacePlanFile and rejects viewer replacements", async () => {
+    const { ctx, proyecto } = await fixture();
+    const planoId = await createPlan._handler(ctx, {
+      proyecto,
+      storage_id: "_storage:plan-r1",
+      nombre_archivo: "A-101-r1.pdf",
+      titulo: "Planta Baja",
+      revision: "Rev. A",
+      status: "Vigente",
+      type: "application/pdf",
+      size: 512,
+    });
+
+    await replacePlanFile._handler(ctx, {
+      plano_id: planoId,
+      storage_id: "_storage:plan-r2",
+      nombre_archivo: "A-101-r2.pdf",
+      type: "application/pdf",
+      size: 640,
+      revision: "Rev. B",
+      nota: "Ajuste de ejes",
+    });
+
+    const updatedPlan = await ctx.db.get(planoId);
+    expect(updatedPlan.nombre_archivo).toBe("A-101-r2.pdf");
+    expect(updatedPlan.revision).toBe("Rev. B");
+
+    const revisions = await getPlanRevisions._handler(ctx, { plano_id: planoId });
+    expect(revisions).toHaveLength(1);
+    expect(revisions[0].nombre_archivo).toBe("A-101-r1.pdf");
+    expect(revisions[0].revision).toBe("Rev. A");
+    expect(revisions[0].nota).toBe("Ajuste de ejes");
+    expect(revisions[0].url).toBe("https://files.test/_storage:plan-r1");
+
+    await ctx.db.insert("users", {
+      clerkId: "viewer-user",
+      email: "viewer@example.com",
+      role: "viewer",
+      allowed_desarrollos: [proyecto],
+    });
+    const viewerCtx = { ...ctx, auth: { getUserIdentity: async () => ({ subject: "viewer-user" }) } };
+    await expect(
+      replacePlanFile._handler(viewerCtx, {
+        plano_id: planoId,
+        storage_id: "_storage:plan-r3",
+        nombre_archivo: "A-101-r3.pdf",
+        type: "application/pdf",
+        size: 700,
+      }),
+    ).rejects.toThrow("Viewer role is read-only");
   });
 
 });

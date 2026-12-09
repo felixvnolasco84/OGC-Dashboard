@@ -1,9 +1,13 @@
-import { Plus, Trash2, Upload, Loader2, Check, CalendarIcon, FileText, ExternalLink, Package, Clock } from "lucide-react";
+import { Plus, Trash2, Upload, Loader2, Check, CalendarIcon, FileText, ExternalLink, Package, Clock, Eye, Download, MessageSquare } from "lucide-react";
 import { useRequisicionModal, RequisicionItem, SubPartidaItem } from "../../hooks/nueva-requisicion-modal";
-import { useMutation, useQuery } from "convex/react";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { appRoutes } from "@/lib/deepLinks";
+import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { api } from "../../../convex/_generated/api";
-import { useState, useRef, useEffect, Fragment } from "react";
+import { useState, useRef, useEffect, useMemo, Fragment } from "react";
+import { DocumentPreviewDialog, type PreviewDocumentItem } from "@/components/documents/DocumentPreviewDialog";
+import { DOCUMENT_UPLOAD_RULE, formatFileSize, uploadFileToConvexStorage, validateAttachmentFiles } from "@/lib/attachments";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
@@ -19,6 +23,10 @@ import { Separator } from "../ui/separator";
 import { formatCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { buildRequestedRequisicionItems } from "@/lib/requisicion-draft";
+import CommentThread, { type CommentExitGuard } from "@/components/comments/CommentThread";
+import MentionText from "@/components/mentions/MentionText";
+import type { MentionableUser } from "@/components/mentions/mentionTypes";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { es } from "date-fns/locale";
 import {
   AlertDialog,
@@ -76,6 +84,10 @@ export default function RequisicionModal() {
   const deleteDocument = useMutation(api.requisiciones.deleteDocument);
   const generateUploadUrl = useMutation(api.requisiciones.generateUploadUrl);
   const markNotificationsRead = useMutation(api.requisicion_history.markRequisicionNotificationsRead);
+  const addComment = useMutation(api.requisiciones.addComment);
+  const editComment = useMutation(api.requisiciones.editComment);
+  const deleteComment = useMutation(api.requisiciones.deleteComment);
+  const online = useConvexConnectionState().isWebSocketConnected;
   const currentUser = useQuery(api.users.getCurrentUser);
 
   // Fetch requisicion data for edit/view modes
@@ -83,6 +95,29 @@ export default function RequisicionModal() {
     api.requisiciones.getById,
     context?.requisicionId ? { id: context.requisicionId } : "skip"
   );
+  const hasCommentsTab =
+    (mode === "view" || mode === "edit") && Boolean(context?.requisicionId);
+  const commentsQuery = useQuery(
+    api.requisiciones.getComments,
+    hasCommentsTab && context?.requisicionId
+      ? { requisicion_id: context.requisicionId }
+      : "skip",
+  );
+  const mentionableUsers = useQuery(
+    api.mentions.getMentionableUsers,
+    hasCommentsTab && context?.requisicionId
+      ? { requisicion_id: context.requisicionId }
+      : "skip",
+  ) as MentionableUser[] | undefined;
+  const [activeTab, setActiveTab] = useState<"detail" | "comments">("detail");
+  const commentExitGuardRef: CommentExitGuard = useRef(null);
+  const runWithCommentExitGuard = (action: () => void) => {
+    if (commentExitGuardRef.current) commentExitGuardRef.current(action);
+    else action();
+  };
+  useEffect(() => {
+    if (!isOpen) setActiveTab("detail");
+  }, [isOpen, context?.requisicionId]);
   const lastReadId = useRef<string | null>(null);
   useEffect(() => {
     const id = isOpen && (mode === "view" || mode === "edit") ? requisicionData?._id : undefined;
@@ -128,7 +163,24 @@ export default function RequisicionModal() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [documentToDelete, setDocumentToDelete] = useState<Id<"requisicion_documentos"> | null>(null);
+  const [previewState, setPreviewState] = useState<{ open: boolean; index: number }>({
+    open: false,
+    index: 0,
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const previewItems = useMemo<PreviewDocumentItem[]>(
+    () =>
+      (requisicionData?.documentos || []).map((doc) => ({
+        id: doc._id,
+        name: doc.nombre,
+        url: doc.url,
+        mimeType: doc.type,
+        size: doc.size,
+        subtitle: doc.categoria === "nota_remision" ? "Nota de remisión" : undefined,
+      })),
+    [requisicionData?.documentos],
+  );
 
   // Prefill form when editing/viewing
   useEffect(() => {
@@ -343,7 +395,15 @@ export default function RequisicionModal() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files) return;
-    setUploadedFiles(prev => [...prev, ...Array.from(files)]);
+    const { valid, rejected } = validateAttachmentFiles(Array.from(files), DOCUMENT_UPLOAD_RULE);
+    if (rejected.length > 0) {
+      toast.error("Algunos archivos no son válidos", {
+        description: rejected.map((entry) => `${entry.file.name}: ${entry.reason}`).join(" "),
+      });
+    }
+    if (valid.length > 0) {
+      setUploadedFiles((prev) => [...prev, ...valid]);
+    }
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -408,23 +468,18 @@ export default function RequisicionModal() {
 
   // Upload a single file
   const uploadFile = async (file: File, requisicionId: Id<"requisiciones">) => {
-    const uploadUrl = await generateUploadUrl();
-    const result = await fetch(uploadUrl, {
-      method: "POST",
-      headers: { "Content-Type": file.type },
-      body: file,
-    });
-
-    if (!result.ok) throw new Error("Failed to upload file");
-
-    const { storageId } = await result.json();
+    const { storageId, contentType } = await uploadFileToConvexStorage(
+      file,
+      () => generateUploadUrl(),
+      DOCUMENT_UPLOAD_RULE,
+    );
 
     await addDocument({
       requisicion_id: requisicionId,
       proyecto: context!.projectId,
       storage_id: storageId,
       nombre: file.name,
-      type: file.type,
+      type: contentType,
       size: file.size,
       uploaded_by_id: currentUser!._id,
       uploaded_by_name: currentUser!.name,
@@ -518,7 +573,7 @@ export default function RequisicionModal() {
         });
       }
 
-      handleClose();
+      closeModalImmediately();
     } catch (error) {
       console.error("Error saving requisicion:", error);
       toast.error("Error", {
@@ -546,9 +601,13 @@ export default function RequisicionModal() {
     }
   };
 
-  const handleClose = () => {
+  const closeModalImmediately = () => {
     setUploadedFiles([]);
     onClose();
+  };
+
+  const handleClose = () => {
+    runWithCommentExitGuard(closeModalImmediately);
   };
 
   const isViewMode = mode === "view";
@@ -567,6 +626,7 @@ export default function RequisicionModal() {
   );
 
   return (
+    <>
     <Sheet open={isOpen} onOpenChange={(open) => !open && handleClose()}>
       <SheetContent data-square-modal="" side="right" className="w-full sm:max-w-2xl overflow-y-auto p-0">
         {/* Loading State */}
@@ -595,7 +655,16 @@ export default function RequisicionModal() {
                   </div>
                 </div>
                 {(mode === "edit" || mode === "view") && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {context?.projectId && context?.requisicionId && (
+                      <CopyLinkButton
+                        path={appRoutes.requisiciones(context.projectId, {
+                          requisicion: context.requisicionId,
+                        })}
+                        size="sm"
+                        variant="outline"
+                      />
+                    )}
                     <span className={`px-3 py-1 rounded-none text-xs ${
                       status === "En proceso" ? "bg-info-muted border border-info-border text-info" :
                       status === "Cancelado" ? "bg-danger-muted text-danger border border-danger-border" :
@@ -671,9 +740,12 @@ export default function RequisicionModal() {
               )}
             </SheetHeader>
 
-        {/* Content */}
-        <div className="p-6 overflow-y-auto max-h-[calc(90vh-200px)]">
-          <div className="space-y-6">
+        {(() => {
+          const detailContent = (
+            <>
+              {/* Content */}
+              <div className={`p-6 overflow-y-auto ${hasCommentsTab ? "max-h-[calc(90vh-250px)]" : "max-h-[calc(90vh-200px)]"}`}>
+                <div className="space-y-6">
 
             {/* Status Select (Edit mode only for admins) */}
             {mode === "edit" && currentUser?.role === "admin" && (
@@ -1181,7 +1253,10 @@ export default function RequisicionModal() {
                 )}
                 {requisicionData.nota_revision && (
                   <div className="p-2 bg-card border border-border text-sm text-foreground">
-                    {requisicionData.nota_revision}
+                    <MentionText
+                      text={requisicionData.nota_revision}
+                      mentionedUsers={requisicionData.nota_revision_mentioned_users}
+                    />
                   </div>
                 )}
               </div>
@@ -1198,23 +1273,58 @@ export default function RequisicionModal() {
                     <span className="text-xs text-muted-foreground uppercase tracking-wide block mb-1">Documentos</span>
                   )}
                   {!isViewMode && <p className="text-sm text-muted-foreground">Documentos existentes:</p>}
-                  {requisicionData.documentos.map((doc) => (
-                    <div key={doc._id} className={`flex items-center justify-between ${isViewMode ? 'py-2 border-b border-border' : 'bg-background px-3 py-2 border border-border'}`}>
+                  {requisicionData.documentos.map((doc, docIndex) => (
+                    <div key={doc._id} className={`flex items-center justify-between gap-2 ${isViewMode ? 'py-2 border-b border-border' : 'bg-background px-3 py-2 border border-border'}`}>
                       {doc.url ? (
-                        <a
-                          href={doc.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 hover:text-info flex-1 min-w-0"
+                        <button
+                          type="button"
+                          data-viewer-readonly-allow="true"
+                          onClick={() => setPreviewState({ open: true, index: docIndex })}
+                          className="flex items-center gap-2 hover:text-info flex-1 min-w-0 text-left"
                         >
                           <FileText className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
                           <span className="text-sm text-foreground truncate">{doc.categoria === "nota_remision" ? "Nota de remisión · " : ""}{doc.nombre}</span>
-                          <ExternalLink className="w-3 h-3 text-subtle-foreground shrink-0" aria-hidden="true" />
-                        </a>
+                        </button>
                       ) : (
                         <div className="flex items-center gap-2 flex-1 min-w-0">
                           <FileText className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
                           <span className="text-sm text-foreground truncate">{doc.categoria === "nota_remision" ? "Nota de remisión · " : ""}{doc.nombre}</span>
+                        </div>
+                      )}
+                      {doc.url && (
+                        <div className="flex items-center gap-1 shrink-0" data-viewer-readonly-allow="true">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Vista previa de ${doc.nombre}`}
+                            className="h-8 rounded-none px-2 text-muted-foreground hover:text-foreground"
+                            onClick={() => setPreviewState({ open: true, index: docIndex })}
+                          >
+                            <Eye className="w-4 h-4" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 rounded-none px-2 text-muted-foreground hover:text-foreground"
+                            asChild
+                          >
+                            <a href={doc.url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${doc.nombre} en pestaña nueva`}>
+                              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                            </a>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 rounded-none px-2 text-muted-foreground hover:text-foreground"
+                            asChild
+                          >
+                            <a href={doc.url} download={doc.nombre} target="_blank" rel="noopener noreferrer" aria-label={`Descargar ${doc.nombre}`}>
+                              <Download className="w-4 h-4" aria-hidden="true" />
+                            </a>
+                          </Button>
                         </div>
                       )}
                       {!isViewMode && !doc.locked && (
@@ -1223,7 +1333,7 @@ export default function RequisicionModal() {
                           variant="ghost"
                           size="sm"
                           aria-label={`Eliminar documento ${doc.nombre}`}
-                          className="ml-2 text-destructive hover:text-destructive hover:bg-danger-muted"
+                          className="ml-1 text-destructive hover:text-destructive hover:bg-danger-muted"
                           onClick={() => {
                             setDocumentToDelete(doc._id);
                             setShowDeleteDialog(true);
@@ -1256,7 +1366,7 @@ export default function RequisicionModal() {
                     multiple
                     className="hidden"
                     onChange={handleFileChange}
-                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xml"
+                    accept={DOCUMENT_UPLOAD_RULE.accept}
                   />
 
                   {/* Pending uploads list */}
@@ -1268,7 +1378,7 @@ export default function RequisicionModal() {
                           <div className="flex items-center gap-2 min-w-0">
                             <FileText className="w-4 h-4 text-info shrink-0" aria-hidden="true" />
                             <span className="text-sm text-foreground truncate">{file.name}</span>
-                            <span className="text-xs text-muted-foreground shrink-0">({(file.size / 1024).toFixed(1)} KB)</span>
+                            <span className="text-xs text-muted-foreground shrink-0">({formatFileSize(file.size)})</span>
                           </div>
                           <Button
                             type="button"
@@ -1350,9 +1460,114 @@ export default function RequisicionModal() {
                 </div>
               </div>
             </SheetFooter>
+            </>
+          );
+
+          if (!hasCommentsTab) return detailContent;
+
+          return (
+            <Tabs
+              value={activeTab}
+              onValueChange={(value) => {
+                if (value === activeTab) return;
+                runWithCommentExitGuard(() =>
+                  setActiveTab(value as "detail" | "comments"),
+                );
+              }}
+            >
+              <TabsList className="grid h-auto w-full grid-cols-2 rounded-none border-b border-border bg-card p-0">
+                <TabsTrigger
+                  value="detail"
+                  data-viewer-readonly-allow="true"
+                  className="min-h-11 rounded-none border-b-2 border-transparent bg-card data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"
+                >
+                  Detalle
+                </TabsTrigger>
+                <TabsTrigger
+                  value="comments"
+                  data-viewer-readonly-allow="true"
+                  className="min-h-11 gap-2 rounded-none border-b-2 border-transparent bg-card data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"
+                >
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                  Comentarios
+                  <span className="border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                    {commentsQuery?.comments.length ?? 0}
+                  </span>
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="detail" className="mt-0">
+                {detailContent}
+              </TabsContent>
+              <TabsContent value="comments" className="mt-0">
+                <div className="p-6 overflow-y-auto max-h-[calc(90vh-200px)]">
+                  <CommentThread
+                    key={context?.requisicionId}
+                    destination={
+                      requisicionData?.folio
+                        ? `Requisición ${requisicionData.folio}`
+                        : "Requisición"
+                    }
+                    description="Conversación colaborativa de esta requisición. El historial de estados y revisiones se conserva aparte."
+                    deleteNotice="La requisición, sus documentos y el historial de estados se conservan."
+                    available={commentsQuery?.available}
+                    online={online}
+                    canCreate={Boolean(commentsQuery?.canCreate)}
+                    mentionableUsers={mentionableUsers}
+                    compact
+                    squareModal
+                    defaultComposer
+                    exitGuard={commentExitGuardRef}
+                    comments={commentsQuery?.comments.map((comment) => ({
+                      id: comment._id,
+                      text: comment.comment,
+                      author: comment.user_name,
+                      createdAt: comment.created_at,
+                      revision: comment.revision ?? 1,
+                      canManage: comment.can_manage,
+                      mentionedUsers: comment.mentioned_users,
+                    }))}
+                    onAdd={(draft, operationId) =>
+                      addComment({
+                        requisicion_id: context!.requisicionId!,
+                        comment: draft.text,
+                        operationId,
+                        mentions: draft.mentions,
+                      })
+                    }
+                    onEdit={(original, draft, operationId) =>
+                      editComment({
+                        commentId: original.id as Id<"requisicion_comments">,
+                        requisicion_id: context!.requisicionId!,
+                        comment: draft.text,
+                        expectedRevision: original.revision,
+                        operationId,
+                        mentions: draft.mentions,
+                      })
+                    }
+                    onDelete={(original, operationId) =>
+                      deleteComment({
+                        commentId: original.id as Id<"requisicion_comments">,
+                        requisicion_id: context!.requisicionId!,
+                        expectedRevision: original.revision,
+                        operationId,
+                      })
+                    }
+                  />
+                </div>
+              </TabsContent>
+            </Tabs>
+          );
+        })()}
           </>
         )}
       </SheetContent>
     </Sheet>
+    <DocumentPreviewDialog
+      open={previewState.open}
+      onOpenChange={(open) => setPreviewState((prev) => ({ ...prev, open }))}
+      items={previewItems}
+      initialIndex={previewState.index}
+    />
+    </>
   );
 }

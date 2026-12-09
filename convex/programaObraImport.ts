@@ -13,8 +13,8 @@ const normalize = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").
 export async function previewProgramImport(ctx: QueryCtx | MutationCtx, proyecto: Id<"desarrollos">, rows: ProgramImportRow[], archiveAbsent = false) {
   const [context, schedules, details, partidas] = await Promise.all([
     executionContext(ctx, proyecto),
-    ctx.db.query("programa_obra").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
-    ctx.db.query("programa_obra_detalle").withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto)).collect(),
+    ctx.db.query("programa_obra").withIndex("by_proyecto_partida", (q) => q.eq("proyecto", proyecto)).collect(),
+    ctx.db.query("programa_obra_detalle").withIndex("by_proyecto_partida_familia", (q) => q.eq("proyecto", proyecto)).collect(),
     ctx.db.query("partidas").withIndex("by_nivel_proyecto", (q) => q.eq("nivel", 1).eq("proyecto", proyecto)).collect(),
   ]);
   if (!rows.length || rows.length > 2000) throw new Error("El archivo debe incluir de 1 a 2000 filas.");

@@ -3,6 +3,7 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
 import { getCurrentUserOrThrow, canUserAccessDesarrollo } from "./permissions";
+import { recordEntityHistory, serializeHistoryValue } from "./changeHistory";
 import { assertBudgetParent } from "./partidaReferences";
 import { cleanHierarchyText, normalizeHierarchyText as normalize, partidaEditSource } from "./partidaRules";
 import { budgetTotals, budgetRollupPatch, approvedBudgetPatch } from "./budgetRollupRules";
@@ -59,7 +60,7 @@ export async function loadPartidaEditContext(ctx: ReadCtx, args: Identity) {
   if (target.nivel > 1) {
     await assertBudgetParent(ctx as QueryCtx, project._id, rootName(target), target.nivel === 3 ? target.familia : undefined);
   }
-  return { target, project, source: partidaEditSource(target) };
+  return { target, project, source: partidaEditSource(target), user };
 }
 
 function editableChanges(target: Doc<"partidas">, proposed: PartidaEditChanges) {
@@ -132,7 +133,7 @@ export async function analyzePartidaEdit(ctx: ReadCtx, args: Identity & { change
   const context = await loadPartidaEditContext(ctx, args);
   const { target, project } = context;
   const budget = new ReadBudget();
-  const partidas = await budget.collect(ctx.db.query("partidas").withIndex("by_proyecto", q => q.eq("proyecto", project._id)));
+  const partidas = await budget.collect(ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", project._id)));
   const plan = planPartidaEdit(partidas, target, args.changes);
   const transactions: Doc<"transacciones">[] = project.indirectos_porcentaje === undefined && !project.fee_concepts?.length ? []
     : await budget.collect(ctx.db.query("transacciones").withIndex("by_proyecto", q => q.eq("proyecto", project._id)));
@@ -163,7 +164,7 @@ export async function analyzePartidaEdit(ctx: ReadCtx, args: Identity & { change
     });
   }
   const after = calculatePresupuestoMetrics(reviewedAfter, afterHonorarios, afterIndirectos);
-  const details = plan.renameProgram ? await budget.collect(ctx.db.query("programa_obra_detalle").withIndex("by_proyecto", q => q.eq("proyecto", project._id))) : [];
+  const details = plan.renameProgram ? await budget.collect(ctx.db.query("programa_obra_detalle").withIndex("by_proyecto_partida_familia", q => q.eq("proyecto", project._id))) : [];
   const program = details.filter(d => d.nivel === 3 && normalize(d.partida) === normalize(rootName(target)) &&
     normalize(d.familia) === normalize(target.familia) && normalize(d.subpartida) === normalize(target.sub_partida || target.nombre));
   if (![before, after].every(metrics => Object.values(metrics).every(Number.isFinite))) {
@@ -191,11 +192,11 @@ export async function analyzePartidaEdit(ctx: ReadCtx, args: Identity & { change
       sorted(program).map(d => [d._id, d.partida, d.familia, d.subpartida]),
     ]),
   };
-  return { impact, plan, program };
+  return { impact, plan, program, user: context.user };
 }
 
 export async function executePartidaEdit(ctx: MutationCtx, args: Identity & { changes: PartidaEditChanges; expectedReview: string }) {
-  const { impact, plan, program } = await analyzePartidaEdit(ctx, args);
+  const { impact, plan, program, user } = await analyzePartidaEdit(ctx, args);
   if (impact.expectedReview !== args.expectedReview) throw new ConvexError(PARTIDA_EDIT_CONFLICT);
   if (!impact.hasChanges) return impact.base;
   const project = await ctx.db.get(args.proyecto);
@@ -207,6 +208,20 @@ export async function executePartidaEdit(ctx: MutationCtx, args: Identity & { ch
   const byLevel = new Map(plan.after.map(p => [p._id, p.nivel]));
   for (const change of plan.patches.sort((a, b) => Number(zeroedSources.has(b.id)) - Number(zeroedSources.has(a.id)) || byLevel.get(b.id)! - byLevel.get(a.id)!)) await ctx.db.patch(change.id, change.patch);
   for (const detail of program) await ctx.db.patch(detail._id, { subpartida: plan.changes.sub_partida! });
+  const historyChanges = impact.changedFields.map((change) => ({
+    field: change.field,
+    old_value: serializeHistoryValue(change.before),
+    new_value: serializeHistoryValue(change.after),
+  }));
+  await recordEntityHistory(ctx, {
+    entity_type: "partida",
+    entity_id: String(args.id),
+    entity_label: impact.path.join(" › ") || impact.base.nombre,
+    proyecto: args.proyecto,
+    action: "updated",
+    changes: historyChanges,
+    actor: user,
+  });
   if (project?.fee_concepts?.length) {
     await repairProjectPaymentTotals(ctx, args.proyecto);
     return await ctx.db.get(args.id);

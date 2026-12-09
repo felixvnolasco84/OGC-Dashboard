@@ -69,11 +69,10 @@ export const storeUser = mutation({
     // If an admin invited the email before Clerk had a user id, claim that
     // pending record instead of creating a duplicate permissions row.
     const pendingUser = email
-      ? await ctx.db
+      ? (await ctx.db
         .query("users")
         .withIndex("by_email", (q) => q.eq("email", email))
-        .filter((q) => q.eq(q.field("invitation_status"), "pending"))
-        .first()
+        .collect()).find((candidate) => candidate.invitation_status === "pending") ?? null
       : null;
 
     if (pendingUser) {

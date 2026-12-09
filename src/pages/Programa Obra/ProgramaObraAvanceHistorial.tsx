@@ -6,7 +6,8 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { History } from "lucide-react";
-import { formatDateTime as formatDisplayDateTime } from "@/lib/format";
+import { EntityHistoryTimeline } from "@/components/history/EntityHistoryTimeline";
+import type { TimelineHistoryItem } from "@/components/history/historyTypes";
 import { type ProgramaItem } from "./programa-obra-types";
 
 type HistorialEntry = {
@@ -17,8 +18,10 @@ type HistorialEntry = {
   changed_by_name?: string;
   created_at: number;
   execution_date?: string;
-  actual_start?: string; old_actual_start?: string;
-  actual_finish?: string; old_actual_finish?: string;
+  actual_start?: string;
+  old_actual_start?: string;
+  actual_finish?: string;
+  old_actual_finish?: string;
   old_progress_as_of?: string;
   reason?: string;
 };
@@ -34,21 +37,64 @@ const formatPercent = (value: number | undefined) => {
   return `${Math.round(value * 100) / 100}%`;
 };
 
-const formatDateTime = (timestamp: number) =>
-  formatDisplayDateTime(timestamp, { timeZone: "America/Mexico_City" });
-
 export default function ProgramaObraAvanceHistorial({ item, historial, onClose }: Props) {
   const detalleId = item.detalleSchedule?._id;
   const itemHistorial = historial
     .filter((entry) => entry.detalle_id === detalleId)
     .sort((a, b) => b.created_at - a.created_at);
 
+  const items: TimelineHistoryItem[] = itemHistorial.map((entry) => {
+    const changes = [
+      {
+        field: "avance",
+        fieldLabel: "Porcentaje de avance",
+        oldValue: formatPercent(entry.old_value),
+        newValue: formatPercent(entry.new_value),
+      },
+      {
+        field: "actual_start",
+        fieldLabel: "Inicio real",
+        oldValue: entry.old_actual_start ?? "Sin fecha",
+        newValue: entry.actual_start ?? "Sin fecha registrada",
+      },
+      {
+        field: "progress_as_of",
+        fieldLabel: "Avance al día",
+        oldValue: entry.old_progress_as_of ?? "Sin fecha",
+        newValue: entry.execution_date ?? "Desconocida",
+      },
+      ...(entry.actual_finish || entry.old_actual_finish
+        ? [
+            {
+              field: "actual_finish",
+              fieldLabel: "Terminación real",
+              oldValue: entry.old_actual_finish ?? "Sin fecha",
+              newValue: entry.actual_finish ?? "Sin fecha",
+            },
+          ]
+        : []),
+    ];
+
+    return {
+      id: entry._id,
+      action: "progress",
+      actionLabel: "Avance registrado",
+      tone: "info",
+      icon: History,
+      title: `Avance ${formatPercent(entry.old_value)} → ${formatPercent(entry.new_value)}`,
+      actorName: entry.changed_by_name ?? "Usuario no identificado",
+      timestamp: entry.created_at,
+      reason: entry.reason,
+      changes,
+    };
+  });
+
   return (
     <Sheet open onOpenChange={onClose}>
-      <SheetContent className="w-[480px] sm:max-w-[480px] overflow-y-auto">
+      <SheetContent className="w-[520px] sm:max-w-[520px] overflow-y-auto">
         <SheetHeader>
           <SheetTitle className="text-left flex items-center gap-2">
-            <History className="h-4 w-4" />
+            <History className="h-4 w-4" aria-hidden="true" />
             Historial de avance
           </SheetTitle>
           <SheetDescription className="text-left">
@@ -58,41 +104,11 @@ export default function ProgramaObraAvanceHistorial({ item, historial, onClose }
         </SheetHeader>
 
         <div className="mt-6">
-          {itemHistorial.length === 0 ? (
-            <p className="text-sm text-subtle-foreground text-center py-8">
-              No hay modificaciones registradas para este avance.
-            </p>
-          ) : (
-            <div className="relative space-y-4">
-              <div className="absolute left-[7px] top-2 bottom-2 w-px bg-disabled" />
-              {itemHistorial.map((entry) => (
-                <div key={entry._id} className="relative pl-7">
-                  <div className="absolute left-0 top-1.5 h-3.5 w-3.5 rounded-full border-2 border-on-color bg-danger shadow-sm" />
-                  <div className="border border-border bg-card p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="text-sm text-foreground">
-                        <span className="font-medium">{formatPercent(entry.old_value)}</span>
-                        <span className="mx-2 text-subtle-foreground">a</span>
-                        <span className="font-medium">{formatPercent(entry.new_value)}</span>
-                      </div>
-                      <span className="shrink-0 text-xs text-subtle-foreground">
-                        {formatDateTime(entry.created_at)}
-                      </span>
-                    </div>
-                    <div className="mt-2 text-xs text-muted-foreground">
-                      Capturado por {entry.changed_by_name ?? "Usuario no identificado"}
-                    </div>
-                    <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-                      <p>Inicio real: {entry.old_actual_start ?? "Sin fecha"} → {entry.actual_start ?? "Sin fecha registrada"}</p>
-                      <p>Avance al día: {entry.old_progress_as_of ?? "Sin fecha"} → {entry.execution_date ?? "Desconocida"}</p>
-                      {(entry.actual_finish || entry.old_actual_finish) && <p>Terminación real: {entry.old_actual_finish ?? "Sin fecha"} → {entry.actual_finish ?? "Sin fecha"}</p>}
-                      {entry.reason && <p>{entry.reason}</p>}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <EntityHistoryTimeline
+            items={items}
+            compact
+            emptyMessage="No hay modificaciones registradas para este avance."
+          />
         </div>
       </SheetContent>
     </Sheet>

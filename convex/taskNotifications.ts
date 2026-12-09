@@ -1,7 +1,8 @@
 import { action, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mapReadBatches } from "./queryReads";
 import {
   buildTaskEmailMockData,
   getTaskEmailSubject,
@@ -57,6 +58,14 @@ function dayDifference(fromDate: string, toDate: string) {
   return Math.round((to - from) / 86_400_000);
 }
 
+function addDaysIso(isoDate: string, days: number) {
+  const targetMs = Date.parse(`${isoDate}T12:00:00Z`) + days * 86_400_000;
+  return new Date(targetMs).toISOString().slice(0, 10);
+}
+
+const ACTIVE_DUE_TASK_STATUSES = ["Pendiente", "En progreso", "Bloqueada"] as const;
+const DUE_SCAN_BATCH_SIZE = 25;
+
 function publicTaskUrl(appUrl: string, taskId: Id<"tareas">, projectId?: Id<"desarrollos">) {
   const base = appUrl.replace(/\/$/, "");
   return projectId
@@ -78,7 +87,12 @@ export const prepareTaskEmail = internalQuery({
       ...task.asignados,
       ...(task.created_by_id ? [task.created_by_id] : []),
     ]));
-    const recipients = (await Promise.all(recipientIds.map((id) => ctx.db.get(id))))
+    const recipients = (
+      await mapReadBatches(
+        Array.from(new Set(recipientIds)),
+        (id): Promise<Doc<"users"> | null> => ctx.db.get(id),
+      )
+    )
       .filter((user) => user !== null)
       .filter((user) => Boolean(user.email?.trim()))
       .filter((user) => user.invitation_status !== "pending")
@@ -352,9 +366,20 @@ export const dispatchTaskEmail = internalAction({
 export const getDueTaskCandidates = internalQuery({
   args: { today: v.string() },
   handler: async (ctx, args) => {
-    const tasks = await ctx.db.query("tareas").collect();
+    const maxDueDate = addDaysIso(args.today, 3);
+    const statusGroups = await Promise.all(
+      ACTIVE_DUE_TASK_STATUSES.map((status) =>
+        ctx.db
+          .query("tareas")
+          .withIndex("by_status_fecha_limite", (q) =>
+            q.eq("status", status).gte("fecha_limite", "0").lte("fecha_limite", maxDueDate),
+          )
+          .collect(),
+      ),
+    );
+    const tasks = statusGroups.flat();
     return tasks.flatMap((task) => {
-      if (!task.fecha_limite || task.asignados.length === 0 || ["Completada", "Cancelada"].includes(task.status)) {
+      if (!task.fecha_limite || task.asignados.length === 0) {
         return [];
       }
       const days = dayDifference(args.today, task.fecha_limite);
@@ -385,22 +410,32 @@ export const scanDueTaskNotifications = internalAction({
       recipientIds: Id<"users">[];
       dueDate: string;
     }> = await ctx.runQuery(convexInternal.taskNotifications.getDueTaskCandidates, { today });
-    const results = [];
-    for (const candidate of candidates) {
-      results.push(await ctx.runAction(convexInternal.taskNotifications.dispatchTaskEmail, {
-        taskId: candidate.taskId,
-        type: candidate.type,
-        recipientIds: candidate.recipientIds,
-        occurredAt: Date.now(),
-        operationKey: `${candidate.type}:${candidate.taskId}:${candidate.dueDate}`,
-      }));
+    const scheduledAt = Date.now();
+    let batches = 0;
+    for (let offset = 0; offset < candidates.length; offset += DUE_SCAN_BATCH_SIZE) {
+      const chunk = candidates.slice(offset, offset + DUE_SCAN_BATCH_SIZE);
+      const delayMs = batches * 1000;
+      await Promise.all(
+        chunk.map((candidate) =>
+          ctx.scheduler.runAfter(delayMs, convexInternal.taskNotifications.dispatchTaskEmail, {
+            taskId: candidate.taskId,
+            type: candidate.type,
+            recipientIds: candidate.recipientIds,
+            occurredAt: scheduledAt,
+            operationKey: `${candidate.type}:${candidate.taskId}:${candidate.dueDate}`,
+          }),
+        ),
+      );
+      batches += 1;
     }
     return {
       date: today,
       candidates: candidates.length,
-      sent: results.reduce((total, result) => total + result.sent, 0),
-      failed: results.reduce((total, result) => total + result.failed, 0),
-      skipped: results.reduce((total, result) => total + result.skipped, 0),
+      scheduled: candidates.length,
+      batches,
+      sent: 0,
+      failed: 0,
+      skipped: 0,
     };
   },
 });

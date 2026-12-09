@@ -10,7 +10,14 @@ import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/money";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TableColumnPicker } from "@/components/Tables/TableColumnPicker";
+import { ActiveFilterChips, type ActiveFilterChip } from "@/components/Tables/ActiveFilterChips";
 import { useOptionalTableColumns } from "@/hooks/use-optional-table-columns";
+import {
+    readUrlEnum,
+    readUrlParam,
+    readUrlPositiveInt,
+    syncUrlParams,
+} from "@/hooks/use-url-filters";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
     DropdownMenu,
@@ -33,6 +40,8 @@ import { useTransactionDetailsModal } from "@/hooks/transaction-details-modal";
 import { InvoiceIntakeDialog } from "@/components/invoices/InvoiceIntakeDialog";
 import { AddTransactionMenu } from "@/components/transactions/AddTransactionMenu";
 import { ProjectTransactionTools } from "@/components/transactions/ProjectTransactionTools";
+import { TransactionModalUrlSync } from "@/components/transactions/TransactionModalUrlSync";
+import { isTransactionDocumentsFilterValue } from "@/lib/deepLinks";
 import { useUploadProjectTransactionsModal } from "@/hooks/upload-project-transactions-modal";
 import { useAddPaymentModal } from "@/hooks/add-payment-modal";
 
@@ -155,9 +164,9 @@ export default function ProyectoTransaccionesTablePage() {
     }, [proyectoId]);
     const [searchParams, setSearchParams] = useSearchParams();
     const initialConcept = searchParams.get("concepto") || searchParams.get("factura") || searchParams.get("categoria_factura") || "";
-    const initialStatus = searchParams.get("status") || "all";
-    const initialCurrency = searchParams.get("moneda") || "all";
-    const initialProvider = searchParams.get("proveedor") || "all";
+    const initialStatus = readUrlParam(searchParams, "status", "all");
+    const initialCurrency = readUrlParam(searchParams, "moneda", "all");
+    const initialProvider = readUrlParam(searchParams, "proveedor", "all");
     const initialDocuments = searchParams.get("documentos") === "sin"
         ? "missing"
         : searchParams.get("documentos") === "con" ? "with" : "all";
@@ -165,6 +174,14 @@ export default function ProyectoTransaccionesTablePage() {
     const initialTo = searchDate(searchParams.get("hasta"));
     const initialInvoiceFrom = searchDate(searchParams.get("fecha_factura_desde"));
     const initialInvoiceTo = searchDate(searchParams.get("fecha_factura_hasta"));
+    const initialMinAmount = readUrlParam(searchParams, "min", "");
+    const initialMaxAmount = readUrlParam(searchParams, "max", "");
+    const initialTipoPago = readUrlParam(searchParams, "tipo_pago", "all");
+    const initialCategoria = readUrlParam(searchParams, "categoria", "all");
+    const initialSortField = readUrlEnum(searchParams, "sort", ["fecha", "monto_total"] as const, "fecha");
+    const initialSortDirection = readUrlEnum(searchParams, "dir", ["asc", "desc"] as const, "desc");
+    const initialPage = readUrlPositiveInt(searchParams, "page", 1);
+    const initialPageSize = readUrlPositiveInt(searchParams, "pageSize", DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS);
     const [searchTerm, setSearchTerm] = useState(initialConcept);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -180,14 +197,17 @@ export default function ProyectoTransaccionesTablePage() {
     const isSyncing = syncingProjectId === proyectoId;
     
     // Advanced search filters
-    const [minAmount, setMinAmount] = useState<string>("");
-    const [maxAmount, setMaxAmount] = useState<string>("");
+    const [minAmount, setMinAmount] = useState<string>(initialMinAmount);
+    const [maxAmount, setMaxAmount] = useState<string>(initialMaxAmount);
     const [dateRange, setDateRange] = useState<DateRange | undefined>(
         initialFrom || initialTo ? { from: initialFrom, to: initialTo } : undefined
     );
+    const [invoiceDateRange, setInvoiceDateRange] = useState<DateRange | undefined>(
+        initialInvoiceFrom || initialInvoiceTo ? { from: initialInvoiceFrom, to: initialInvoiceTo } : undefined
+    );
     const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
-    const [tipoPagoFilter, setTipoPagoFilter] = useState<string>("all");
-    const [categoriaFilter, setCategoriaFilter] = useState<string>("all");
+    const [tipoPagoFilter, setTipoPagoFilter] = useState<string>(initialTipoPago);
+    const [categoriaFilter, setCategoriaFilter] = useState<string>(initialCategoria);
     const [monedaFilter, setMonedaFilter] = useState<string>(initialCurrency);
     const [proveedorFilter, setProveedorFilter] = useState<string>(initialProvider);
     const [documentosFilter, setDocumentosFilter] = useState<"all" | "missing" | "with">(initialDocuments);
@@ -198,37 +218,133 @@ export default function ProyectoTransaccionesTablePage() {
     const [selectionScopeKey, setSelectionScopeKey] = useState(() => getSelectionScopeKey([
         proyectoId,
         initialConcept,
-        "",
-        "",
+        initialMinAmount,
+        initialMaxAmount,
         initialFrom?.getTime(),
         initialTo?.getTime(),
         initialInvoiceFrom?.getTime(),
         initialInvoiceTo?.getTime(),
         initialStatus,
-        "all",
-        "all",
+        initialTipoPago,
+        initialCategoria,
         initialCurrency,
         initialProvider,
         initialDocuments,
     ]));
-    const [sortField, setSortField] = useState<"monto_total" | "fecha">("fecha");
-    const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-    const [page, setPage] = useState(1);
-    const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+    const [sortField, setSortField] = useState<"monto_total" | "fecha">(initialSortField);
+    const [sortDirection, setSortDirection] = useState<"asc" | "desc">(initialSortDirection);
+    const [page, setPage] = useState(initialPage);
+    const [pageSize, setPageSize] = useState<number>(initialPageSize);
     const [debouncedSearch, setDebouncedSearch] = useState(initialConcept);
     const [showFilters, setShowFilters] = useState(
-        Boolean(initialConcept || initialFrom || initialTo || initialInvoiceFrom || initialInvoiceTo || initialStatus !== "all" || initialCurrency !== "all" || initialProvider !== "all" || initialDocuments !== "all")
+        Boolean(
+            initialConcept || initialMinAmount || initialMaxAmount ||
+            initialFrom || initialTo || initialInvoiceFrom || initialInvoiceTo ||
+            initialStatus !== "all" || initialTipoPago !== "all" || initialCategoria !== "all" ||
+            initialCurrency !== "all" || initialProvider !== "all" || initialDocuments !== "all"
+        )
     );
-    const extraColumns = useOptionalTableColumns(EXTRA_COLUMNS);
+    const extraColumns = useOptionalTableColumns(EXTRA_COLUMNS, { storageKey: "proyecto-transacciones" });
+    const previousFilterKeyRef = useRef<string | null>(null);
 
     useEffect(() => {
         const timeout = window.setTimeout(() => setDebouncedSearch(searchTerm), 300);
         return () => window.clearTimeout(timeout);
     }, [searchTerm]);
 
+    const filterResetKey = getSelectionScopeKey([
+        debouncedSearch.trim(),
+        minAmount,
+        maxAmount,
+        dateRange?.from?.getTime(),
+        dateRange?.to?.getTime(),
+        invoiceDateRange?.from?.getTime(),
+        invoiceDateRange?.to?.getTime(),
+        statusFilter,
+        tipoPagoFilter,
+        categoriaFilter,
+        monedaFilter,
+        proveedorFilter,
+        documentosFilter,
+        sortField,
+        sortDirection,
+        pageSize,
+    ]);
+
     useEffect(() => {
-        setPage(1);
-    }, [debouncedSearch, minAmount, maxAmount, dateRange?.from, dateRange?.to, statusFilter, tipoPagoFilter, categoriaFilter, monedaFilter, proveedorFilter, documentosFilter, sortField, sortDirection, pageSize]);
+        if (previousFilterKeyRef.current === null) {
+            previousFilterKeyRef.current = filterResetKey;
+            return;
+        }
+        if (previousFilterKeyRef.current !== filterResetKey) {
+            previousFilterKeyRef.current = filterResetKey;
+            setPage(1);
+        }
+    }, [filterResetKey]);
+
+    useEffect(() => {
+        syncUrlParams(
+            setSearchParams,
+            {
+                concepto: debouncedSearch.trim(),
+                factura: debouncedSearch.trim() ? undefined : "",
+                categoria_factura: debouncedSearch.trim() ? undefined : "",
+                min: minAmount.trim(),
+                max: maxAmount.trim(),
+                desde: dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") : "",
+                hasta: dateRange?.to ? format(dateRange.to, "yyyy-MM-dd") : "",
+                fecha_factura_desde: invoiceDateRange?.from ? format(invoiceDateRange.from, "yyyy-MM-dd") : "",
+                fecha_factura_hasta: invoiceDateRange?.to ? format(invoiceDateRange.to, "yyyy-MM-dd") : "",
+                status: statusFilter,
+                tipo_pago: tipoPagoFilter,
+                categoria: categoriaFilter,
+                moneda: monedaFilter,
+                proveedor: proveedorFilter,
+                documentos:
+                    documentosFilter === "missing"
+                        ? "sin"
+                        : documentosFilter === "with"
+                            ? "con"
+                            : isTransactionDocumentsFilterValue(searchParams.get("documentos"))
+                                ? ""
+                                : undefined,
+                sort: sortField,
+                dir: sortDirection,
+                page: String(page),
+                pageSize: String(pageSize),
+            },
+            {
+                status: "all",
+                tipo_pago: "all",
+                categoria: "all",
+                moneda: "all",
+                proveedor: "all",
+                sort: "fecha",
+                dir: "desc",
+                page: "1",
+                pageSize: String(DEFAULT_PAGE_SIZE),
+            },
+        );
+    }, [
+        setSearchParams,
+        debouncedSearch,
+        minAmount,
+        maxAmount,
+        dateRange?.from,
+        dateRange?.to,
+        invoiceDateRange?.from,
+        invoiceDateRange?.to,
+        statusFilter,
+        tipoPagoFilter,
+        categoriaFilter,
+        monedaFilter,
+        proveedorFilter,
+        documentosFilter,
+        sortField,
+        sortDirection,
+        page,
+        pageSize,
+    ]);
 
     // Fetch project
     const proyecto = useQuery(api.desarrollos.getById, proyectoId ? { id: proyectoId as Id<"desarrollos"> } : "skip");
@@ -246,8 +362,8 @@ export default function ProyectoTransaccionesTablePage() {
             maxAmount: parseOptionalAmount(maxAmount),
             dateFrom: dateRange?.from ? format(dateRange.from, "yyyy-MM-dd") : undefined,
             dateTo: dateRange?.to ? format(dateRange.to, "yyyy-MM-dd") : undefined,
-            invoiceDateFrom: initialInvoiceFrom ? format(initialInvoiceFrom, "yyyy-MM-dd") : undefined,
-            invoiceDateTo: initialInvoiceTo ? format(initialInvoiceTo, "yyyy-MM-dd") : undefined,
+            invoiceDateFrom: invoiceDateRange?.from ? format(invoiceDateRange.from, "yyyy-MM-dd") : undefined,
+            invoiceDateTo: invoiceDateRange?.to ? format(invoiceDateRange.to, "yyyy-MM-dd") : undefined,
             status: statusFilter === "all" ? undefined : statusFilter,
             tipoPago: tipoPagoFilter === "all" ? undefined : tipoPagoFilter,
             categoria: categoriaFilter === "all" ? undefined : categoriaFilter,
@@ -264,8 +380,8 @@ export default function ProyectoTransaccionesTablePage() {
         maxAmount,
         dateRange?.from,
         dateRange?.to,
-        initialInvoiceFrom,
-        initialInvoiceTo,
+        invoiceDateRange?.from,
+        invoiceDateRange?.to,
         statusFilter,
         tipoPagoFilter,
         categoriaFilter,
@@ -319,8 +435,8 @@ export default function ProyectoTransaccionesTablePage() {
         maxAmount,
         dateRange?.from?.getTime(),
         dateRange?.to?.getTime(),
-        initialInvoiceFrom?.getTime(),
-        initialInvoiceTo?.getTime(),
+        invoiceDateRange?.from?.getTime(),
+        invoiceDateRange?.to?.getTime(),
         statusFilter,
         tipoPagoFilter,
         categoriaFilter,
@@ -349,6 +465,7 @@ export default function ProyectoTransaccionesTablePage() {
         setMinAmount("");
         setMaxAmount("");
         setDateRange(undefined);
+        setInvoiceDateRange(undefined);
         setStatusFilter("all");
         setTipoPagoFilter("all");
         setCategoriaFilter("all");
@@ -358,7 +475,6 @@ export default function ProyectoTransaccionesTablePage() {
         setSortField("fecha");
         setSortDirection("desc");
         setPage(1);
-        setSearchParams({});
     };
     
     // Toggle sort
@@ -374,31 +490,124 @@ export default function ProyectoTransaccionesTablePage() {
     // Check if any filter is active
     const hasActiveFilters = Boolean(
         searchTerm || minAmount || maxAmount || dateRange?.from || dateRange?.to ||
-        initialInvoiceFrom || initialInvoiceTo ||
+        invoiceDateRange?.from || invoiceDateRange?.to ||
         statusFilter !== "all" || tipoPagoFilter !== "all" || categoriaFilter !== "all" ||
         monedaFilter !== "all" || proveedorFilter !== "all" || documentosFilter !== "all"
     );
 
+    const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
+        const chips: ActiveFilterChip[] = [];
+        if (searchTerm.trim()) {
+            chips.push({
+                id: "search",
+                label: `Búsqueda: ${searchTerm.trim()}`,
+                onRemove: () => {
+                    setSearchTerm("");
+                    setDebouncedSearch("");
+                },
+            });
+        }
+        if (minAmount) {
+            chips.push({
+                id: "min",
+                label: `Mín: ${minAmount}`,
+                onRemove: () => setMinAmount(""),
+            });
+        }
+        if (maxAmount) {
+            chips.push({
+                id: "max",
+                label: `Máx: ${maxAmount}`,
+                onRemove: () => setMaxAmount(""),
+            });
+        }
+        if (dateRange?.from || dateRange?.to) {
+            const fromStr = dateRange?.from ? format(dateRange.from, "dd/MM/yyyy") : "…";
+            const toStr = dateRange?.to ? format(dateRange.to, "dd/MM/yyyy") : "…";
+            chips.push({
+                id: "date",
+                label: `Fecha: ${fromStr} - ${toStr}`,
+                onRemove: () => setDateRange(undefined),
+            });
+        }
+        if (invoiceDateRange?.from || invoiceDateRange?.to) {
+            const fromStr = invoiceDateRange?.from ? format(invoiceDateRange.from, "dd/MM/yyyy") : "…";
+            const toStr = invoiceDateRange?.to ? format(invoiceDateRange.to, "dd/MM/yyyy") : "…";
+            chips.push({
+                id: "invoiceDate",
+                label: `Fecha factura: ${fromStr} - ${toStr}`,
+                onRemove: () => setInvoiceDateRange(undefined),
+            });
+        }
+        if (statusFilter !== "all") {
+            chips.push({
+                id: "status",
+                label: `Estado: ${statusFilter}`,
+                onRemove: () => setStatusFilter("all"),
+            });
+        }
+        if (tipoPagoFilter !== "all") {
+            chips.push({
+                id: "tipoPago",
+                label: `Tipo: ${tipoPagoFilter}`,
+                onRemove: () => setTipoPagoFilter("all"),
+            });
+        }
+        if (categoriaFilter !== "all") {
+            chips.push({
+                id: "categoria",
+                label: `Categoría: ${categoriaFilter}`,
+                onRemove: () => setCategoriaFilter("all"),
+            });
+        }
+        if (monedaFilter !== "all") {
+            chips.push({
+                id: "moneda",
+                label: `Moneda: ${monedaFilter}`,
+                onRemove: () => setMonedaFilter("all"),
+            });
+        }
+        if (proveedorFilter !== "all") {
+            const providerLabel = proveedorFilter === "unassigned"
+                ? "Sin proveedor"
+                : proveedores?.find((p) => p._id === proveedorFilter)?.razon_social || "Proveedor";
+            chips.push({
+                id: "proveedor",
+                label: `Proveedor: ${providerLabel}`,
+                onRemove: () => setProveedorFilter("all"),
+            });
+        }
+        if (documentosFilter !== "all") {
+            chips.push({
+                id: "documentos",
+                label: documentosFilter === "missing" ? "Sin documentos" : "Con documentos",
+                onRemove: () => setDocumentosFilter("all"),
+            });
+        }
+        return chips;
+    }, [
+        searchTerm,
+        minAmount,
+        maxAmount,
+        dateRange?.from,
+        dateRange?.to,
+        invoiceDateRange?.from,
+        invoiceDateRange?.to,
+        statusFilter,
+        tipoPagoFilter,
+        categoriaFilter,
+        monedaFilter,
+        proveedorFilter,
+        proveedores,
+        documentosFilter,
+    ]);
+
     const toggleMissingProviderFilter = () => {
-        const next = missingProviderActive ? "all" : "unassigned";
-        setProveedorFilter(next);
-        setSearchParams((prev) => {
-            const params = new URLSearchParams(prev);
-            if (next === "unassigned") params.set("proveedor", "unassigned");
-            else if (params.get("proveedor") === "unassigned") params.delete("proveedor");
-            return params;
-        }, { replace: true });
+        setProveedorFilter(missingProviderActive ? "all" : "unassigned");
     };
 
     const toggleMissingDocumentsFilter = () => {
-        const next = missingDocumentsActive ? "all" : "missing";
-        setDocumentosFilter(next);
-        setSearchParams((prev) => {
-            const params = new URLSearchParams(prev);
-            if (next === "missing") params.set("documentos", "sin");
-            else params.delete("documentos");
-            return params;
-        }, { replace: true });
+        setDocumentosFilter(missingDocumentsActive ? "all" : "missing");
     };
 
 
@@ -564,7 +773,7 @@ export default function ProyectoTransaccionesTablePage() {
                         </div>
                     </header>
 
-                    <div role="group" aria-labelledby="transaction-pending-label" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-2 sm:flex sm:flex-wrap sm:items-center">
+                    <div role="group" aria-labelledby="transaction-pending-label" data-viewer-readonly-allow="true" className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-2 sm:flex sm:flex-wrap sm:items-center">
                         <span id="transaction-pending-label" className="col-span-2 text-xs font-medium text-muted-foreground sm:text-sm">Pendientes</span>
                         <button
                             type="button"
@@ -588,7 +797,7 @@ export default function ProyectoTransaccionesTablePage() {
                         </button>
                     </div>
 
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    <div data-viewer-readonly-allow="true" className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                         <div className="relative min-w-0 flex-1">
                             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                             <Input
@@ -617,6 +826,8 @@ export default function ProyectoTransaccionesTablePage() {
                                 columns={EXTRA_COLUMNS}
                                 isVisible={extraColumns.isVisible}
                                 onToggle={extraColumns.toggle}
+                                onReset={extraColumns.reset}
+                                hasOverrides={extraColumns.hasOverrides}
                                 className="h-11 text-sm"
                             />
                             {hasActiveFilters && (
@@ -634,10 +845,12 @@ export default function ProyectoTransaccionesTablePage() {
                             )}
                         </div>
                     </div>
+
+                    <ActiveFilterChips chips={activeFilterChips} onClearAll={clearFilters} />
                     
                     {/* Advanced Filters Panel */}
                     {showFilters && (
-                        <div id="transaction-filters" className="space-y-4 border border-border bg-background p-3 sm:p-4">
+                        <div id="transaction-filters" data-viewer-readonly-allow="true" className="space-y-4 border border-border bg-background p-3 sm:p-4">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                                 {/* Amount Range */}
                                 <div className="space-y-2">
@@ -664,8 +877,8 @@ export default function ProyectoTransaccionesTablePage() {
                                 </div>
                                 
                                 {/* Date Range */}
-                                <div className="space-y-2 sm:col-span-2">
-                                    <label htmlFor="transaction-date-range" className="text-sm font-medium text-foreground">Rango de fechas</label>
+                                <div className="space-y-2">
+                                    <label htmlFor="transaction-date-range" className="text-sm font-medium text-foreground">Fecha de pago</label>
                                     <DropdownMenu modal={false}>
                                         <DropdownMenuTrigger asChild>
                                             <Button
@@ -673,7 +886,7 @@ export default function ProyectoTransaccionesTablePage() {
                                                 id="transaction-date-range"
                                                 className="h-auto min-h-11 w-full justify-start whitespace-normal px-3 text-left font-normal"
                                             >
-                                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                                <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
                                                 {dateRange?.from ? (
                                                     dateRange.to ? (
                                                         <>
@@ -699,6 +912,48 @@ export default function ProyectoTransaccionesTablePage() {
                                                 defaultMonth={dateRange?.from}
                                                 selected={dateRange}
                                                 onSelect={setDateRange}
+                                                numberOfMonths={isMobile ? 1 : 2}
+                                            />
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </div>
+
+                                {/* Invoice Date Range */}
+                                <div className="space-y-2">
+                                    <label htmlFor="transaction-invoice-date-range" className="text-sm font-medium text-foreground">Fecha de factura</label>
+                                    <DropdownMenu modal={false}>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button
+                                                variant="outline"
+                                                id="transaction-invoice-date-range"
+                                                className="h-auto min-h-11 w-full justify-start whitespace-normal px-3 text-left font-normal"
+                                            >
+                                                <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
+                                                {invoiceDateRange?.from ? (
+                                                    invoiceDateRange.to ? (
+                                                        <>
+                                                            {format(invoiceDateRange.from, "dd MMM yyyy", { locale: es })} - {format(invoiceDateRange.to, "dd MMM yyyy", { locale: es })}
+                                                        </>
+                                                    ) : (
+                                                        format(invoiceDateRange.from, "dd MMM yyyy", { locale: es })
+                                                    )
+                                                ) : invoiceDateRange?.to ? (
+                                                    <>Hasta {format(invoiceDateRange.to, "dd MMM yyyy", { locale: es })}</>
+                                                ) : (
+                                                    "Seleccionar rango"
+                                                )}
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent
+                                            align="start"
+                                            collisionPadding={12}
+                                            className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-auto max-w-[calc(100vw-1.5rem)] overflow-y-auto p-0"
+                                        >
+                                            <Calendar
+                                                mode="range"
+                                                defaultMonth={invoiceDateRange?.from}
+                                                selected={invoiceDateRange}
+                                                onSelect={setInvoiceDateRange}
                                                 numberOfMonths={isMobile ? 1 : 2}
                                             />
                                         </DropdownMenuContent>
@@ -794,17 +1049,7 @@ export default function ProyectoTransaccionesTablePage() {
                                     <label htmlFor="transaction-documents" className="text-sm font-medium text-foreground">Documentos</label>
                                     <Select
                                         value={documentosFilter}
-                                        onValueChange={(value) => {
-                                            const next = value as "all" | "missing" | "with";
-                                            setDocumentosFilter(next);
-                                            setSearchParams((prev) => {
-                                                const params = new URLSearchParams(prev);
-                                                if (next === "missing") params.set("documentos", "sin");
-                                                else if (next === "with") params.set("documentos", "con");
-                                                else params.delete("documentos");
-                                                return params;
-                                            }, { replace: true });
-                                        }}
+                                        onValueChange={(value) => setDocumentosFilter(value as "all" | "missing" | "with")}
                                     >
                                         <SelectTrigger id="transaction-documents" className="h-11 rounded-none">
                                             <SelectValue placeholder="Todos" />
@@ -948,6 +1193,7 @@ export default function ProyectoTransaccionesTablePage() {
                                         {withoutProviderCount > 0 && (
                                             <button
                                                 type="button"
+                                                data-viewer-readonly-allow="true"
                                                 title="Filtrar sin proveedor"
                                                 aria-pressed={missingProviderActive}
                                                 onClick={toggleMissingProviderFilter}
@@ -984,6 +1230,7 @@ export default function ProyectoTransaccionesTablePage() {
                                             {withoutDocumentsCount > 0 && (
                                                 <button
                                                     type="button"
+                                                    data-viewer-readonly-allow="true"
                                                     title="Filtrar sin documentos"
                                                     aria-pressed={missingDocumentsActive}
                                                     onClick={toggleMissingDocumentsFilter}
@@ -1032,6 +1279,7 @@ export default function ProyectoTransaccionesTablePage() {
                                             {transaccion.factura ? (
                                                 <button
                                                     type="button"
+                                                    data-viewer-readonly-allow="true"
                                                     className="flex min-w-0 max-w-full items-start gap-2 text-left text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-lg:min-h-11 lg:max-w-48"
                                                     onClick={() => openDetailsModal(transaccion._id)}
                                                     aria-label={`Ver detalle de la factura ${transaccion.factura}`}
@@ -1131,6 +1379,7 @@ export default function ProyectoTransaccionesTablePage() {
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
+                                                        data-viewer-readonly-allow="true"
                                                         className="h-11 w-11 lg:h-8 lg:w-8"
                                                         aria-label={`Acciones para ${transaccion.factura || "la transacción"}`}
                                                     >
@@ -1142,14 +1391,18 @@ export default function ProyectoTransaccionesTablePage() {
                                                         <Eye className="h-4 w-4" />
                                                         Ver detalles
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuSeparator />
-                                                    <DropdownMenuItem
-                                                        variant="destructive"
-                                                        onSelect={() => openDeleteDialog(transaccion)}
-                                                    >
-                                                        <Trash2 className="h-4 w-4" />
-                                                        Eliminar
-                                                    </DropdownMenuItem>
+                                                    {canCreateTransactions && (
+                                                        <>
+                                                            <DropdownMenuSeparator />
+                                                            <DropdownMenuItem
+                                                                variant="destructive"
+                                                                onSelect={() => openDeleteDialog(transaccion)}
+                                                            >
+                                                                <Trash2 className="h-4 w-4" />
+                                                                Eliminar
+                                                            </DropdownMenuItem>
+                                                        </>
+                                                    )}
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
                                         </td>
@@ -1160,7 +1413,7 @@ export default function ProyectoTransaccionesTablePage() {
                     </table>
                 </div>
                 {transaccionesPage && (
-                    <div className="flex shrink-0 flex-col flex-wrap gap-3 px-3 py-4 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+                    <div data-viewer-readonly-allow="true" className="flex shrink-0 flex-col flex-wrap gap-3 px-3 py-4 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
                         <div className="flex flex-wrap items-center gap-3">
                             <span>
                                 {matchedCount === 0
@@ -1325,6 +1578,7 @@ export default function ProyectoTransaccionesTablePage() {
                 projectId={proyecto._id}
                 projectName={proyecto.nombre}
             />
+            <TransactionModalUrlSync />
         </div>
     );
 }

@@ -25,7 +25,7 @@ export const resetProviderStatsPage = internalMutation({
     for (const provider of page.page) {
       const projectStats = await ctx.db
         .query("provider_project_stats")
-        .withIndex("by_provider", (q) => q.eq("provider_id", provider._id))
+        .withIndex("by_provider_project", (q) => q.eq("provider_id", provider._id))
         .collect();
       for (const stat of projectStats) await ctx.db.delete(stat._id);
       const metadata = providerListMetadata(provider);
@@ -84,7 +84,7 @@ export const rebuildProviderStats = internalMutation({
       for (const provider of page.page) {
         const projectStats = await ctx.db
           .query("provider_project_stats")
-          .withIndex("by_provider", (q) => q.eq("provider_id", provider._id))
+          .withIndex("by_provider_project", (q) => q.eq("provider_id", provider._id))
           .collect();
         for (const stat of projectStats) await ctx.db.delete(stat._id);
         const metadata = providerListMetadata(provider);
@@ -195,7 +195,7 @@ export const populateMonedaPrincipal = internalMutation({
       // Get all sales transactions for this project
       const transactions = await ctx.db
         .query("sales_transacciones")
-        .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", salesProyecto._id))
+        .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", salesProyecto._id))
         .collect();
       
       if (transactions.length === 0) {

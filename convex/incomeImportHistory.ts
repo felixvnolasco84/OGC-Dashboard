@@ -218,7 +218,8 @@ export async function deleteProjectIncomeHistory(ctx: MutationCtx, proyecto: Id<
   const attempts = await boundedBatch(ctx.db.query("income_import_attempts").withIndex("by_proyecto_created", q => q.eq("proyecto", proyecto)), 50);
   for (const attempt of attempts) {
     if (attempt.storage_id) {
-      const foreignReference = await ctx.db.query("income_import_attempts").withIndex("by_storage", q => q.eq("storage_id", attempt.storage_id)).filter(q => q.neq(q.field("proyecto"), proyecto)).first();
+      const foreignReferences = await ctx.db.query("income_import_attempts").withIndex("by_storage", q => q.eq("storage_id", attempt.storage_id)).collect();
+      const foreignReference = foreignReferences.find(item => item.proyecto !== proyecto);
       if (!foreignReference && await ctx.db.system.get(attempt.storage_id)) await ctx.storage.delete(attempt.storage_id);
     }
     await ctx.db.delete(attempt._id);

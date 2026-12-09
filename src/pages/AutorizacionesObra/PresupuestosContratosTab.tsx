@@ -1,6 +1,6 @@
-import { useWorkDocumentUploadAccess, useWorkAccess, useWorkMutation } from "./useWorkAccess";
-import { DocumentActions } from "./DocumentActions";
-import { useState, useCallback, useRef, useMemo, useId } from "react";
+import { useWorkAccess, useWorkMutation } from "./useWorkAccess";
+import { AutorizacionesFileCell } from "./AutorizacionesFileCell";
+import { useState, useCallback, useMemo, useId } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
@@ -33,7 +33,6 @@ import {
 import {
   ChevronUp,
   ChevronDown,
-  FileText,
   Plus,
   Loader2,
   MoreHorizontal,
@@ -68,16 +67,6 @@ interface SubcontratistaRow {
 interface PartidaNivel1 {
   _id: Id<"partidas">;
   nombre: string;
-}
-
-interface HistorialEntry {
-  _id: string;
-  documento_nombre: string;
-  documento_type: string;
-  documento_size: number;
-  replaced_at: number;
-  replaced_by_name?: string;
-  url?: string | null;
 }
 
 const contractColumns = "lg:grid-cols-[2.25rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(5.5rem,0.8fr)_2.25rem] lg:gap-x-3";
@@ -131,93 +120,22 @@ function FileCell({
   parentType: string;
   parentId: string;
 }) {
-  const canUpload = useWorkDocumentUploadAccess();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [showHistory, setShowHistory] = useState(false);
-
-  const historial = useQuery(
-    api.autorizaciones_obra.getHistorial,
-    parentId ? { parent_type: parentType, parent_id: parentId } : "skip"
-  );
-
   return (
-    <div className="max-lg:[&_button]:min-h-11">
-      <input
-        disabled={!canUpload || uploading}
-        ref={fileInputRef}
-        type="file"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f && canUpload && !uploading) onUpload(f);
-          if (fileInputRef.current) fileInputRef.current.value = "";
-        }}
-      />
-      {nombre ? (
-        <div className="flex flex-col">
-          <div className="flex flex-wrap items-center gap-1 min-w-0">
-            <a
-              href={url || "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-w-0 max-w-full items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
-            >
-              <FileText className="w-4 h-4 text-subtle-foreground shrink-0" />
-              <span className="min-w-0 truncate font-medium">{nombre}</span>
-            </a>
-            <DocumentActions
-              nombre={nombre}
-              context={`${documentLabel}: ${nombre}`}
-              uploading={uploading}
-              canUpload={canUpload}
-              onChooseFile={() => fileInputRef.current?.click()}
-              onDelete={onDelete}
-              onToggleHistory={historial?.length ? () => setShowHistory((open) => !open) : undefined}
-              historyOpen={showHistory}
-            />
-          </div>
-          {uploadedAt && (
-            <span className="mt-0.5 text-xs text-muted-foreground">
-              {formatFileDate(uploadedAt)}
-            </span>
-          )}
-          {showHistory && historial && historial.length > 0 && (
-            <div className="mt-2 border border-border rounded p-2 bg-background">
-              <div className="text-xs font-medium text-muted-foreground mb-1">Historial de archivos</div>
-              {historial.map((h: HistorialEntry) => (
-                <div key={h._id} className="flex flex-wrap items-center gap-2 py-1 text-xs text-muted-foreground">
-                  <FileText className="w-3 h-3 shrink-0" />
-                  <a
-                    href={h.url || "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:underline truncate max-w-[120px]"
-                  >
-                    {h.documento_nombre}
-                  </a>
-                  <span className="shrink-0 text-subtle-foreground">
-                    {new Date(h.replaced_at).toLocaleDateString("es-MX")}
-                  </span>
-                  {h.replaced_by_name && (
-                    <span className="shrink-0 text-subtle-foreground">por {h.replaced_by_name}</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-1">
-          {!canUpload && <span className="text-sm text-muted-foreground">{placeholder || "Por confirmar"}</span>}
-          <DocumentActions
-            context={documentLabel}
-            uploading={uploading}
-            canUpload={canUpload}
-            onChooseFile={() => fileInputRef.current?.click()}
-          />
-        </div>
-      )}
-    </div>
+    <AutorizacionesFileCell
+      nombre={nombre}
+      uploadedAt={uploadedAt}
+      url={url}
+      onUpload={onUpload}
+      onDelete={onDelete}
+      uploading={uploading}
+      placeholder={placeholder}
+      documentLabel={documentLabel}
+      parentType={parentType}
+      parentId={parentId}
+      formatDateLabel={formatFileDate}
+      containerClassName="max-lg:[&_button]:min-h-11"
+      nameClassName="min-w-0 truncate font-medium"
+    />
   );
 }
 

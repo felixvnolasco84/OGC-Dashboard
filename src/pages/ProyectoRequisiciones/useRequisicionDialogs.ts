@@ -6,6 +6,10 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { getRequisicionStateChange } from "../../../convex/requisicionStateRules";
 import { isValidRemissionPhoto } from "@/lib/requisicionNotificationMatrix";
 import {
+  trimMentionDraft,
+  type CommentMentionDraft,
+} from "@/components/mentions/mentionTypes";
+import {
   canUpdatePipelineStage,
   getPipelineStages,
   type PendingStatusChange,
@@ -54,6 +58,7 @@ export function useRequisicionDialogs({
   const [pendingStatusChange, setPendingStatusChange] =
     useState<PendingStatusChange | null>(null);
   const [statusHistoryComment, setStatusHistoryComment] = useState("");
+  const [statusHistoryMentions, setStatusHistoryMentions] = useState<CommentMentionDraft[]>([]);
   const [confirmedPaymentPayee, setConfirmedPaymentPayee] = useState("");
   const [confirmedPaymentAmount, setConfirmedPaymentAmount] = useState("");
   const [materialsReceivedBy, setMaterialsReceivedBy] = useState("");
@@ -86,6 +91,7 @@ export function useRequisicionDialogs({
     setStatusHistoryDialogOpen(false);
     setPendingStatusChange(null);
     setStatusHistoryComment("");
+    setStatusHistoryMentions([]);
     setStatusHistoryDocument(null);
   }, []);
 
@@ -141,6 +147,7 @@ export function useRequisicionDialogs({
             : "Registra el motivo del cambio. Puedes adjuntar un comprobante, factura u otro soporte.",
       });
       setStatusHistoryComment("");
+      setStatusHistoryMentions([]);
       setStatusHistoryDocument(null);
       setStatusHistoryDialogOpen(true);
     },
@@ -164,6 +171,7 @@ export function useRequisicionDialogs({
           "Agrega un comentario para el historial. El documento es opcional y puede ser factura, comprobante o soporte de pago.",
       });
       setStatusHistoryComment("");
+      setStatusHistoryMentions([]);
       setStatusHistoryDocument(null);
       setStatusHistoryDialogOpen(true);
     },
@@ -189,6 +197,7 @@ export function useRequisicionDialogs({
             : "Agrega un comentario para el historial del cambio.",
       });
       setStatusHistoryComment("");
+      setStatusHistoryMentions([]);
       setStatusHistoryDocument(null);
       setStatusHistoryDialogOpen(true);
     },
@@ -345,7 +354,9 @@ export function useRequisicionDialogs({
       );
       return;
     }
-    const comment = statusHistoryComment.trim() || undefined;
+    const trimmed = trimMentionDraft(statusHistoryComment, statusHistoryMentions);
+    const comment = trimmed.text || undefined;
+    const mentions = comment && trimmed.mentions.length > 0 ? trimmed.mentions : undefined;
     if (
       isMarkingAsPaid &&
       (confirmedPaymentPayee.trim() || confirmedPaymentAmount.trim()) &&
@@ -422,6 +433,7 @@ export function useRequisicionDialogs({
                 }
               : undefined,
           comentario: comment,
+          mentions,
           documentos,
           changed_by_id: currentUser._id,
           changed_by_name: currentUser.name,
@@ -441,6 +453,7 @@ export function useRequisicionDialogs({
               ? materialsReceivedBy.trim() || undefined
               : undefined,
           comentario: comment,
+          mentions,
           documentos,
           changed_by_id: currentUser._id,
           changed_by_name: currentUser.name,
@@ -546,6 +559,8 @@ export function useRequisicionDialogs({
       onMaterialsReceivedByChange: setMaterialsReceivedBy,
       statusHistoryComment,
       onStatusHistoryCommentChange: setStatusHistoryComment,
+      statusHistoryMentions,
+      onStatusHistoryMentionsChange: setStatusHistoryMentions,
       statusHistoryDocument,
       onStatusHistoryDocumentChange: setStatusHistoryDocument,
       isSubmittingStatusHistory,

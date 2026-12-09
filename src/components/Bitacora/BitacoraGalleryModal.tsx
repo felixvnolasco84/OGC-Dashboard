@@ -19,18 +19,24 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import CommentThread, { type CommentExitGuard } from "@/components/comments/CommentThread";
+import type { MentionableUser } from "@/components/mentions/mentionTypes";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { appRoutes } from "@/lib/deepLinks";
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   photos: BitacoraAttachmentView[];
   initialIndex?: number;
+  initialCommentsOpen?: boolean;
   logDate?: string;
   logResponsable?: string;
   logTitle?: string;
+  projectId?: string;
   online?: boolean;
   canWriteComments?: boolean;
   onPhotoViewed?: (photo: BitacoraAttachmentView) => Promise<unknown>;
+  onActivePhotoChange?: (photo: BitacoraAttachmentView | undefined) => void;
 }
 
 function photoSource(photo: BitacoraAttachmentView) {
@@ -44,6 +50,10 @@ function thumbnailSource(photo: BitacoraAttachmentView, online: boolean) {
 function OnlinePhotoComments({ photoId, destination, online, onClose, readOnly, exitGuard }: { photoId: string; destination: string; online: boolean; onClose: () => void; readOnly: boolean; exitGuard: CommentExitGuard }) {
   const comments = useQuery(api.bitacora.getPhotoComments, { photoId: photoId as Id<"documentos"> });
   const context = useQuery(api.bitacora.getPhotoCommentContext, { photoId: photoId as Id<"documentos"> });
+  const mentionableUsers = useQuery(
+    api.mentions.getMentionableUsers,
+    online && context?.proyectoId ? { proyecto: context.proyectoId } : "skip",
+  ) as MentionableUser[] | undefined;
   const addComment = useMutation(api.bitacora.addPhotoComment);
   const editComment = useMutation(api.bitacora.editPhotoComment);
   const deleteComment = useMutation(api.bitacora.deletePhotoComment);
@@ -53,10 +63,10 @@ function OnlinePhotoComments({ photoId, destination, online, onClose, readOnly, 
         <h2 className="font-medium">Comentarios de fotografía</h2>
         <Button type="button" size="sm" variant="secondary" onClick={onClose} aria-label="Cerrar comentarios"><X /></Button>
       </div>
-      <CommentThread destination={destination} available={context?.available} online={online} canCreate={!readOnly && Boolean(context?.canCreate)} dark defaultComposer exitGuard={exitGuard}
-        comments={comments?.map((item) => ({ id: item._id, text: item.comment, author: item.user_name, createdAt: item.created_at, revision: item.revision ?? 1, canManage: item.can_manage }))}
-        onAdd={(draft, operationId) => addComment({ photoId: photoId as Id<"documentos">, comment: draft.text, operationId })}
-        onEdit={(original, draft, operationId) => editComment({ commentId: original.id as Id<"photo_comments">, photoId: photoId as Id<"documentos">, comment: draft.text, expectedRevision: original.revision, operationId })}
+      <CommentThread destination={destination} available={context?.available} online={online} canCreate={!readOnly && Boolean(context?.canCreate)} mentionableUsers={mentionableUsers} dark defaultComposer exitGuard={exitGuard}
+        comments={comments?.map((item) => ({ id: item._id, text: item.comment, author: item.user_name, createdAt: item.created_at, revision: item.revision ?? 1, canManage: item.can_manage, mentionedUsers: item.mentioned_users }))}
+        onAdd={(draft, operationId) => addComment({ photoId: photoId as Id<"documentos">, comment: draft.text, operationId, mentions: draft.mentions })}
+        onEdit={(original, draft, operationId) => editComment({ commentId: original.id as Id<"photo_comments">, photoId: photoId as Id<"documentos">, comment: draft.text, expectedRevision: original.revision, operationId, mentions: draft.mentions })}
         onDelete={(original, operationId) => deleteComment({ commentId: original.id as Id<"photo_comments">, photoId: photoId as Id<"documentos">, expectedRevision: original.revision, operationId })}
       />
     </aside>
@@ -68,19 +78,24 @@ export default function BitacoraGalleryModal({
   onClose,
   photos,
   initialIndex = 0,
+  initialCommentsOpen = false,
   logDate,
   logResponsable,
   logTitle,
+  projectId,
   online = false,
   canWriteComments = true,
   onPhotoViewed,
+  onActivePhotoChange,
 }: Props) {
   const [selectedPhoto, setSelectedPhoto] = useState(photos[initialIndex]);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const requestedDownloads = useRef(new Set<string>());
   const descriptionRef = useRef<HTMLDivElement>(null);
-  const initialSelection = useRef({ photos, initialIndex });
-  initialSelection.current = { photos, initialIndex };
+  const initialSelection = useRef({ photos, initialIndex, initialCommentsOpen });
+  initialSelection.current = { photos, initialIndex, initialCommentsOpen };
+  const onActivePhotoChangeRef = useRef(onActivePhotoChange);
+  onActivePhotoChangeRef.current = onActivePhotoChange;
   const current = photos.find((photo) => photo.client_id === selectedPhoto?.client_id) ?? selectedPhoto;
   const index = Math.max(0, photos.findIndex((photo) => photo.client_id === current?.client_id));
   const commentExitGuard = useRef<((action: () => void) => void) | null>(null);
@@ -89,10 +104,15 @@ export default function BitacoraGalleryModal({
   useEffect(() => {
     if (!isOpen) return;
     requestedDownloads.current.clear();
-    setCommentsOpen(false);
     const selection = initialSelection.current;
+    setCommentsOpen(Boolean(selection.initialCommentsOpen));
     setSelectedPhoto(selection.photos[Math.min(selection.initialIndex, Math.max(selection.photos.length - 1, 0))]);
-  }, [isOpen]);
+  }, [isOpen, initialIndex]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    onActivePhotoChangeRef.current?.(current);
+  }, [current, isOpen]);
 
   useEffect(() => {
     if (descriptionRef.current) descriptionRef.current.scrollTop = 0;
@@ -138,6 +158,14 @@ export default function BitacoraGalleryModal({
           ) : !online ? (
             <span className="hidden items-center gap-1.5 text-xs text-on-color/60 sm:inline-flex"><WifiOff className="h-3.5 w-3.5" />Comentarios al reconectar</span>
           ) : null}
+          {online && projectId && current?.server_id && (
+            <CopyLinkButton
+              path={appRoutes.bitacora(projectId, { photo: current.server_id })}
+              size="galleryHeader"
+              variant="secondary"
+              iconOnly
+            />
+          )}
           <span className="shrink-0 whitespace-nowrap bg-on-color/10 px-3 py-1 text-xs font-medium text-on-color">{current ? index + 1 : 0} / {photos.length}</span>
           <Button type="button" size="galleryHeader" variant="secondary" onClick={() => requestExit(onClose)} aria-label="Cerrar galería"><X /></Button>
         </header>

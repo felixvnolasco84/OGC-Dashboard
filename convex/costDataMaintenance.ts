@@ -161,7 +161,7 @@ export const backfillProjectCostTraceability = mutation({
     await assertProjectScope(ctx, args.project_id);
     const projectPartidas = await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.project_id))
+      .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.project_id))
       .collect();
     const targetByHierarchy = new Map<string, Doc<"partidas">[]>();
     for (const partida of projectPartidas) {

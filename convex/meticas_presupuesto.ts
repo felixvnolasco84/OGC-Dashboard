@@ -5,6 +5,7 @@ import { mutation } from "./functions";
 import { v } from "convex/values";
 import { calculateHonorariosFromRecords } from "./honorariosRules";
 import { calculatePresupuestoMetrics } from "./presupuestoRules";
+import { mapReadBatches } from "./queryReads";
 
 // Query to get metrics for a specific proyecto
 export const getByProyecto = query({
@@ -26,7 +27,7 @@ export const getByProyecto = query({
     // same complete honorarios amount shown by PresupuestoTable, exactly once.
     const needsFeeRecords = proyecto?.indirectos_porcentaje !== undefined || Boolean(proyecto?.fee_concepts?.length);
     const partidas = needsFeeRecords
-      ? await ctx.db.query("partidas").withIndex("by_proyecto", q => q.eq("proyecto", args.proyecto_id)).collect()
+      ? await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", args.proyecto_id)).collect()
       : await ctx.db.query("partidas").withIndex("by_nivel_proyecto", q => q.eq("nivel", 1).eq("proyecto", args.proyecto_id)).collect();
     const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas });
     const honorariosActual = indirectos.honorariosMontoActual ?? proyecto?.honorarios_monto;
@@ -121,7 +122,7 @@ export const getFilteredMetrics = query({
     // Get all partidas for this proyecto
     const allPartidas = await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
+      .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyecto_id))
       .collect();
 
     // Get presupuesto_aprobado from nivel 1 partidas
@@ -148,8 +149,11 @@ export const getFilteredMetrics = query({
 
     // Calculate honorarios based on date filter
     const proyecto = await ctx.db.get(args.proyecto_id);
-    const periodPagos = (await Promise.all(filteredTransactions.map(transaction => ctx.db.query("pagos")
-      .withIndex("by_transaccion", q => q.eq("transaccion_id", transaction._id)).collect()))).flat();
+    const periodPagos = (
+      await mapReadBatches(filteredTransactions, (transaction) =>
+        ctx.db.query("pagos").withIndex("by_transaccion", (q) => q.eq("transaccion_id", transaction._id)).collect(),
+      )
+    ).flat();
     let honorarios = 0;
     if (!startDate && !proyecto?.fee_concepts?.some(c => c.concepto === "honorarios")) {
       // "Todo el tiempo" - use pre-calculated honorarios_monto

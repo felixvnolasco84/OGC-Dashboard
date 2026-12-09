@@ -1,5 +1,7 @@
 import { useParams } from "react-router";
 import { useQuery } from "convex/react";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { parseEnumParam } from "@/lib/deepLinks";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -10,9 +12,13 @@ import ImssYSirocTab from "./ImssYSirocTab";
 import { useWorkDocumentUploadAccess, useWorkAccess } from "./useWorkAccess";
 
 const sectionTab = "min-h-11 whitespace-normal rounded-none border-b-2 border-transparent px-2 py-2 text-sm font-medium text-muted-foreground data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none sm:px-4";
+const AUTH_TABS = ["permisos", "presupuestos", "imss"] as const;
 
 export default function AutorizacionesObraPage({ embedded = false }: { embedded?: boolean }) {
   const { proyectoId } = useParams<{ proyectoId: string }>();
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
+  const tabParamKey = embedded ? "autorizaciones" : "tab";
+  const activeTab = parseEnumParam(searchParams.get(tabParamKey), AUTH_TABS, "permisos");
   const canManage = useWorkAccess();
   const canUpload = useWorkDocumentUploadAccess();
 
@@ -40,22 +46,34 @@ export default function AutorizacionesObraPage({ embedded = false }: { embedded?
             {canUpload ? "Puedes adjuntar archivos en las tres pestañas. Los importes son de solo lectura." : "Solo consulta. La gestión de estas secciones está disponible para administradores."}
           </p>
         )}
-        <Tabs defaultValue="permisos">
-          <TabsList aria-label="Secciones de autorizaciones" className="grid h-auto w-full grid-cols-2 flex-wrap justify-start overflow-visible rounded-none border-b border-border bg-transparent p-0 sm:flex">
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            const next = parseEnumParam(value, AUTH_TABS, "permisos");
+            updateParams(
+              { [tabParamKey]: next === "permisos" ? null : next },
+              { replace: true },
+            );
+          }}
+        >
+          <TabsList data-viewer-readonly-allow="true" aria-label="Secciones de autorizaciones" className="grid h-auto w-full grid-cols-2 flex-wrap justify-start overflow-visible rounded-none border-b border-border bg-transparent p-0 sm:flex">
             <TabsTrigger
               value="permisos"
+              data-viewer-readonly-allow="true"
               className={sectionTab}
             >
               Permisos y legal
             </TabsTrigger>
             <TabsTrigger
               value="presupuestos"
+              data-viewer-readonly-allow="true"
               className={sectionTab}
             >
               Presupuestos y contratos
             </TabsTrigger>
             <TabsTrigger
               value="imss"
+              data-viewer-readonly-allow="true"
               className={sectionTab}
             >
               IMSS y SIROC

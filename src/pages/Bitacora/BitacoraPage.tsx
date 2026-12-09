@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSafeLocationSearch } from "@/hooks/use-safe-location-search";
+import { parseEnumParam } from "@/lib/deepLinks";
 import {
   Calendar as CalendarIcon,
   ChevronDown,
@@ -53,6 +55,7 @@ interface GalleryState {
   isOpen: boolean;
   photos: BitacoraAttachmentView[];
   initialIndex: number;
+  initialCommentsOpen?: boolean;
   logDate?: string;
   logResponsable?: string;
   logTitle?: string;
@@ -201,13 +204,117 @@ export default function BitacoraPage() {
   const modal = useBitacoraModal();
   const closeModal = modal.onClose;
   useEffect(() => { closeModal(); }, [closeModal, proyectoId, repository.accountId]);
-  const [view, setView] = useState<"grouped" | "calendar">("grouped");
+  const { searchParams, updateParams } = useSafeLocationSearch();
+  const view = parseEnumParam(searchParams.get("view"), ["grouped", "calendar"] as const, "grouped");
+  const setView = useCallback(
+    (nextView: "grouped" | "calendar") => {
+      updateParams({ view: nextView === "grouped" ? null : nextView }, { replace: true });
+    },
+    [updateParams],
+  );
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState<Set<string>>(new Set());
   const [deleteEntry, setDeleteEntry] = useState<BitacoraEntryView | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [gallery, setGallery] = useState<GalleryState>({ isOpen: false, photos: [], initialIndex: 0 });
+  const activeGalleryPhotoRef = useRef<string | null>(null);
+  const invalidPhotoToastRef = useRef<string | null>(null);
+  const invalidEntryToastRef = useRef<string | null>(null);
+  const syncedEntryRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!repository.isReady) return;
+    const requestedEntryId = searchParams.get("entry");
+    if (!requestedEntryId) {
+      invalidEntryToastRef.current = null;
+      syncedEntryRef.current = null;
+      return;
+    }
+    const matchingEntry = repository.entries.find(
+      (entry) => entry.server_id === requestedEntryId || entry.client_id === requestedEntryId,
+    );
+    if (!matchingEntry) {
+      if (!repository.isLoadingMore && invalidEntryToastRef.current !== requestedEntryId) {
+        invalidEntryToastRef.current = requestedEntryId;
+        toast.error("No se encontró el reporte en la bitácora.");
+        updateParams({ entry: null }, { replace: true });
+      }
+      return;
+    }
+    invalidEntryToastRef.current = null;
+    if (syncedEntryRef.current !== requestedEntryId) {
+      syncedEntryRef.current = requestedEntryId;
+      setExpanded((current) => {
+        if (current.has(matchingEntry.client_id)) return current;
+        const next = new Set(current);
+        next.add(matchingEntry.client_id);
+        return next;
+      });
+      const category = matchingEntry.categoria || "General";
+      setExpandedCategories((current) => {
+        if (current.has(category)) return current;
+        const next = new Set(current);
+        next.add(category);
+        return next;
+      });
+    }
+  }, [repository.entries, repository.isLoadingMore, repository.isReady, searchParams, updateParams]);
+
+  useEffect(() => {
+    const requestedPhotoId = searchParams.get("photo");
+    if (!requestedPhotoId) {
+      invalidPhotoToastRef.current = null;
+      if (gallery.isOpen) {
+        activeGalleryPhotoRef.current = null;
+        setGallery((current) => ({ ...current, isOpen: false, initialCommentsOpen: false }));
+      }
+      return;
+    }
+    if (!repository.isOnline || !repository.isReady) return;
+    if (gallery.isOpen && activeGalleryPhotoRef.current === requestedPhotoId) return;
+
+    const matchingEntry = repository.entries.find((entry) =>
+      entry.fotos.some((photo) => photo.server_id === requestedPhotoId),
+    );
+    if (!matchingEntry) {
+      if (!repository.isLoadingMore) {
+        if (invalidPhotoToastRef.current !== requestedPhotoId) {
+          invalidPhotoToastRef.current = requestedPhotoId;
+          toast.error("No se encontró la fotografía en la bitácora.");
+        }
+        updateParams({ photo: null }, { replace: true });
+      }
+      return;
+    }
+    const photos = matchingEntry.fotos.filter((photo) => Boolean(photo.local_url || photo.url));
+    const selectedIndex = photos.findIndex((photo) => photo.server_id === requestedPhotoId);
+    if (selectedIndex < 0) {
+      if (invalidPhotoToastRef.current !== requestedPhotoId) {
+        invalidPhotoToastRef.current = requestedPhotoId;
+        toast.error("No se encontró la fotografía en la bitácora.");
+      }
+      updateParams({ photo: null }, { replace: true });
+      return;
+    }
+    invalidPhotoToastRef.current = null;
+    activeGalleryPhotoRef.current = requestedPhotoId;
+    setExpanded((current) => {
+      if (current.has(matchingEntry.client_id)) return current;
+      const next = new Set(current);
+      next.add(matchingEntry.client_id);
+      return next;
+    });
+    setGallery({
+      isOpen: true,
+      photos,
+      initialIndex: selectedIndex,
+      initialCommentsOpen: true,
+      logDate: displayDate(matchingEntry.fecha),
+      logResponsable: matchingEntry.responsable,
+      logTitle: matchingEntry.departamento || matchingEntry.categoria,
+    });
+  }, [gallery.isOpen, repository.entries, repository.isLoadingMore, repository.isOnline, repository.isReady, searchParams, updateParams]);
 
   const grouped = useMemo(() => {
     const result: Record<string, BitacoraEntryView[]> = {};
@@ -269,15 +376,37 @@ export default function BitacoraPage() {
       return;
     }
     const selectedIndex = selectedClientId ? photos.findIndex((photo) => photo.client_id === selectedClientId) : 0;
+    const resolvedIndex = Math.max(selectedIndex, 0);
+    const activePhotoServerId = photos[resolvedIndex]?.server_id ?? null;
+    activeGalleryPhotoRef.current = activePhotoServerId;
+    if (activePhotoServerId) {
+      updateParams({ photo: activePhotoServerId }, { replace: false });
+    }
     setGallery({
       isOpen: true,
       photos,
-      initialIndex: Math.max(selectedIndex, 0),
+      initialIndex: resolvedIndex,
       logDate: displayDate(entry.fecha),
       logResponsable: entry.responsable,
       logTitle: entry.departamento || entry.categoria,
     });
   };
+
+  const closeGallery = () => {
+    activeGalleryPhotoRef.current = null;
+    setGallery((current) => ({ ...current, isOpen: false, initialCommentsOpen: false }));
+    updateParams({ photo: null }, { replace: true });
+  };
+
+  const handleGalleryPhotoChange = useCallback(
+    (photo: BitacoraAttachmentView | undefined) => {
+      const nextServerId = photo?.server_id ?? null;
+      if (activeGalleryPhotoRef.current === nextServerId) return;
+      activeGalleryPhotoRef.current = nextServerId;
+      updateParams({ photo: nextServerId }, { replace: true });
+    },
+    [updateParams],
+  );
 
   const confirmDelete = async () => {
     if (!deleteEntry) return;
@@ -301,10 +430,10 @@ export default function BitacoraPage() {
 
           {repository.isReady && <div className={styles.toolbar}>
             <div className={`${styles.viewSwitcher} gap-px border border-border bg-border`} role="group" aria-label="Vista de bitácora">
-              <Button type="button" variant="viewToggle" size="segment" aria-pressed={view === "grouped"} onClick={() => setView("grouped")}>
+              <Button type="button" data-viewer-readonly-allow="true" variant="viewToggle" size="segment" aria-pressed={view === "grouped"} onClick={() => setView("grouped")}>
                 <ChevronDown className="h-4 w-4" />Agrupado
               </Button>
-              <Button type="button" variant="viewToggle" size="segment" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
+              <Button type="button" data-viewer-readonly-allow="true" variant="viewToggle" size="segment" aria-pressed={view === "calendar"} onClick={() => setView("calendar")}>
                 <CalendarIcon className="h-4 w-4" />Calendario
               </Button>
             </div>
@@ -495,15 +624,18 @@ export default function BitacoraPage() {
 
       <BitacoraGalleryModal
         isOpen={gallery.isOpen}
-        onClose={() => setGallery((current) => ({ ...current, isOpen: false }))}
+        onClose={closeGallery}
         photos={gallery.photos}
         initialIndex={gallery.initialIndex}
+        initialCommentsOpen={gallery.initialCommentsOpen}
         logDate={gallery.logDate}
         logResponsable={gallery.logResponsable}
         logTitle={gallery.logTitle}
+        projectId={proyectoId}
         online={repository.isOnline}
         canWriteComments={repository.canCreate}
         onPhotoViewed={(photo) => repository.makeAttachmentAvailableOffline(photo.client_id)}
+        onActivePhotoChange={handleGalleryPhotoChange}
       />
 
       <AlertDialog open={Boolean(deleteEntry)} onOpenChange={(isOpen) => !isOpen && setDeleteEntry(null)}>

@@ -50,7 +50,7 @@ export async function syncProviderListMetadata(
   });
   const projectStats = await ctx.db
     .query("provider_project_stats")
-    .withIndex("by_provider", (q) => q.eq("provider_id", providerId))
+    .withIndex("by_provider_project", (q) => q.eq("provider_id", providerId))
     .collect();
   for (const projectStat of projectStats) {
     await ctx.db.patch(projectStat._id, {

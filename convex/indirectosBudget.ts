@@ -14,7 +14,7 @@ export async function getBudgetIndirectos(
     return { automaticos: 0, manualesSustituidos: 0, sustituidosPorPartida: {} as Record<string, number>, automaticosPorPartida: {} as Record<string, number>, porcentajesPorPartida: {} as Record<string, number>, concepts: [], honorariosPartidaId: undefined, honorariosMontoActual: undefined };
   }
   const [partidas, transactions] = await Promise.all([
-    records?.partidas ?? ctx.db.query("partidas").withIndex("by_proyecto", q => q.eq("proyecto", project._id)).collect(),
+    records?.partidas ?? ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", project._id)).collect(),
     records?.transactions ?? ctx.db.query("transacciones").withIndex("by_proyecto", q => q.eq("proyecto", project._id)).collect(),
   ]);
   // Keep the transaction index: historical payments may lack proyecto_id.

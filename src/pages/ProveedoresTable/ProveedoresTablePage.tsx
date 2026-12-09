@@ -1,13 +1,18 @@
-import { useDeferredValue, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { Archive, ArrowDown, ArrowUp, ArrowUpDown, Edit2, FileSpreadsheet, Merge, MoreHorizontal, MoreVertical, Plus, ReceiptText, RefreshCw, RotateCcw, Search } from "lucide-react";
-import { useNavigate } from "react-router";
+import { Archive, ArrowDown, ArrowUp, ArrowUpDown, Edit2, FileSpreadsheet, History, Merge, MoreHorizontal, MoreVertical, Plus, ReceiptText, RefreshCw, RotateCcw, Search, X } from "lucide-react";
+import { EntityChangeHistoryDialog } from "@/components/history/EntityChangeHistoryDialog";
+import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { TableColumnPicker } from "@/components/Tables/TableColumnPicker";
+import { ActiveFilterChips, type ActiveFilterChip } from "@/components/Tables/ActiveFilterChips";
+import { useOptionalTableColumns } from "@/hooks/use-optional-table-columns";
+import { readUrlEnum, readUrlParam, syncUrlParams } from "@/hooks/use-url-filters";
 import { formatCurrency } from "@/lib/money";
 import {
   Dialog,
@@ -51,24 +56,69 @@ type SortField = "name" | "transactions" | "projects" | "amount";
 type SortDirection = "asc" | "desc";
 
 const PAGE_SIZE = 25;
+const STATUS_VALUES = ["all", "active", "archived", "incomplete", "generic"] as const;
+const SORT_VALUES = ["name", "transactions", "projects", "amount"] as const;
+const DIR_VALUES = ["asc", "desc"] as const;
+const STATUS_LABELS: Record<StatusFilter, string> = {
+  all: "Todos los estados",
+  active: "Activos",
+  archived: "Archivados",
+  incomplete: "Incompletos",
+  generic: "Genéricos",
+};
+const EXTRA_COLUMNS = [
+  { id: "rfc", label: "RFC" },
+  { id: "contacto", label: "Contacto" },
+  { id: "banco", label: "Banco" },
+  { id: "proyectos", label: "Proyectos" },
+] as const;
 
 export default function ProveedoresTablePage() {
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedProyecto, setSelectedProyecto] = useState<Id<"desarrollos"> | "">("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
-  const [sortField, setSortField] = useState<SortField>("name");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(() => readUrlParam(searchParams, "q", ""));
+  const [selectedProyecto, setSelectedProyecto] = useState<Id<"desarrollos"> | "">(
+    () => readUrlParam(searchParams, "proyecto", "") as Id<"desarrollos"> | "",
+  );
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() =>
+    readUrlEnum(searchParams, "status", STATUS_VALUES, "active"),
+  );
+  const [sortField, setSortField] = useState<SortField>(() =>
+    readUrlEnum(searchParams, "sort", SORT_VALUES, "name"),
+  );
+  const [sortDirection, setSortDirection] = useState<SortDirection>(() =>
+    readUrlEnum(searchParams, "dir", DIR_VALUES, "asc"),
+  );
   const [formOpen, setFormOpen] = useState(false);
   const [editingProvider, setEditingProvider] = useState<ProviderRow | null>(null);
+  const [historyProvider, setHistoryProvider] = useState<ProviderRow | null>(null);
   const [mergeSource, setMergeSource] = useState<ProviderRow | null>(null);
   const [mergeTarget, setMergeTarget] = useState<Id<"proveedores"> | "">("");
   const [syncOpen, setSyncOpen] = useState(false);
   const [excelBackfillOpen, setExcelBackfillOpen] = useState(false);
   const catalogTriggerRef = useRef<HTMLButtonElement>(null);
   const pendingCatalogAction = useRef<"excel" | "sync" | null>(null);
+  const extraColumns = useOptionalTableColumns(EXTRA_COLUMNS, { storageKey: "proveedores-global" });
 
   const deferredSearchTerm = useDeferredValue(searchTerm.trim());
+
+  useEffect(() => {
+    syncUrlParams(
+      setSearchParams,
+      {
+        q: deferredSearchTerm,
+        proyecto: selectedProyecto,
+        status: statusFilter,
+        sort: sortField,
+        dir: sortDirection,
+      },
+      {
+        status: "active",
+        sort: "name",
+        dir: "asc",
+      },
+    );
+  }, [setSearchParams, deferredSearchTerm, selectedProyecto, statusFilter, sortField, sortDirection]);
   const {
     results: providerResults,
     status: providersStatus,
@@ -114,6 +164,43 @@ export default function ProveedoresTablePage() {
   const viewProviderTransactions = (provider: ProviderRow) => {
     navigate(`/transacciones?proveedor=${encodeURIComponent(provider._id)}`);
   };
+
+  const clearFilters = () => {
+    setSearchTerm("");
+    setSelectedProyecto("");
+    setStatusFilter("active");
+    setSortField("name");
+    setSortDirection("asc");
+  };
+
+  const hasActiveFilters = Boolean(searchTerm.trim() || selectedProyecto || statusFilter !== "active");
+
+  const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
+    const chips: ActiveFilterChip[] = [];
+    if (searchTerm.trim()) {
+      chips.push({
+        id: "search",
+        label: `Búsqueda: ${searchTerm.trim()}`,
+        onRemove: () => setSearchTerm(""),
+      });
+    }
+    if (selectedProyecto) {
+      const label = proyectos?.find((p) => p._id === selectedProyecto)?.nombre || "Proyecto";
+      chips.push({
+        id: "proyecto",
+        label: `Proyecto: ${label}`,
+        onRemove: () => setSelectedProyecto(""),
+      });
+    }
+    if (statusFilter !== "active") {
+      chips.push({
+        id: "status",
+        label: `Estado: ${STATUS_LABELS[statusFilter]}`,
+        onRemove: () => setStatusFilter("active"),
+      });
+    }
+    return chips;
+  }, [searchTerm, selectedProyecto, proyectos, statusFilter]);
 
   const handleArchive = async (provider: ProviderRow) => {
     try {
@@ -170,13 +257,21 @@ export default function ProveedoresTablePage() {
   const renderProviderActions = (provider: ProviderRow) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`Acciones para ${provider.razon_social}`}>
+        <Button
+          variant="ghost"
+          size="icon"
+          data-viewer-readonly-allow="true"
+          aria-label={`Acciones para ${provider.razon_social}`}
+        >
           <MoreVertical className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => viewProviderTransactions(provider)}>
           <ReceiptText className="mr-2 h-4 w-4" /> Ver transacciones
+        </DropdownMenuItem>
+        <DropdownMenuItem data-viewer-readonly-allow="true" onClick={() => setHistoryProvider(provider)}>
+          <History className="mr-2 h-4 w-4" /> Historial de cambios
         </DropdownMenuItem>
         {!provider.is_archived && (
           <DropdownMenuItem onClick={() => { setEditingProvider(provider); setFormOpen(true); }}>
@@ -264,7 +359,7 @@ export default function ProveedoresTablePage() {
           }
         />
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div data-viewer-readonly-allow="true" className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(200px,1.2fr)_minmax(180px,1fr)_minmax(170px,0.9fr)_minmax(190px,0.9fr)_auto]">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-subtle-foreground" />
             <Input value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} className="h-12 rounded-none pl-12" placeholder="Buscar proveedor" />
@@ -309,10 +404,33 @@ export default function ProveedoresTablePage() {
               <SelectItem value="amount:asc">Menor monto</SelectItem>
             </SelectContent>
           </Select>
+          <div className="flex flex-wrap items-center gap-2">
+            <TableColumnPicker
+              columns={EXTRA_COLUMNS}
+              isVisible={extraColumns.isVisible}
+              onToggle={extraColumns.toggle}
+              onReset={extraColumns.reset}
+              hasOverrides={extraColumns.hasOverrides}
+              className="h-12"
+            />
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={clearFilters}
+                className="h-12 rounded-none px-3 text-sm text-muted-foreground hover:text-foreground"
+              >
+                <X className="mr-1 h-4 w-4" aria-hidden="true" />
+                Limpiar
+              </Button>
+            )}
+          </div>
         </div>
         {deferredSearchTerm && (
           <p className="text-left text-xs text-muted-foreground">La búsqueda ordena por relevancia de coincidencia.</p>
         )}
+        <ActiveFilterChips chips={activeFilterChips} onClearAll={clearFilters} />
       </div>
 
       <div className="border-y border-border md:hidden">
@@ -364,29 +482,32 @@ export default function ProveedoresTablePage() {
       </div>
 
       <div className="hidden overflow-x-auto border border-border md:block">
-        <table className="w-full min-w-[1200px]">
+        <table className={extraColumns.visibleCount > 0 ? "w-full min-w-[1100px]" : "w-full min-w-[760px]"}>
           <thead className="border-b border-border bg-card">
             <tr>
               {[
-                { label: "Razón social", sort: "name" as const },
-                { label: "RFC" },
-                { label: "Estado" },
-                { label: "Contacto" },
-                { label: "Banco" },
-                { label: "Transacciones", sort: "transactions" as const },
-                { label: "Proyectos", sort: "projects" as const },
-                { label: "Monto total", sort: "amount" as const },
-                { label: "" },
-              ].map((header, index) => (
+                { key: "name", label: "Razón social", sort: "name" as const, visible: true, stickyLeft: true },
+                { key: "rfc", label: "RFC", visible: extraColumns.isVisible("rfc") },
+                { key: "status", label: "Estado", visible: true },
+                { key: "contacto", label: "Contacto", visible: extraColumns.isVisible("contacto") },
+                { key: "banco", label: "Banco", visible: extraColumns.isVisible("banco") },
+                { key: "transactions", label: "Transacciones", sort: "transactions" as const, visible: true },
+                { key: "projects", label: "Proyectos", sort: "projects" as const, visible: extraColumns.isVisible("proyectos") },
+                { key: "amount", label: "Monto total", sort: "amount" as const, visible: true },
+                { key: "actions", label: "", visible: true, stickyRight: true },
+              ]
+                .filter((header) => header.visible)
+                .map((header) => (
                 <th
-                  key={header.label || "actions"}
+                  key={header.key}
                   className={`border-r px-5 py-4 text-left text-sm font-normal text-muted-foreground ${
-                    index === 0 ? "sticky left-0 z-20 w-72 min-w-72 max-w-72 bg-card" : ""
-                  } ${index === 8 ? "sticky right-0 z-20 w-16 min-w-16 border-l bg-card" : ""}`}
+                    header.stickyLeft ? "sticky left-0 z-20 w-72 min-w-72 max-w-72 bg-card" : ""
+                  } ${header.stickyRight ? "sticky right-0 z-20 w-16 min-w-16 border-l bg-card" : ""}`}
                 >
                   {header.sort ? (
                     <Button
                       variant="ghost"
+                      data-viewer-readonly-allow="true"
                       className="-ml-3 h-8 justify-start gap-2 px-3 font-normal"
                       onClick={() => handleSort(header.sort!)}
                       disabled={Boolean(deferredSearchTerm)}
@@ -401,21 +522,28 @@ export default function ProveedoresTablePage() {
           </thead>
           <tbody className="divide-y divide-border">
             {isLoadingFirstPage ? (
-              <tr><td colSpan={9} className="px-6 py-12 text-left text-muted-foreground">Cargando proveedores...</td></tr>
+              <tr><td colSpan={5 + extraColumns.visibleCount} className="px-6 py-12 text-left text-muted-foreground">Cargando proveedores...</td></tr>
             ) : providers.length === 0 ? (
-              <tr><td colSpan={9} className="px-6 py-12 text-left text-muted-foreground">No se encontraron proveedores</td></tr>
+              <tr><td colSpan={5 + extraColumns.visibleCount} className="px-6 py-12 text-left text-muted-foreground">No se encontraron proveedores</td></tr>
             ) : providers.map((provider) => (
               <tr key={provider._id} className="group hover:bg-background">
                 <td className="sticky left-0 z-10 w-72 min-w-72 max-w-72 break-words border-r bg-card px-5 py-4 text-left text-sm font-medium group-hover:bg-background">{provider.razon_social}</td>
-                <td className="border-r px-5 py-4 text-left text-sm">{provider.rfc || "—"}</td>
+                {extraColumns.isVisible("rfc") && (
+                  <td className="border-r px-5 py-4 text-left text-sm">{provider.rfc || "—"}</td>
+                )}
                 <td className="border-r px-5 py-4 text-left">
                   {renderProviderStatus(provider)}
                 </td>
-                <td className="border-r px-5 py-4 text-left text-sm">{provider.nombre_contacto || "—"}</td>
-                <td className="border-r px-5 py-4 text-left text-sm">{provider.banco || "—"}</td>
+                {extraColumns.isVisible("contacto") && (
+                  <td className="border-r px-5 py-4 text-left text-sm">{provider.nombre_contacto || "—"}</td>
+                )}
+                {extraColumns.isVisible("banco") && (
+                  <td className="border-r px-5 py-4 text-left text-sm">{provider.banco || "—"}</td>
+                )}
                 <td className="border-r px-5 py-4 text-left text-sm">
                   <Button
                     variant="link"
+                    data-viewer-readonly-allow="true"
                     className="h-auto p-0 text-left font-normal"
                     onClick={() => viewProviderTransactions(provider)}
                     aria-label={`Ver ${provider.transaccionesCount} transacciones de ${provider.razon_social}`}
@@ -423,7 +551,9 @@ export default function ProveedoresTablePage() {
                     {provider.transaccionesCount}
                   </Button>
                 </td>
-                <td className="border-r px-5 py-4 text-left text-sm">{provider.proyectosCount}</td>
+                {extraColumns.isVisible("proyectos") && (
+                  <td className="border-r px-5 py-4 text-left text-sm">{provider.proyectosCount}</td>
+                )}
                 <td className="border-r px-5 py-4 text-left text-sm font-semibold">{formatCurrency(provider.totalAmount)}</td>
                 <td className="sticky right-0 z-10 w-16 min-w-16 border-l bg-card px-4 py-4 text-left group-hover:bg-background">
                   {renderProviderActions(provider)}
@@ -435,7 +565,7 @@ export default function ProveedoresTablePage() {
       </div>
 
       {(canLoadMore || isLoadingMore) && (
-        <div className="flex justify-center border-b border-border px-4 py-5">
+        <div data-viewer-readonly-allow="true" className="flex justify-center border-b border-border px-4 py-5">
           <Button
             variant="outline"
             onClick={() => loadMoreProviders(PAGE_SIZE)}
@@ -471,6 +601,16 @@ export default function ProveedoresTablePage() {
         initialProjectId={selectedProyecto || undefined}
       />
       <ProviderFormDialog open={formOpen} onOpenChange={setFormOpen} provider={editingProvider} />
+      {historyProvider && (
+        <EntityChangeHistoryDialog
+          open={Boolean(historyProvider)}
+          onOpenChange={(open) => !open && setHistoryProvider(null)}
+          title={`Historial · ${historyProvider.razon_social}`}
+          subtitle="Cambios de catálogo, estado y fusiones de este proveedor."
+          entityType="proveedor"
+          entityId={historyProvider._id}
+        />
+      )}
       <Dialog open={Boolean(mergeSource)} onOpenChange={(open) => !open && setMergeSource(null)}>
         <DialogContent>
           <DialogHeader>

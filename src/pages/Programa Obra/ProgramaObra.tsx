@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useParams } from "react-router";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { parseBooleanParam } from "@/lib/deepLinks";
 import { api } from "../../../convex/_generated/api";
 import { useQuery } from "convex/react";
 import { Input } from "@/components/ui/input";
@@ -172,11 +174,6 @@ export default function ProgramaObra() {
   const [executionView, setExecutionView] = useState(false);
   const [selectedExecutionId, setSelectedExecutionId] = useState<string | null>(null);
   const execution = useQuery(api.programa_obra.getExecutionProgram, proyectoId ? { proyecto: proyectoId as Id<"desarrollos">, refresh_day: programToday(currentTime) } : "skip");
-  const openExecution = useCallback((item?: ProgramaItem) => {
-    const leaves = execution?.activities.filter((a) => a.detalle_id === item?.detalleSchedule?._id) ?? [];
-    setSelectedExecutionId(leaves.length === 1 ? leaves[0]._id : null);
-    setExecutionView(true);
-  }, [execution]);
 
   // Refresh time-based delay bars while the page remains open.
   useEffect(() => {
@@ -468,7 +465,208 @@ export default function ProgramaObra() {
   // ============================================================
   // Expansion state management (separate from data to avoid resets)
   // ============================================================
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const invalidCommentToastRef = useRef<string | null>(null);
+  const invalidActivityToastRef = useRef<string | null>(null);
+  const invalidHistorialToastRef = useRef<string | null>(null);
+
+  const openExecution = useCallback(
+    (item?: ProgramaItem) => {
+      const leaves =
+        execution?.activities.filter(
+          (a) => a.detalle_id === item?.detalleSchedule?._id,
+        ) ?? [];
+      const nextActivityId = leaves.length === 1 ? leaves[0]._id : null;
+      setSelectedExecutionId(nextActivityId);
+      setExecutionView(true);
+      updateParams(
+        { view: "execution", activity: nextActivityId },
+        { replace: !nextActivityId },
+      );
+    },
+    [execution, updateParams],
+  );
+
+  const handleSelectExecutionActivity = useCallback(
+    (activityId: string | null) => {
+      setSelectedExecutionId(activityId);
+      updateParams(
+        { view: "execution", activity: activityId },
+        { replace: !activityId },
+      );
+    },
+    [updateParams],
+  );
+
+  const closeExecution = useCallback(() => {
+    setExecutionView(false);
+    setSelectedExecutionId(null);
+    updateParams({ view: null, activity: null }, { replace: true });
+  }, [updateParams]);
+
+  const openComentarios = useCallback(
+    (item: ProgramaItem) => {
+      setComentariosItem(item);
+      const commentType = item.level === 1 ? "familia" : "partida";
+      const commentParent =
+        item.level === 1 ? item.detalleSchedule?._id : item.schedule?._id;
+      if (commentParent) {
+        updateParams({ commentType, commentParent }, { replace: false });
+      }
+    },
+    [updateParams],
+  );
+
+  const closeComentarios = useCallback(() => {
+    setComentariosItem(null);
+    updateParams({ commentType: null, commentParent: null }, { replace: true });
+  }, [updateParams]);
+
+  const openHistorial = useCallback(
+    (item: ProgramaItem) => {
+      setHistorialItem(item);
+      const targetId = item.detalleSchedule?._id || item.schedule?._id;
+      if (targetId) {
+        updateParams({ avanceHistorial: targetId }, { replace: false });
+      }
+    },
+    [updateParams],
+  );
+
+  const closeHistorial = useCallback(() => {
+    setHistorialItem(null);
+    updateParams({ avanceHistorial: null }, { replace: true });
+  }, [updateParams]);
+
+  const handleAlertsOpenChange = useCallback(
+    (open: boolean) => {
+      setAlertsOpen(open);
+      updateParams({ milestones: open ? "1" : null }, { replace: !open });
+    },
+    [updateParams],
+  );
+
+  useEffect(() => {
+    const commentType = searchParams.get("commentType");
+    const commentParent = searchParams.get("commentParent");
+    if (!commentParent) {
+      invalidCommentToastRef.current = null;
+      setComentariosItem(null);
+      return;
+    }
+    const key = `${commentType || "partida"}:${commentParent}`;
+    if (schedules === undefined || detalles === undefined) return;
+
+    const resolvedType = commentType || "partida";
+    if (resolvedType === "partida") {
+      const match = programaDataWithComentarios.find(
+        (item) => item.schedule?._id === commentParent,
+      );
+      if (match) {
+        invalidCommentToastRef.current = null;
+        setComentariosItem(match);
+        return;
+      }
+    }
+
+    if (resolvedType === "familia") {
+      for (const item of programaDataWithComentarios) {
+        const childMatch = item.children.find(
+          (child) => child.detalleSchedule?._id === commentParent,
+        );
+        if (childMatch) {
+          invalidCommentToastRef.current = null;
+          setExpandedIds((prev) => {
+            if (prev.has(item.id)) return prev;
+            const next = new Set(prev);
+            next.add(item.id);
+            return next;
+          });
+          setComentariosItem(childMatch);
+          return;
+        }
+      }
+    }
+
+    setComentariosItem(null);
+    if (invalidCommentToastRef.current !== key) {
+      invalidCommentToastRef.current = key;
+      toast.error("No se encontró el elemento de comentarios.");
+    }
+    updateParams({ commentType: null, commentParent: null }, { replace: true });
+  }, [detalles, programaDataWithComentarios, schedules, searchParams, updateParams]);
+
+  useEffect(() => {
+    const urlView = searchParams.get("view");
+    const urlActivity = searchParams.get("activity");
+    const wantsExecution = urlView === "execution" || Boolean(urlActivity);
+
+    if (!wantsExecution) {
+      invalidActivityToastRef.current = null;
+      setExecutionView(false);
+      setSelectedExecutionId(null);
+      return;
+    }
+
+    setExecutionView(true);
+    if (!urlActivity) {
+      invalidActivityToastRef.current = null;
+      setSelectedExecutionId(null);
+      return;
+    }
+
+    if (!execution) return;
+    const match = execution.activities.find((a) => a._id === urlActivity);
+    if (match) {
+      invalidActivityToastRef.current = null;
+      setSelectedExecutionId(match._id);
+      return;
+    }
+    setSelectedExecutionId(null);
+    if (invalidActivityToastRef.current !== urlActivity) {
+      invalidActivityToastRef.current = urlActivity;
+      toast.error("No se encontró la actividad solicitada.");
+    }
+    updateParams({ activity: null }, { replace: true });
+  }, [execution, searchParams, updateParams]);
+
+  useEffect(() => {
+    setAlertsOpen(parseBooleanParam(searchParams.get("milestones")));
+  }, [searchParams]);
+
+  useEffect(() => {
+    const urlHistorial = searchParams.get("avanceHistorial");
+    if (!urlHistorial) {
+      invalidHistorialToastRef.current = null;
+      setHistorialItem(null);
+      return;
+    }
+    if (schedules === undefined || detalles === undefined) return;
+
+    for (const item of programaDataWithComentarios) {
+      if (item.schedule?._id === urlHistorial) {
+        invalidHistorialToastRef.current = null;
+        setHistorialItem(item);
+        return;
+      }
+      const childMatch = item.children.find(
+        (child) => child.detalleSchedule?._id === urlHistorial,
+      );
+      if (childMatch) {
+        invalidHistorialToastRef.current = null;
+        setHistorialItem(childMatch);
+        return;
+      }
+    }
+
+    setHistorialItem(null);
+    if (invalidHistorialToastRef.current !== urlHistorial) {
+      invalidHistorialToastRef.current = urlHistorial;
+      toast.error("No se encontró el historial de avance solicitado.");
+    }
+    updateParams({ avanceHistorial: null }, { replace: true });
+  }, [detalles, programaDataWithComentarios, schedules, searchParams, updateParams]);
 
   const toggleExpanded = useCallback((id: string) => {
     setExpandedIds((prev) => {
@@ -729,11 +927,11 @@ export default function ProgramaObra() {
           <span className="ml-auto text-xs text-muted-foreground">{item.ponderacion != null ? `${item.ponderacion.toFixed(2)}%` : "Sin definir"}</span>
         </DropdownMenuItem>}
         {item.level === 1 && canEditActivities && <DropdownMenuItem disabled={!execution} onSelect={() => setProgressItem(item)}><Percent className="h-4 w-4" /> Registrar avance</DropdownMenuItem>}
-        {item.level === 1 && <DropdownMenuItem className="min-h-11 min-[850px]:min-h-8" onSelect={() => setHistorialItem(item)}>
+        {item.level === 1 && <DropdownMenuItem data-viewer-readonly-allow="true" className="min-h-11 min-[850px]:min-h-8" onSelect={() => openHistorial(item)}>
           <History className="h-4 w-4" /> Historial avance
         </DropdownMenuItem>}
         <DropdownMenuSeparator />
-        <DropdownMenuItem data-viewer-readonly-allow="true" className="min-h-11 min-[850px]:min-h-8" onSelect={() => setComentariosItem(item)}>
+        <DropdownMenuItem data-viewer-readonly-allow="true" className="min-h-11 min-[850px]:min-h-8" onSelect={() => openComentarios(item)}>
           <MessageSquare className="h-4 w-4" /> Comentarios
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -767,7 +965,7 @@ export default function ProgramaObra() {
     return <div className="p-12 text-sm text-muted-foreground">No se encontró el proyecto.</div>;
   }
 
-  if (executionView && execution && proyectoId) return <div className="bg-card"><h1 className="px-4 pt-5 text-lg sm:px-6">Programa de obra · {proyecto.nombre}</h1><ProgramaObraExecution model={execution} proyecto={proyectoId as Id<"desarrollos">} selectedId={selectedExecutionId} onSelect={setSelectedExecutionId} onClose={() => { setExecutionView(false); setSelectedExecutionId(null); }} /></div>;
+  if (executionView && execution && proyectoId) return <div className="bg-card"><h1 className="px-4 pt-5 text-lg sm:px-6">Programa de obra · {proyecto.nombre}</h1><ProgramaObraExecution model={execution} proyecto={proyectoId as Id<"desarrollos">} selectedId={selectedExecutionId} onSelect={handleSelectExecutionActivity} onClose={closeExecution} /></div>;
 
   return (
     <div className={cn(
@@ -801,7 +999,7 @@ export default function ProgramaObra() {
               <button
                 type="button"
                 data-viewer-readonly-allow="true"
-                onClick={() => setAlertsOpen(true)}
+                onClick={() => handleAlertsOpenChange(true)}
                 aria-label={`Ver alertas: ${actionableMilestones.length} pendientes, ${upcomingMilestones} hitos próximos`}
                 className="flex min-h-8 items-center gap-1.5 whitespace-nowrap px-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -1322,10 +1520,10 @@ export default function ProgramaObra() {
 
       <ProgramaObraAlertsPanel
         open={alertsOpen}
-        onOpenChange={setAlertsOpen}
+        onOpenChange={handleAlertsOpenChange}
         milestones={(milestoneDashboard ?? []) as ProgramaMilestoneSummary[]}
         onSelect={(milestone) => {
-          setAlertsOpen(false);
+          handleAlertsOpenChange(false);
           setSelectedMilestone(milestone);
         }}
       />
@@ -1364,7 +1562,7 @@ export default function ProgramaObra() {
           key={`${proyectoId}:${comentariosItem.id}`}
           item={comentariosItem}
           proyectoId={proyectoId as Id<"desarrollos">}
-          onClose={() => setComentariosItem(null)}
+          onClose={closeComentarios}
         />
       )}
 
@@ -1374,7 +1572,7 @@ export default function ProgramaObra() {
         <ProgramaObraAvanceHistorial
           item={historialItem}
           historial={avanceHistorial ?? []}
-          onClose={() => setHistorialItem(null)}
+          onClose={closeHistorial}
         />
       )}
 

@@ -1,12 +1,13 @@
 import { ProjectionImportHistory, ProjectionSource } from "@/components/projections/ProjectionImportHistory";
 import { Table } from "@/components/ui/table";
 import { useParams } from "react-router";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { BarChart3, Calendar, TrendingUp, DollarSign, FileSpreadsheet } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Select,
   SelectContent,
@@ -31,7 +32,23 @@ const excelDateToString = (serial: number): string => {
 export default function ProyectoFlujoPage() {
   const { proyectoId } = useParams();
   const projectionTarget = { kind: "expense" as const, project_id: proyectoId as Id<"desarrollos"> };
-  const [selectedPartida, setSelectedPartida] = useState<string>("all");
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
+  const [selectedPartida, setSelectedPartida] = useState<string>(
+    () => searchParams.get("partida") || "all",
+  );
+
+  const urlPartida = searchParams.get("partida") || "all";
+  useEffect(() => {
+    setSelectedPartida((current) => (current === urlPartida ? current : urlPartida));
+  }, [urlPartida]);
+
+  const handlePartidaChange = (nextPartida: string) => {
+    setSelectedPartida(nextPartida);
+    updateParams(
+      { partida: nextPartida === "all" ? null : nextPartida },
+      { replace: true },
+    );
+  };
 
   // Fetch project data
   const proyecto = useQuery(
@@ -239,7 +256,7 @@ export default function ProyectoFlujoPage() {
             <CardDescription>Filtra las proyecciones por partida</CardDescription>
           </CardHeader>
           <CardContent>
-            <Select value={selectedPartida} onValueChange={setSelectedPartida}>
+            <Select value={selectedPartida} onValueChange={handlePartidaChange}>
               <SelectTrigger className="w-full md:w-[300px]">
                 <SelectValue placeholder="Todas las partidas" />
               </SelectTrigger>

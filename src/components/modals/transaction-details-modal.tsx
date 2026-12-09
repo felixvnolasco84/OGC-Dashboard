@@ -1,11 +1,12 @@
 import { BudgetRecordSource } from "@/components/Presupuesto/BudgetOriginal";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import {
   ArrowUpRight,
   Building2,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   ListChecks,
   Loader2,
@@ -16,6 +17,7 @@ import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { InvoiceAnalysisPanel } from "@/components/invoices/InvoiceAnalysisPanel";
+import { EntityChangeHistoryPanel } from "@/components/history/EntityChangeHistoryPanel";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency, formatDate as formatDisplayDate } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -44,6 +46,10 @@ import {
 } from "@/components/ui/table";
 import { useTransactionDetailsModal } from "@/hooks/transaction-details-modal";
 import { TransactionImportSources } from "@/components/transactions/LaborImportHistory";
+import { DocumentPreviewDialog, type PreviewDocumentItem } from "@/components/documents/DocumentPreviewDialog";
+import { formatFileSize } from "@/lib/attachments";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { buildUrlWithParams } from "@/lib/deepLinks";
 
 type Partida = {
   _id: Id<"partidas">;
@@ -69,6 +75,7 @@ type Document = {
   descripcion: string;
   image?: string;
   type: string;
+  mime_type?: string;
   size?: number;
   url?: string | null;
 };
@@ -84,12 +91,6 @@ function DetailItem({ label, children }: { label: string; children: ReactNode })
 
 function formatDate(value?: string) {
   return formatDisplayDate(value, { month: "long" });
-}
-
-function formatFileSize(bytes?: number) {
-  if (!bytes) return null;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export default function TransactionDetailsModal() {
@@ -111,6 +112,10 @@ export default function TransactionDetailsModal() {
   const updateTransaction = useMutation(api.transacciones.updateTransaction);
   const [selectedProvider, setSelectedProvider] = useState<Id<"proveedores"> | "unassigned">("unassigned");
   const [isSavingProvider, setIsSavingProvider] = useState(false);
+  const [previewState, setPreviewState] = useState<{ open: boolean; index: number }>({
+    open: false,
+    index: 0,
+  });
 
   useEffect(() => {
     if (!transaction) return;
@@ -142,7 +147,23 @@ export default function TransactionDetailsModal() {
       ? "border-warning-border bg-warning-muted text-warning"
       : "border-border bg-muted text-muted-foreground";
   const lineItems = conceptsTransaction?.lineItems || [];
-  const documents = documentsTransaction?.documents || [];
+  const documents = useMemo(
+    () => (documentsTransaction?.documents || []) as Document[],
+    [documentsTransaction?.documents],
+  );
+  const previewItems = useMemo<PreviewDocumentItem[]>(
+    () =>
+      documents.map((doc) => ({
+        id: doc._id,
+        name: doc.nombre,
+        url: doc.url || doc.image || null,
+        mimeType: doc.mime_type,
+        type: doc.type,
+        size: doc.size,
+        subtitle: doc.descripcion || undefined,
+      })),
+    [documents],
+  );
   const lineItemsTotal = lineItems.reduce(
     (sum: number, item: LineItem) => sum + item.monto,
     0
@@ -152,19 +173,37 @@ export default function TransactionDetailsModal() {
   const canReviewInvoices = currentUser?.role === "admin" || currentUser?.role === "finance";
 
   return (
+    <>
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent data-square-modal=""
         className="max-h-[92vh] w-[calc(100vw-2rem)] max-w-6xl gap-0 overflow-hidden border-border bg-card p-0 shadow-2xl"
       >
         <DialogHeader className="border-b border-border px-6 py-5 pr-12">
-          <DialogTitle className="text-lg font-medium">Detalle de transacción</DialogTitle>
-          <DialogDescription>
-            {transaction?.factura
-              ? `Factura ${transaction.factura}`
-              : transaction?.codigo_referencia
-                ? `Referencia ${transaction.codigo_referencia}`
-                : "Información general, conceptos y documentos del pago"}
-          </DialogDescription>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <DialogTitle className="text-lg font-medium">Detalle de transacción</DialogTitle>
+              <DialogDescription>
+                {transaction?.factura
+                  ? `Factura ${transaction.factura}`
+                  : transaction?.codigo_referencia
+                    ? `Referencia ${transaction.codigo_referencia}`
+                    : "Información general, conceptos y documentos del pago"}
+              </DialogDescription>
+            </div>
+            {transaction && transactionId && (
+              <CopyLinkButton
+                path={
+                  typeof window !== "undefined"
+                    ? buildUrlWithParams(window.location.pathname, {
+                        transaccion: transactionId,
+                      })
+                    : undefined
+                }
+                size="sm"
+                variant="outline"
+              />
+            )}
+          </div>
         </DialogHeader>
 
         {transaction === undefined ? (
@@ -391,9 +430,9 @@ export default function TransactionDetailsModal() {
                 </div>
               ) : (
                 <div className="divide-y divide-border border-t border-border">
-                  {documents.map((doc: Document) => {
+                  {documents.map((doc: Document, index: number) => {
                     const documentUrl = doc.url || doc.image;
-                    const fileSize = formatFileSize(doc.size);
+                    const fileSize = doc.size ? formatFileSize(doc.size) : null;
 
                     return (
                       <article
@@ -406,7 +445,18 @@ export default function TransactionDetailsModal() {
                           </div>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <p className="truncate text-sm font-medium text-foreground">{doc.nombre}</p>
+                              {documentUrl ? (
+                                <button
+                                  type="button"
+                                  data-viewer-readonly-allow="true"
+                                  className="truncate text-left text-sm font-medium text-foreground hover:underline"
+                                  onClick={() => setPreviewState({ open: true, index })}
+                                >
+                                  {doc.nombre}
+                                </button>
+                              ) : (
+                                <p className="truncate text-sm font-medium text-foreground">{doc.nombre}</p>
+                              )}
                               <Badge variant="outline" className="rounded-none border-border bg-card px-2 py-0.5 text-xs font-normal text-muted-foreground">
                                 {doc.type || "Archivo"}
                               </Badge>
@@ -419,14 +469,23 @@ export default function TransactionDetailsModal() {
                         </div>
 
                         {documentUrl && (
-                          <div className="flex shrink-0 items-center gap-1 pl-12 sm:pl-0">
-                            <Button variant="ghost" size="sm" className="h-8 px-2.5 text-muted-foreground hover:text-foreground" asChild>
-                              <a href={documentUrl} target="_blank" rel="noopener noreferrer">
+                          <div className="flex shrink-0 items-center gap-1 pl-12 sm:pl-0" data-viewer-readonly-allow="true">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 rounded-none px-2.5 text-muted-foreground hover:text-foreground"
+                              onClick={() => setPreviewState({ open: true, index })}
+                            >
+                              <Eye />
+                              Vista previa
+                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-none text-muted-foreground hover:text-foreground" asChild>
+                              <a href={documentUrl} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${doc.nombre} en pestaña nueva`}>
                                 <ExternalLink />
-                                Abrir
                               </a>
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-none text-muted-foreground hover:text-foreground" asChild>
                               <a
                                 href={documentUrl}
                                 download={doc.nombre}
@@ -445,9 +504,33 @@ export default function TransactionDetailsModal() {
                 </div>
               )}
             </section>
+
+            <section className="space-y-3 border-t border-border pt-5">
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-foreground">Historial de cambios</p>
+                <p className="text-xs text-muted-foreground">
+                  Modificaciones en importes, conceptos, proveedor y estado de este pago.
+                </p>
+              </div>
+              <EntityChangeHistoryPanel
+                entityType="transaccion"
+                entityId={transaction._id}
+                currency={transaction.moneda || "MXN"}
+                compact
+                squareModal
+              />
+            </section>
           </div>
         )}
       </DialogContent>
     </Dialog>
+
+    <DocumentPreviewDialog
+      open={previewState.open}
+      onOpenChange={(open) => setPreviewState((prev) => ({ ...prev, open }))}
+      items={previewItems}
+      initialIndex={previewState.index}
+    />
+    </>
   );
 }

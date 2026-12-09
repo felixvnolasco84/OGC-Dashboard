@@ -1,6 +1,8 @@
 import { useWorkDocumentUploadAccess, useWorkAccess, useWorkMutation } from "./useWorkAccess";
 import { ResponsiveFields } from "@/components/ui/responsive-fields";
+import { AutorizacionesFileCell } from "./AutorizacionesFileCell";
 import { DocumentActions } from "./DocumentActions";
+import { InlinePreviewButton } from "./DocumentPreviewTrigger";
 import { Button } from "@/components/ui/button";
 import { useState, useCallback, useRef, useMemo } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -61,16 +63,6 @@ interface TramiteItem {
   documento_nombre?: string;
   documento_uploaded_at?: number;
   documento_url?: string | null;
-}
-
-interface HistorialEntry {
-  _id: string;
-  documento_nombre: string;
-  documento_type: string;
-  documento_size: number;
-  replaced_at: number;
-  replaced_by_name?: string;
-  url?: string | null;
 }
 
 // ============================================================
@@ -288,102 +280,21 @@ function DocumentAttachment({
   parentType: string;
   parentId: string;
 }) {
-  const canUpload = useWorkDocumentUploadAccess();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const replaceInputRef = useRef<HTMLInputElement>(null);
-  const [showHistory, setShowHistory] = useState(false);
-
-  const historial = useQuery(api.autorizaciones_obra.getHistorial, parentId ? {
-    parent_type: parentType,
-    parent_id: parentId,
-  } : "skip");
-
-  if (!nombre) {
-    return (
-      <div>
-        <input
-          disabled={!canUpload || uploading}
-          ref={fileInputRef}
-          type="file"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f && canUpload && !uploading) onUpload(f);
-            if (fileInputRef.current) fileInputRef.current.value = "";
-          }}
-        />
-        {!canUpload && <span className="text-sm text-subtle-foreground">Sin documento</span>}
-        <DocumentActions
-          context={documentLabel}
-          uploading={uploading}
-          canUpload={canUpload}
-          onChooseFile={() => fileInputRef.current?.click()}
-        />
-      </div>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-2 min-w-0">
-        <a
-          href={url || "#"}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1.5 text-sm text-foreground hover:text-muted-foreground"
-        >
-          <FileText className="w-4 h-4 text-subtle-foreground shrink-0" aria-hidden="true" />
-          <span className="font-medium break-all">{nombre}</span>
-        </a>
-        <input
-          disabled={!canUpload || uploading}
-          ref={replaceInputRef}
-          type="file"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f && canUpload && !uploading) onReplace(f);
-            if (replaceInputRef.current) replaceInputRef.current.value = "";
-          }}
-        />
-        <DocumentActions
-          nombre={nombre}
-          context={`${documentLabel}: ${nombre}`}
-          uploading={uploading}
-          canUpload={canUpload}
-          onChooseFile={() => replaceInputRef.current?.click()}
-          onToggleHistory={historial?.length ? () => setShowHistory((open) => !open) : undefined}
-          historyOpen={showHistory}
-        />
-      </div>
-      {uploadedAt && (
-        <span className="text-xs text-subtle-foreground font-light">{formatFileDate(uploadedAt)}</span>
-      )}
-      {showHistory && historial && historial.length > 0 && (
-        <div className="mt-2 border border-border rounded p-2 bg-background">
-          <div className="text-xs font-medium text-muted-foreground mb-1">Historial de archivos</div>
-          {historial.map((h: HistorialEntry) => (
-            <div key={h._id} className="flex flex-wrap items-center gap-2 py-1 text-xs text-muted-foreground">
-              <FileText className="w-3 h-3 shrink-0" aria-hidden="true" />
-              <a
-                href={h.url || "#"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-foreground truncate"
-              >
-                {h.documento_nombre}
-              </a>
-              <span className="shrink-0 text-subtle-foreground">
-                {new Date(h.replaced_at).toLocaleDateString("es-MX")}
-              </span>
-              {h.replaced_by_name && (
-                <span className="shrink-0 text-subtle-foreground">por {h.replaced_by_name}</span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <AutorizacionesFileCell
+      nombre={nombre}
+      uploadedAt={uploadedAt}
+      url={url}
+      onUpload={onUpload}
+      onReplace={onReplace}
+      uploading={uploading}
+      emptyLabel="Sin documento"
+      documentLabel={documentLabel}
+      parentType={parentType}
+      parentId={parentId}
+      formatDateLabel={formatFileDate}
+      nameClassName="font-medium break-all"
+    />
   );
 }
 
@@ -800,15 +711,20 @@ function TramiteRow({
         />
         {tramite.documento_nombre ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <a
-              href={tramite.documento_url || "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 text-sm text-foreground hover:text-muted-foreground"
+            <InlinePreviewButton
+              items={[
+                {
+                  id: tramite._id,
+                  name: tramite.documento_nombre,
+                  url: tramite.documento_url,
+                  subtitle: `Comprobante · ${tramite.tramite || tramite.servicio}`,
+                },
+              ]}
+              className="flex items-center gap-1 text-left text-sm text-foreground hover:text-muted-foreground"
             >
               <FileText className="w-3.5 h-3.5 text-subtle-foreground" aria-hidden="true" />
               <span className="font-medium truncate max-w-[160px]">{tramite.documento_nombre}</span>
-            </a>
+            </InlinePreviewButton>
             <DocumentActions
               nombre={tramite.documento_nombre}
               context={`Comprobante: ${tramite.tramite || tramite.servicio}`}

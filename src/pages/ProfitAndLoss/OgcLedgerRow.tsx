@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Ban, Check, Copy, FileText, Pencil, Save, X } from "lucide-react";
+import { Ban, Check, Copy, FileText, History, Pencil, Save, X } from "lucide-react";
 import { getOgcTypeLabel } from "../../../convex/ogcClassificationRules";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,7 @@ export const OgcLedgerRow = memo(function OgcLedgerRow({
   onOpenAction,
   onUnreconcile,
   onOpenInvoice,
+  onOpenAudit,
 }: {
   movement: OgcLedgerMovement;
   draft: LedgerDraft | null;
@@ -62,6 +63,7 @@ export const OgcLedgerRow = memo(function OgcLedgerRow({
   onOpenAction: (type: LedgerAction, movement: OgcLedgerMovement) => void;
   onUnreconcile: (movement: OgcLedgerMovement) => void;
   onOpenInvoice: (movement: OgcLedgerMovement) => void;
+  onOpenAudit: (movement: OgcLedgerMovement) => void;
 }) {
   const isEditing = draft !== null;
   const isActive = !movement.status || movement.status === "activo";
@@ -243,6 +245,7 @@ export const OgcLedgerRow = memo(function OgcLedgerRow({
                 type="button"
                 variant="outline"
                 size="sm"
+                data-viewer-readonly-allow="true"
                 className="h-7 max-w-[180px] text-xs"
                 title={
                   movement.factura_referencia ||
@@ -331,6 +334,17 @@ export const OgcLedgerRow = memo(function OgcLedgerRow({
             </>
           ) : (
             <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                data-viewer-readonly-allow="true"
+                onClick={() => onOpenAudit(movement)}
+                title="Ver auditoría"
+                aria-label="Ver auditoría"
+              >
+                <History className="h-4 w-4" aria-hidden="true" />
+              </Button>
               <Button
                 type="button"
                 variant="ghost"

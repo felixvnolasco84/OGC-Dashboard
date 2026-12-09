@@ -12,6 +12,9 @@ import { formatCurrency } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { getTransactionStatusBadgeClass, getTransactionTypeBadgeClass } from "@/lib/transaction-badges";
 import { Loader2, Calendar, DollarSign, CreditCard, FileText, Building2, Hash } from "lucide-react";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
+import { EntityChangeHistoryPanel } from "@/components/history/EntityChangeHistoryPanel";
+import { buildUrlWithParams } from "@/lib/deepLinks";
 
 export default function SaleTransactionDetailsModal() {
   const { isOpen, onClose, transactionId } = useSaleTransactionDetailsModal();
@@ -24,13 +27,32 @@ export default function SaleTransactionDetailsModal() {
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent data-square-modal="" className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-2xl font-normal">Detalles de Transacción</DialogTitle>
+        <DialogHeader className="pr-10">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <DialogTitle className="text-2xl font-normal">Detalles de Transacción</DialogTitle>
+            {transaction && transactionId && (
+              <CopyLinkButton
+                path={
+                  typeof window !== "undefined"
+                    ? buildUrlWithParams(window.location.pathname, {
+                        transaccion: transactionId,
+                      })
+                    : undefined
+                }
+                size="sm"
+                variant="outline"
+              />
+            )}
+          </div>
         </DialogHeader>
 
-        {!transaction ? (
+        {transaction === undefined ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" />
+          </div>
+        ) : transaction === null ? (
+          <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+            No se encontró la transacción o no tienes permiso para verla.
           </div>
         ) : (
           <div className="space-y-6">
@@ -172,6 +194,22 @@ export default function SaleTransactionDetailsModal() {
                   {transaction.documents?.length || 0}
                 </p>
               </div>
+            </div>
+
+            <div className="border-t border-border pt-4 space-y-3">
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-foreground">Historial de cambios</p>
+                <p className="text-xs text-muted-foreground">
+                  Registro de creación y cambios de esta transacción de venta.
+                </p>
+              </div>
+              <EntityChangeHistoryPanel
+                entityType="sales_transaccion"
+                entityId={transaction._id}
+                currency={transaction.moneda || "MXN"}
+                compact
+                squareModal
+              />
             </div>
           </div>
         )}

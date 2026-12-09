@@ -1,24 +1,51 @@
 import { isTransactionDocument } from "./transactionDocumentRules";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import {
     assertCanWrite,
     checkDesarrolloAccess,
     getCurrentUserOrThrow,
+    getUserDesarrollos,
     hasAdminAccess,
+    hasGlobalAdminAccess,
 } from "./permissions";
-import { assertNonProjectFolder, assertProjectFolder, ensureProjectDocumentRoot, findProjectDocumentRoot, resolveProjectDocumentFolder } from "./projectDocumentFolders";
+import {
+    assertNonProjectFolder,
+    assertProjectFolder,
+    assertSalesProjectFolder,
+    ensureProjectDocumentRoot,
+    ensureSalesProjectDocumentRoot,
+    findProjectDocumentRoot,
+    findSalesProjectDocumentRoot,
+    resolveProjectDocumentFolder,
+    resolveSalesProjectDocumentFolder,
+} from "./projectDocumentFolders";
 import { markLinkedInvoiceStaleForDocument } from "./invoiceIntegrity";
+import { mapReadBatches } from "./queryReads";
+import { paginationOptsValidator } from "convex/server";
 
-async function assertSalesProjectAccess(ctx: QueryCtx | MutationCtx, projectId: Doc<"sales_projects">["_id"]) {
+export async function assertSalesProjectAccess(
+    ctx: QueryCtx | MutationCtx,
+    projectId: Id<"sales_projects">,
+) {
     const user = await getCurrentUserOrThrow(ctx);
-    if (hasAdminAccess(user) || user.allowed_sales_projects?.includes(projectId)) return user;
+    const project = await ctx.db.get(projectId);
+    if (!project) throw new Error("Proyecto de ventas no encontrado.");
+    if (hasGlobalAdminAccess(user)) return user;
+    if (
+        hasAdminAccess(user) &&
+        Boolean(user.organization_id) &&
+        project.organization_id === user.organization_id
+    ) {
+        return user;
+    }
+    if (user.allowed_sales_projects?.includes(projectId)) return user;
     throw new Error("No tienes acceso al proyecto de ventas.");
 }
 
-async function assertDocumentAccess(ctx: QueryCtx | MutationCtx, document: Doc<"documentos">) {
+export async function assertDocumentAccess(ctx: QueryCtx | MutationCtx, document: Doc<"documentos">) {
     if (document.proyecto) {
         if (!(await checkDesarrolloAccess(ctx, document.proyecto))) throw new Error("No tienes acceso al documento.");
         return;
@@ -31,7 +58,78 @@ async function assertDocumentAccess(ctx: QueryCtx | MutationCtx, document: Doc<"
     if (!hasAdminAccess(user)) throw new Error("No tienes acceso al documento.");
 }
 
-const enrichDocumentUrl = async (ctx: QueryCtx, doc: Doc<"documentos">) => {
+export async function getAccessibleScopes(ctx: QueryCtx | MutationCtx) {
+    const user = await getCurrentUserOrThrow(ctx);
+    const isGlobalAdmin = hasGlobalAdminAccess(user);
+    const proyectos = await getUserDesarrollos(ctx);
+
+    let salesProjects: Doc<"sales_projects">[] = [];
+    if (isGlobalAdmin) {
+        salesProjects = await ctx.db.query("sales_projects").collect();
+    } else if (hasAdminAccess(user) && user.organization_id) {
+        const [orgSales, allowed] = await Promise.all([
+            ctx.db
+                .query("sales_projects")
+                .withIndex("by_organization", (q) => q.eq("organization_id", user.organization_id))
+                .collect(),
+            mapReadBatches(user.allowed_sales_projects || [], (id) => ctx.db.get(id)),
+        ]);
+        const byId = new Map<string, Doc<"sales_projects">>();
+        for (const p of [...orgSales, ...allowed]) {
+            if (p) byId.set(p._id, p);
+        }
+        salesProjects = Array.from(byId.values());
+    } else {
+        const allowed = await mapReadBatches(user.allowed_sales_projects || [], (id) => ctx.db.get(id));
+        salesProjects = allowed.filter((p): p is Doc<"sales_projects"> => Boolean(p));
+    }
+
+    return {
+        user,
+        isGlobalAdmin,
+        allowedDesarrolloIds: new Set<string>(proyectos.map((p) => p._id)),
+        allowedSalesProjectIds: new Set<string>(salesProjects.map((p) => p._id)),
+        proyectos,
+        salesProjects,
+    };
+}
+
+type AccessibleScopes = Awaited<ReturnType<typeof getAccessibleScopes>>;
+
+function canAccessDocumentRecord(doc: Doc<"documentos">, scopes: AccessibleScopes): boolean {
+    if (doc.proyecto) return scopes.allowedDesarrolloIds.has(doc.proyecto);
+    if (doc.sales_proyecto) return scopes.allowedSalesProjectIds.has(doc.sales_proyecto);
+    return hasAdminAccess(scopes.user);
+}
+
+function canAccessFolderRecord(folder: Doc<"document_folders">, scopes: AccessibleScopes): boolean {
+    if (folder.proyecto) return scopes.allowedDesarrolloIds.has(folder.proyecto);
+    if (folder.sales_proyecto) return scopes.allowedSalesProjectIds.has(folder.sales_proyecto);
+    return hasAdminAccess(scopes.user);
+}
+
+export async function deleteStorageIfUnreferenced(
+    ctx: MutationCtx,
+    storageId?: Id<"_storage">,
+) {
+    if (!storageId || typeof ctx.storage.delete !== "function") return;
+    const [docRef, historyRef, planRevisionRef, financialHistoryRef, ingresoDocRef, incomeImportRef] = await Promise.all([
+        ctx.db.query("documentos").withIndex("by_storage", (q) => q.eq("storage_id", storageId)).first(),
+        ctx.db.query("documentos_historial").withIndex("by_storage", (q) => q.eq("storage_id", storageId)).first(),
+        ctx.db.query("plano_revisiones").withIndex("by_storage", (q) => q.eq("storage_id", storageId)).first(),
+        ctx.db.query("financial_document_history").withIndex("by_storage", (q) => q.eq("storage_id", storageId)).first(),
+        ctx.db.query("ingresos_documentos").withIndex("by_storage", (q) => q.eq("storage_id", storageId)).first(),
+        ctx.db.query("income_import_attempts").withIndex("by_storage", (q) => q.eq("storage_id", storageId)).first(),
+    ]);
+    if (docRef || historyRef || planRevisionRef || financialHistoryRef || ingresoDocRef || incomeImportRef) return;
+    try {
+        await ctx.storage.delete(storageId);
+    } catch {
+        // Storage entry may already be deleted or synthetic in tests.
+    }
+}
+
+export const enrichDocumentUrl = async (ctx: QueryCtx, doc: Doc<"documentos">) => {
     if (doc.storage_id) {
         const url = await ctx.storage.getUrl(doc.storage_id);
         return { ...doc, url };
@@ -40,12 +138,14 @@ const enrichDocumentUrl = async (ctx: QueryCtx, doc: Doc<"documentos">) => {
     return { ...doc, url: doc.image || null };
 };
 
-// Get all documents (with URLs)
+// Get all documents (with URLs, scoped to accessible projects)
 export const getAll = query(async (ctx) => {
-    const documents = await ctx.db.query("documentos").collect();
-    
-    // Enrich with URLs for Convex storage files
-    return await Promise.all(documents.map((doc) => enrichDocumentUrl(ctx, doc)));
+    const scopes = await getAccessibleScopes(ctx);
+    const documents = (await ctx.db.query("documentos").collect()).filter((doc) =>
+        canAccessDocumentRecord(doc, scopes),
+    );
+
+    return await mapReadBatches(documents, (doc) => enrichDocumentUrl(ctx, doc));
 });
 
 export const getFileManager = query({
@@ -53,23 +153,30 @@ export const getFileManager = query({
         folder_id: v.optional(v.id("document_folders")),
     },
     handler: async (ctx, args) => {
-        const [documents, folders, proyectos, salesProjects] = await Promise.all([
+        const scopes = await getAccessibleScopes(ctx);
+        if (args.folder_id) {
+            const folder = await ctx.db.get(args.folder_id);
+            if (!folder || !canAccessFolderRecord(folder, scopes)) {
+                throw new Error("No tienes acceso a esta carpeta.");
+            }
+        }
+        const [documents, allFolders] = await Promise.all([
             ctx.db
                 .query("documentos")
-                .withIndex("by_folder", (q) => q.eq("folder_id", args.folder_id))
+                .withIndex("by_folder_uploaded", (q) => q.eq("folder_id", args.folder_id))
                 .collect(),
             ctx.db.query("document_folders").collect(),
-            ctx.db.query("desarrollos").collect(),
-            ctx.db.query("sales_projects").collect(),
         ]);
 
-        const documentos = await Promise.all(documents.map((doc) => enrichDocumentUrl(ctx, doc)));
+        const accessibleDocs = documents.filter((doc) => canAccessDocumentRecord(doc, scopes));
+        const documentos = await mapReadBatches(accessibleDocs, (doc) => enrichDocumentUrl(ctx, doc));
+        const folders = allFolders.filter((folder) => canAccessFolderRecord(folder, scopes));
 
         return {
             documentos,
             folders,
-            proyectos,
-            salesProjects,
+            proyectos: scopes.proyectos,
+            salesProjects: scopes.salesProjects,
         };
     },
 });
@@ -78,17 +185,52 @@ const normalize = (value: string) => value.toLowerCase().trim();
 
 export const getFileManagerMetadata = query({
     handler: async (ctx) => {
-        const [folders, proyectos, salesProjects] = await Promise.all([
+        const scopes = await getAccessibleScopes(ctx);
+        const [allFolders, allDocuments] = await Promise.all([
             ctx.db.query("document_folders").collect(),
-            ctx.db.query("desarrollos").collect(),
-            ctx.db.query("sales_projects").collect(),
+            ctx.db.query("documentos").collect(),
         ]);
+
+        const folders = allFolders.filter((folder) => canAccessFolderRecord(folder, scopes));
+        const documentCountsByFolder = allDocuments.reduce<Record<string, number>>((counts, doc) => {
+            if (!canAccessDocumentRecord(doc, scopes)) return counts;
+            const key = doc.folder_id || "root";
+            counts[key] = (counts[key] || 0) + 1;
+            return counts;
+        }, {});
 
         return {
             folders,
-            documentCountsByFolder: {},
-            proyectos,
-            salesProjects,
+            documentCountsByFolder,
+            proyectos: scopes.proyectos,
+            salesProjects: scopes.salesProjects,
+        };
+    },
+});
+
+export const getSalesFileManagerMetadata = query({
+    handler: async (ctx) => {
+        const scopes = await getAccessibleScopes(ctx);
+        const [allFolders, allDocuments] = await Promise.all([
+            ctx.db.query("document_folders").collect(),
+            ctx.db.query("documentos").collect(),
+        ]);
+
+        const folders = allFolders.filter(
+            (folder) => Boolean(folder.sales_proyecto) && scopes.allowedSalesProjectIds.has(folder.sales_proyecto!),
+        );
+        const documentCountsByFolder = allDocuments.reduce<Record<string, number>>((counts, doc) => {
+            if (!doc.sales_proyecto || !scopes.allowedSalesProjectIds.has(doc.sales_proyecto)) return counts;
+            const key = doc.folder_id || "root";
+            counts[key] = (counts[key] || 0) + 1;
+            return counts;
+        }, {});
+
+        return {
+            folders,
+            documentCountsByFolder,
+            proyectos: [] as Doc<"desarrollos">[],
+            salesProjects: scopes.salesProjects,
         };
     },
 });
@@ -107,7 +249,7 @@ export const getProjectFileManagerMetadata = query({
                 .collect(),
             ctx.db
                 .query("documentos")
-                .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+                .withIndex("by_proyecto_uploaded", (q) => q.eq("proyecto", args.proyecto))
                 .collect(),
             ctx.db.query("desarrollos").collect(),
             ctx.db.query("sales_projects").collect(),
@@ -121,23 +263,35 @@ export const getProjectFileManagerMetadata = query({
             includeFolderIds.add(folder._id);
         });
 
+        let pendingIds: string[] = [];
         for (const doc of documents) {
-            let folderId = doc.folder_id;
-
-            const visited = new Set<string>();
-            while (folderId && !visited.has(folderId)) {
-                visited.add(folderId);
+            if (doc.folder_id) pendingIds.push(doc.folder_id);
+        }
+        while (pendingIds.length > 0) {
+            const nextIds: string[] = [];
+            const missingIds: string[] = [];
+            for (const folderId of pendingIds) {
+                if (includeFolderIds.has(folderId)) continue;
                 includeFolderIds.add(folderId);
-                let folder = folderById.get(folderId);
-
-                if (!folder) {
-                    folder = (await ctx.db.get(folderId)) || undefined;
-                    if (!folder) break;
-                    folderById.set(folder._id, folder);
+                const cached = folderById.get(folderId);
+                if (cached) {
+                    if (cached.parent_folder_id) nextIds.push(cached.parent_folder_id);
+                } else {
+                    missingIds.push(folderId);
                 }
-
-                folderId = folder.parent_folder_id;
             }
+            if (missingIds.length > 0) {
+                const fetched = await mapReadBatches(
+                    missingIds,
+                    (id) => ctx.db.get(id as Doc<"document_folders">["_id"]),
+                );
+                for (const folder of fetched) {
+                    if (!folder) continue;
+                    folderById.set(folder._id, folder);
+                    if (folder.parent_folder_id) nextIds.push(folder.parent_folder_id);
+                }
+            }
+            pendingIds = nextIds;
         }
 
         const documentCountsByFolder = documents.reduce<Record<string, number>>((counts, doc) => {
@@ -158,11 +312,88 @@ export const getProjectFileManagerMetadata = query({
     },
 });
 
+export const getSalesProjectFileManagerMetadata = query({
+    args: {
+        sales_proyecto: v.id("sales_projects"),
+    },
+    handler: async (ctx, args) => {
+        await assertSalesProjectAccess(ctx, args.sales_proyecto);
+        const root = await findSalesProjectDocumentRoot(ctx, args.sales_proyecto);
+        const [projectFolders, documents, salesProjects] = await Promise.all([
+            ctx.db
+                .query("document_folders")
+                .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto))
+                .collect(),
+            ctx.db
+                .query("documentos")
+                .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto))
+                .collect(),
+            ctx.db.query("sales_projects").collect(),
+        ]);
+
+        const folderById = new Map<string, Doc<"document_folders">>();
+        const includeFolderIds = new Set<string>();
+
+        projectFolders.forEach((folder) => {
+            folderById.set(folder._id, folder);
+            includeFolderIds.add(folder._id);
+        });
+
+        let pendingIds: string[] = [];
+        for (const doc of documents) {
+            if (doc.folder_id) pendingIds.push(doc.folder_id);
+        }
+        while (pendingIds.length > 0) {
+            const nextIds: string[] = [];
+            const missingIds: string[] = [];
+            for (const folderId of pendingIds) {
+                if (includeFolderIds.has(folderId)) continue;
+                includeFolderIds.add(folderId);
+                const cached = folderById.get(folderId);
+                if (cached) {
+                    if (cached.parent_folder_id) nextIds.push(cached.parent_folder_id);
+                } else {
+                    missingIds.push(folderId);
+                }
+            }
+            if (missingIds.length > 0) {
+                const fetched = await mapReadBatches(
+                    missingIds,
+                    (id) => ctx.db.get(id as Id<"document_folders">),
+                );
+                for (const folder of fetched) {
+                    if (!folder) continue;
+                    folderById.set(folder._id, folder);
+                    if (folder.parent_folder_id) nextIds.push(folder.parent_folder_id);
+                }
+            }
+            pendingIds = nextIds;
+        }
+
+        const documentCountsByFolder = documents.reduce<Record<string, number>>((counts, doc) => {
+            const key = doc.folder_id || "root";
+            counts[key] = (counts[key] || 0) + 1;
+            return counts;
+        }, {});
+
+        return {
+            projectRootFolderId: root?._id,
+            folders: Array.from(includeFolderIds)
+                .map((folderId) => folderById.get(folderId))
+                .filter(Boolean),
+            documentCountsByFolder,
+            proyectos: [] as Doc<"desarrollos">[],
+            salesProjects,
+        };
+    },
+});
+
 export const listFileManagerDocuments = query({
     args: {
         folder_id: v.optional(v.id("document_folders")),
         proyecto: v.optional(v.id("desarrollos")),
         sales_proyecto: v.optional(v.id("sales_projects")),
+        scope: v.optional(v.union(v.literal("all"), v.literal("sales"))),
         type: v.optional(v.string()),
         search: v.optional(v.string()),
         page: v.number(),
@@ -174,37 +405,62 @@ export const listFileManagerDocuments = query({
         const pageSize = Math.min(Math.max(args.pageSize, 1), 100);
 
         let queryBuilder;
+        let scopes: AccessibleScopes | undefined;
+        let projectRootId: Id<"document_folders"> | undefined;
+        let salesProjectRootId: Id<"document_folders"> | undefined;
 
-        let projectRootId: Doc<"document_folders">["_id"] | undefined;
         if (args.proyecto) {
             if (!(await checkDesarrolloAccess(ctx, args.proyecto))) throw new Error("No tienes acceso al proyecto.");
             projectRootId = (await findProjectDocumentRoot(ctx, args.proyecto))?._id;
-            queryBuilder = ctx.db
-                .query("documentos")
-                .withIndex("by_folder_proyecto", (q) =>
-                    q.eq("folder_id", args.folder_id).eq("proyecto", args.proyecto)
-                );
+            const proyecto = args.proyecto;
+            const docType = args.type;
+            queryBuilder = docType
+                ? ctx.db
+                    .query("documentos")
+                    .withIndex("by_folder_proyecto_type", (q) =>
+                        q.eq("folder_id", args.folder_id).eq("proyecto", proyecto).eq("type", docType)
+                    )
+                : ctx.db
+                    .query("documentos")
+                    .withIndex("by_folder_proyecto", (q) =>
+                        q.eq("folder_id", args.folder_id).eq("proyecto", proyecto)
+                    );
         } else if (args.sales_proyecto) {
-            queryBuilder = ctx.db
-                .query("documentos")
-                .withIndex("by_folder_sales_proyecto", (q) =>
-                    q.eq("folder_id", args.folder_id).eq("sales_proyecto", args.sales_proyecto)
-                );
-        } else if (args.type) {
-            const type = args.type;
-            queryBuilder = ctx.db
-                .query("documentos")
-                .withIndex("by_folder_type", (q) =>
-                    q.eq("folder_id", args.folder_id).eq("type", type)
-                );
+            await assertSalesProjectAccess(ctx, args.sales_proyecto);
+            salesProjectRootId = (await findSalesProjectDocumentRoot(ctx, args.sales_proyecto))?._id;
+            const salesProyecto = args.sales_proyecto;
+            const docType = args.type;
+            queryBuilder = docType
+                ? ctx.db
+                    .query("documentos")
+                    .withIndex("by_folder_sales_proyecto_type", (q) =>
+                        q.eq("folder_id", args.folder_id).eq("sales_proyecto", salesProyecto).eq("type", docType)
+                    )
+                : ctx.db
+                    .query("documentos")
+                    .withIndex("by_folder_sales_proyecto", (q) =>
+                        q.eq("folder_id", args.folder_id).eq("sales_proyecto", salesProyecto)
+                    );
         } else {
-            queryBuilder = ctx.db
-                .query("documentos")
-                .withIndex("by_folder_uploaded", (q) => q.eq("folder_id", args.folder_id));
-        }
-
-        if (args.type && (args.proyecto || args.sales_proyecto)) {
-            queryBuilder = queryBuilder.filter((q: any) => q.eq(q.field("type"), args.type));
+            scopes = await getAccessibleScopes(ctx);
+            if (args.folder_id) {
+                const folder = await ctx.db.get(args.folder_id);
+                if (!folder || !canAccessFolderRecord(folder, scopes)) {
+                    throw new Error("No tienes acceso a esta carpeta.");
+                }
+            }
+            if (args.type) {
+                const type = args.type;
+                queryBuilder = ctx.db
+                    .query("documentos")
+                    .withIndex("by_folder_type", (q) =>
+                        q.eq("folder_id", args.folder_id).eq("type", type)
+                    );
+            } else {
+                queryBuilder = ctx.db
+                    .query("documentos")
+                    .withIndex("by_folder_uploaded", (q) => q.eq("folder_id", args.folder_id));
+            }
         }
 
         let documents = await queryBuilder.order("desc").collect();
@@ -213,6 +469,19 @@ export const listFileManagerDocuments = query({
                 .withIndex("by_folder_proyecto", q => q.eq("folder_id", projectRootId).eq("proyecto", args.proyecto))
                 .collect();
             documents = [...documents, ...rootDocuments].sort((a, b) => b._creationTime - a._creationTime);
+        }
+        if (args.sales_proyecto && !args.folder_id && salesProjectRootId) {
+            const rootDocuments = await ctx.db.query("documentos")
+                .withIndex("by_folder_sales_proyecto", q => q.eq("folder_id", salesProjectRootId).eq("sales_proyecto", args.sales_proyecto))
+                .collect();
+            documents = [...documents, ...rootDocuments].sort((a, b) => b._creationTime - a._creationTime);
+        }
+
+        if (scopes) {
+            documents = documents.filter((doc) => {
+                if (args.scope === "sales" && !doc.sales_proyecto) return false;
+                return canAccessDocumentRecord(doc, scopes!);
+            });
         }
 
         const filteredDocuments = documents.filter((doc) => {
@@ -238,15 +507,26 @@ export const listFileManagerDocuments = query({
             },
             []
         );
+        const salesTransaccionIds = pageItems.reduce<NonNullable<Doc<"documentos">["sales_transaccion_id"]>[]>(
+            (ids, doc) => {
+                if (doc.sales_transaccion_id && !ids.includes(doc.sales_transaccion_id)) {
+                    ids.push(doc.sales_transaccion_id);
+                }
+                return ids;
+            },
+            []
+        );
 
-        const [enrichedPage, transacciones] = await Promise.all([
-            Promise.all(pageItems.map((doc) => enrichDocumentUrl(ctx, doc))),
-            Promise.all(transaccionIds.map((id) => ctx.db.get(id))),
+        const [enrichedPage, transacciones, salesTransacciones] = await Promise.all([
+            mapReadBatches(pageItems, (doc) => enrichDocumentUrl(ctx, doc)),
+            mapReadBatches(transaccionIds, (id) => ctx.db.get(id)),
+            mapReadBatches(salesTransaccionIds, (id) => ctx.db.get(id)),
         ]);
 
         return {
             documents: enrichedPage,
             transacciones: transacciones.filter(Boolean),
+            salesTransacciones: salesTransacciones.filter(Boolean),
             total,
             totalSize,
             documentTypes,
@@ -274,7 +554,7 @@ export const getByTransaccion = query({
             .collect();
         
         // Enrich with URLs for Convex storage files
-        return await Promise.all(documents.filter(isTransactionDocument).map((doc) => enrichDocumentUrl(ctx, doc)));
+        return await mapReadBatches(documents.filter(isTransactionDocument), (doc) => enrichDocumentUrl(ctx, doc));
     },
 });
 
@@ -287,11 +567,105 @@ export const getByProyecto = query({
         if (!(await checkDesarrolloAccess(ctx, args.proyecto_id))) throw new Error("No tienes acceso al proyecto.");
         const documents = await ctx.db
             .query("documentos")
-            .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
+            .withIndex("by_proyecto_uploaded", (q) => q.eq("proyecto", args.proyecto_id))
             .collect();
         
         // Enrich with URLs for Convex storage files
-        return await Promise.all(documents.map((doc) => enrichDocumentUrl(ctx, doc)));
+        return await mapReadBatches(documents, (doc) => enrichDocumentUrl(ctx, doc));
+    },
+});
+
+export const listPaginated = query({
+    args: {
+        folder_id: v.optional(v.id("document_folders")),
+        proyecto: v.optional(v.id("desarrollos")),
+        sales_proyecto: v.optional(v.id("sales_projects")),
+        type: v.optional(v.string()),
+        paginationOpts: paginationOptsValidator,
+    },
+    handler: async (ctx, args) => {
+        if (args.proyecto) {
+            if (!(await checkDesarrolloAccess(ctx, args.proyecto))) throw new Error("No tienes acceso al proyecto.");
+        } else if (args.sales_proyecto) {
+            await assertSalesProjectAccess(ctx, args.sales_proyecto);
+        } else {
+            const user = await getCurrentUserOrThrow(ctx);
+            if (!hasAdminAccess(user)) throw new Error("No tienes acceso a estos documentos.");
+        }
+
+        const result = args.folder_id !== undefined
+            ? args.proyecto
+                ? args.type
+                    ? await ctx.db
+                        .query("documentos")
+                        .withIndex("by_folder_proyecto_type", (q) =>
+                            q.eq("folder_id", args.folder_id).eq("proyecto", args.proyecto).eq("type", args.type!)
+                        )
+                        .order("desc")
+                        .paginate(args.paginationOpts)
+                    : await ctx.db
+                        .query("documentos")
+                        .withIndex("by_folder_proyecto", (q) =>
+                            q.eq("folder_id", args.folder_id).eq("proyecto", args.proyecto)
+                        )
+                        .order("desc")
+                        .paginate(args.paginationOpts)
+                : args.sales_proyecto
+                    ? args.type
+                        ? await ctx.db
+                            .query("documentos")
+                            .withIndex("by_folder_sales_proyecto_type", (q) =>
+                                q.eq("folder_id", args.folder_id).eq("sales_proyecto", args.sales_proyecto).eq("type", args.type!)
+                            )
+                            .order("desc")
+                            .paginate(args.paginationOpts)
+                        : await ctx.db
+                            .query("documentos")
+                            .withIndex("by_folder_sales_proyecto", (q) =>
+                                q.eq("folder_id", args.folder_id).eq("sales_proyecto", args.sales_proyecto)
+                            )
+                            .order("desc")
+                            .paginate(args.paginationOpts)
+                    : args.type
+                        ? await ctx.db
+                            .query("documentos")
+                            .withIndex("by_folder_type", (q) =>
+                                q.eq("folder_id", args.folder_id).eq("type", args.type!)
+                            )
+                            .order("desc")
+                            .paginate(args.paginationOpts)
+                        : await ctx.db
+                            .query("documentos")
+                            .withIndex("by_folder_uploaded", (q) => q.eq("folder_id", args.folder_id))
+                            .order("desc")
+                            .paginate(args.paginationOpts)
+            : args.proyecto
+                ? await ctx.db
+                    .query("documentos")
+                    .withIndex("by_proyecto_uploaded", (q) => q.eq("proyecto", args.proyecto))
+                    .order("desc")
+                    .paginate(args.paginationOpts)
+                : args.sales_proyecto
+                    ? await ctx.db
+                        .query("documentos")
+                        .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto))
+                        .order("desc")
+                        .paginate(args.paginationOpts)
+                    : await ctx.db.query("documentos").order("desc").paginate(args.paginationOpts);
+
+        const transaccionIds = Array.from(
+            new Set(result.page.flatMap((doc) => (doc.transaccion_id ? [doc.transaccion_id] : []))),
+        );
+        const [documents, transacciones] = await Promise.all([
+            mapReadBatches(result.page, (doc) => enrichDocumentUrl(ctx, doc)),
+            mapReadBatches(transaccionIds, (id) => ctx.db.get(id)),
+        ]);
+
+        return {
+            ...result,
+            page: documents,
+            transacciones: transacciones.filter(Boolean),
+        };
     },
 });
 
@@ -338,8 +712,8 @@ export const getByProyectoPaginated = query({
         );
 
         const [documentos, transacciones] = await Promise.all([
-            Promise.all(pageItems.map((doc) => enrichDocumentUrl(ctx, doc))),
-            Promise.all(transaccionIds.map((id) => ctx.db.get(id))),
+            mapReadBatches(pageItems, (doc) => enrichDocumentUrl(ctx, doc)),
+            mapReadBatches(transaccionIds, (id) => ctx.db.get(id)),
         ]);
 
         return {
@@ -426,10 +800,14 @@ export const createWithStorage = mutation({
             }
         }
         if (args.proyecto && args.sales_proyecto) throw new Error("Selecciona un solo proyecto.");
-        if (!args.proyecto && args.folder_id) await assertNonProjectFolder(ctx, args.folder_id);
+        if (!args.proyecto && !args.sales_proyecto && args.folder_id) {
+            await assertNonProjectFolder(ctx, args.folder_id);
+        }
         const location = args.proyecto
             ? await resolveProjectDocumentFolder(ctx, args.proyecto, args.type, args.folder_id)
-            : {};
+            : args.sales_proyecto
+                ? await resolveSalesProjectDocumentFolder(ctx, args.sales_proyecto, args.type, args.folder_id)
+                : {};
         const documento = await ctx.db.insert("documentos", {
             nombre: args.nombre,
             descripcion: args.descripcion,
@@ -530,6 +908,12 @@ export const update = mutation({
             } else if (projectChanged || (args.type !== undefined && existing.folder_assignment === "automatic")) {
                 Object.assign(cleanUpdateData, await resolveProjectDocumentFolder(ctx, targetProject, args.type ?? existing.type));
             }
+        } else if (existing.sales_proyecto) {
+            if (args.folder_id) {
+                Object.assign(cleanUpdateData, await resolveSalesProjectDocumentFolder(ctx, existing.sales_proyecto, args.type ?? existing.type, args.folder_id));
+            } else if (args.type !== undefined && existing.folder_assignment === "automatic") {
+                Object.assign(cleanUpdateData, await resolveSalesProjectDocumentFolder(ctx, existing.sales_proyecto, args.type ?? existing.type));
+            }
         } else if (args.folder_id) {
             await assertNonProjectFolder(ctx, args.folder_id);
         }
@@ -547,31 +931,46 @@ export const createFolder = mutation({
         sales_proyecto: v.optional(v.id("sales_projects")),
     },
     handler: async (ctx, args) => {
-        await assertCanWrite(ctx);
+        const user = await assertCanWrite(ctx);
         if (args.proyecto && !(await checkDesarrolloAccess(ctx, args.proyecto))) throw new Error("No tienes acceso al proyecto.");
         if (args.sales_proyecto) await assertSalesProjectAccess(ctx, args.sales_proyecto);
         const name = args.nombre.trim();
         if (!name) throw new Error("Folder name is required");
 
         if (args.proyecto && args.sales_proyecto) throw new Error("Selecciona un solo proyecto.");
+        let targetProyecto = args.proyecto;
+        let targetSalesProyecto = args.sales_proyecto;
         let parentId = args.parent_folder_id;
-        if (args.proyecto) {
-            if (parentId) await assertProjectFolder(ctx, parentId, args.proyecto);
-            else parentId = await ensureProjectDocumentRoot(ctx, args.proyecto);
+
+        if (targetProyecto) {
+            if (parentId) await assertProjectFolder(ctx, parentId, targetProyecto);
+            else parentId = await ensureProjectDocumentRoot(ctx, targetProyecto);
+        } else if (targetSalesProyecto) {
+            if (parentId) await assertSalesProjectFolder(ctx, parentId, targetSalesProyecto);
+            else parentId = await ensureSalesProjectDocumentRoot(ctx, targetSalesProyecto);
         } else if (parentId) {
             const parent = await ctx.db.get(parentId);
-            if (parent?.proyecto) {
-                if (args.sales_proyecto) throw new Error("La carpeta no pertenece al proyecto de ventas.");
+            if (!parent) throw new Error("Carpeta padre no encontrada.");
+            if (parent.proyecto) {
                 if (!(await checkDesarrolloAccess(ctx, parent.proyecto))) throw new Error("No tienes acceso al proyecto.");
                 await assertProjectFolder(ctx, parentId, parent.proyecto);
-                args.proyecto = parent.proyecto;
+                targetProyecto = parent.proyecto;
+            } else if (parent.sales_proyecto) {
+                await assertSalesProjectAccess(ctx, parent.sales_proyecto);
+                await assertSalesProjectFolder(ctx, parentId, parent.sales_proyecto);
+                targetSalesProyecto = parent.sales_proyecto;
+            } else if (!hasAdminAccess(user)) {
+                throw new Error("No tienes acceso a esta carpeta.");
             }
+        } else if (!hasAdminAccess(user)) {
+            throw new Error("No tienes permisos para crear carpetas globales.");
         }
+
         return await ctx.db.insert("document_folders", {
             nombre: name,
             parent_folder_id: parentId,
-            proyecto: args.proyecto,
-            sales_proyecto: args.sales_proyecto,
+            proyecto: targetProyecto,
+            sales_proyecto: targetSalesProyecto,
             created_at: Date.now(),
         });
     },
@@ -583,11 +982,17 @@ export const renameFolder = mutation({
         nombre: v.string(),
     },
     handler: async (ctx, args) => {
-        await assertCanWrite(ctx);
+        const user = await assertCanWrite(ctx);
         const folder = await ctx.db.get(args.id);
         if (!folder) throw new Error("Carpeta no encontrada.");
         if (folder.system_kind === "project_root") throw new Error("La raíz se administra desde el proyecto.");
-        if (folder.proyecto && !(await checkDesarrolloAccess(ctx, folder.proyecto))) throw new Error("No tienes acceso al proyecto.");
+        if (folder.proyecto) {
+            if (!(await checkDesarrolloAccess(ctx, folder.proyecto))) throw new Error("No tienes acceso al proyecto.");
+        } else if (folder.sales_proyecto) {
+            await assertSalesProjectAccess(ctx, folder.sales_proyecto);
+        } else if (!hasAdminAccess(user)) {
+            throw new Error("No tienes acceso a esta carpeta.");
+        }
         const name = args.nombre.trim();
         if (!name) throw new Error("Folder name is required");
 
@@ -610,9 +1015,12 @@ export const moveDocument = mutation({
         await assertDocumentAccess(ctx, document);
         const folderId = document.proyecto
             ? args.folder_id || await ensureProjectDocumentRoot(ctx, document.proyecto)
-            : args.folder_id;
+            : document.sales_proyecto
+                ? args.folder_id || await ensureSalesProjectDocumentRoot(ctx, document.sales_proyecto)
+                : args.folder_id;
         if (document.proyecto && folderId) await assertProjectFolder(ctx, folderId, document.proyecto);
-        if (!document.proyecto && folderId) await assertNonProjectFolder(ctx, folderId);
+        else if (document.sales_proyecto && folderId) await assertSalesProjectFolder(ctx, folderId, document.sales_proyecto);
+        else if (folderId) await assertNonProjectFolder(ctx, folderId);
         return await ctx.db.patch(args.id, { folder_id: folderId, folder_assignment: "manual" });
     },
 });
@@ -643,24 +1051,29 @@ export const moveFolder = mutation({
         parent_folder_id: v.optional(v.id("document_folders")),
     },
     handler: async (ctx, args) => {
-        await assertCanWrite(ctx);
+        const user = await assertCanWrite(ctx);
         const moving = await ctx.db.get(args.id);
         if (!moving) throw new Error("Carpeta no encontrada.");
         if (moving.system_kind === "project_root") throw new Error("La raíz del proyecto no se puede mover.");
+        let nextParentId = args.parent_folder_id;
         if (moving.proyecto) {
             if (!(await checkDesarrolloAccess(ctx, moving.proyecto))) throw new Error("No tienes acceso al proyecto.");
-            args.parent_folder_id ||= await ensureProjectDocumentRoot(ctx, moving.proyecto);
-            await assertProjectFolder(ctx, args.parent_folder_id, moving.proyecto);
-        } else if (args.parent_folder_id) {
-            const parent = await ctx.db.get(args.parent_folder_id);
-            if (parent?.proyecto) throw new Error("Migra la carpeta heredada antes de moverla al proyecto.");
+            nextParentId ||= await ensureProjectDocumentRoot(ctx, moving.proyecto);
+            await assertProjectFolder(ctx, nextParentId, moving.proyecto);
+        } else if (moving.sales_proyecto) {
+            await assertSalesProjectAccess(ctx, moving.sales_proyecto);
+            nextParentId ||= await ensureSalesProjectDocumentRoot(ctx, moving.sales_proyecto);
+            await assertSalesProjectFolder(ctx, nextParentId, moving.sales_proyecto);
+        } else {
+            if (!hasAdminAccess(user)) throw new Error("No tienes acceso a esta carpeta.");
+            if (nextParentId) await assertNonProjectFolder(ctx, nextParentId);
         }
-        if (args.id === args.parent_folder_id) {
+        if (args.id === nextParentId) {
             throw new Error("A folder cannot be moved into itself");
         }
 
         const folders = await ctx.db.query("document_folders").collect();
-        let nextParent = args.parent_folder_id;
+        let nextParent = nextParentId;
 
         const visited = new Set<string>();
         while (nextParent) {
@@ -675,7 +1088,7 @@ export const moveFolder = mutation({
         }
 
         return await ctx.db.patch(args.id, {
-            parent_folder_id: args.parent_folder_id,
+            parent_folder_id: nextParentId,
             updated_at: Date.now(),
         });
     },
@@ -686,18 +1099,24 @@ export const deleteFolder = mutation({
         id: v.id("document_folders"),
     },
     handler: async (ctx, args) => {
-        await assertCanWrite(ctx);
+        const user = await assertCanWrite(ctx);
         const folder = await ctx.db.get(args.id);
         if (!folder) throw new Error("Carpeta no encontrada.");
         if (folder.system_kind === "project_root") throw new Error("La raíz se administra desde el proyecto.");
-        if (folder.proyecto && !(await checkDesarrolloAccess(ctx, folder.proyecto))) throw new Error("No tienes acceso al proyecto.");
+        if (folder.proyecto) {
+            if (!(await checkDesarrolloAccess(ctx, folder.proyecto))) throw new Error("No tienes acceso al proyecto.");
+        } else if (folder.sales_proyecto) {
+            await assertSalesProjectAccess(ctx, folder.sales_proyecto);
+        } else if (!hasAdminAccess(user)) {
+            throw new Error("No tienes acceso a esta carpeta.");
+        }
         const childFolder = await ctx.db
             .query("document_folders")
             .withIndex("by_parent_folder", (q) => q.eq("parent_folder_id", args.id))
             .first();
         const childDocument = await ctx.db
             .query("documentos")
-            .withIndex("by_folder", (q) => q.eq("folder_id", args.id))
+            .withIndex("by_folder_uploaded", (q) => q.eq("folder_id", args.id))
             .first();
 
         if (childFolder || childDocument) {
@@ -709,7 +1128,88 @@ export const deleteFolder = mutation({
     },
 });
 
-// Delete document
+export const replaceDocumentFile = mutation({
+    args: {
+        id: v.id("documentos"),
+        storage_id: v.id("_storage"),
+        nombre: v.string(),
+        size: v.number(),
+        mime_type: v.optional(v.string()),
+        type: v.optional(v.string()),
+    },
+    handler: async (ctx, args) => {
+        const actor = await assertCanWrite(ctx);
+        const existing = await ctx.db.get(args.id);
+        if (!existing) throw new Error("Documento no encontrado.");
+        await assertDocumentAccess(ctx, existing);
+
+        const nextName = args.nombre.trim();
+        if (!nextName) throw new Error("El nombre del archivo es obligatorio.");
+        if (!Number.isFinite(args.size) || args.size <= 0) {
+            throw new Error("El tamaño del archivo no es válido.");
+        }
+
+        if (existing.storage_id || existing.image) {
+            await ctx.db.insert("documentos_historial", {
+                documento_id: existing._id,
+                proyecto: existing.proyecto,
+                sales_proyecto: existing.sales_proyecto,
+                storage_id: existing.storage_id,
+                image: existing.image,
+                nombre: existing.nombre,
+                type: existing.type,
+                size: existing.size,
+                mime_type: existing.mime_type,
+                sha256: existing.sha256,
+                replaced_at: Date.now(),
+                replaced_by_id: actor._id,
+                replaced_by_name: actor.name || actor.email,
+            });
+        }
+
+        await ctx.db.patch(existing._id, {
+            storage_id: args.storage_id,
+            image: undefined,
+            nombre: nextName,
+            size: args.size,
+            mime_type: args.mime_type,
+            ...(args.type ? { type: args.type } : {}),
+            uploaded_at: Date.now(),
+        });
+
+        if (existing.invoice_id) {
+            await markLinkedInvoiceStaleForDocument(ctx, existing._id);
+        }
+
+        return existing._id;
+    },
+});
+
+export const getDocumentHistory = query({
+    args: {
+        documento_id: v.id("documentos"),
+    },
+    handler: async (ctx, args) => {
+        const document = await ctx.db.get(args.documento_id);
+        if (!document) return [];
+        await assertDocumentAccess(ctx, document);
+
+        const history = await ctx.db
+            .query("documentos_historial")
+            .withIndex("by_documento_replaced", (q) => q.eq("documento_id", args.documento_id))
+            .order("desc")
+            .collect();
+
+        return await mapReadBatches(history, async (entry) => ({
+            ...entry,
+            url: entry.storage_id
+                ? await ctx.storage.getUrl(entry.storage_id)
+                : entry.image || null,
+        }));
+    },
+});
+
+// Delete document (cleans up history rows and unreferenced storage blobs)
 export const deleteDocument = mutation({
     args: {
         id: v.id("documentos"),
@@ -724,11 +1224,26 @@ export const deleteDocument = mutation({
 
         await markLinkedInvoiceStaleForDocument(ctx, documento._id);
 
+        const historyEntries = await ctx.db
+            .query("documentos_historial")
+            .withIndex("by_documento_replaced", (q) => q.eq("documento_id", args.id))
+            .collect();
+        const candidateStorageIds = new Set<Id<"_storage">>();
+        if (documento.storage_id) candidateStorageIds.add(documento.storage_id);
+        for (const entry of historyEntries) {
+            if (entry.storage_id) candidateStorageIds.add(entry.storage_id);
+            await ctx.db.delete(entry._id);
+        }
+
         await ctx.db.delete(args.id);
+
+        for (const storageId of candidateStorageIds) {
+            await deleteStorageIfUnreferenced(ctx, storageId);
+        }
 
         return {
             success: true,
-            fileId: documento.image, // Return the Appwrite file ID so it can be deleted from storage
+            fileId: documento.image,
         };
     },
 });

@@ -26,8 +26,15 @@ import {
     X,
     CheckCircle2,
     Loader2,
+    RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+    DOCUMENT_UPLOAD_RULE,
+    formatFileSize,
+    uploadFileToConvexStorage,
+    validateAttachmentFiles,
+} from "@/lib/attachments";
 import { toast } from "sonner";
 import { Id } from "../../../convex/_generated/dataModel";
 
@@ -101,7 +108,13 @@ export default function UploadProyectoDocumentsModal() {
     useEffect(() => {
         if (isOpen) {
             setSelectedTransactionId(initialTransactionId);
-            setFiles(createFileUploads(initialFiles));
+            const { valid, rejected } = validateAttachmentFiles(initialFiles, DOCUMENT_UPLOAD_RULE);
+            if (rejected.length > 0) {
+                toast.error("Algunos archivos fueron rechazados", {
+                    description: rejected.map((entry) => `${entry.file.name}: ${entry.reason}`).join(" "),
+                });
+            }
+            setFiles(createFileUploads(valid));
             setIsDragActive(false);
         }
     }, [initialFiles, initialTransactionId, isOpen]);
@@ -125,8 +138,13 @@ export default function UploadProyectoDocumentsModal() {
         : "Documentos (organización automática por tipo)";
 
     const addFiles = (selectedFiles: File[]) => {
-        const validFiles = selectedFiles.filter((file) => file.size > 0);
-        if (validFiles.length === 0) return;
+        const { valid, rejected } = validateAttachmentFiles(selectedFiles, DOCUMENT_UPLOAD_RULE);
+        if (rejected.length > 0) {
+            toast.error("Algunos archivos fueron rechazados", {
+                description: rejected.map((entry) => `${entry.file.name}: ${entry.reason}`).join(" "),
+            });
+        }
+        if (valid.length === 0) return;
 
         setFiles((previousFiles) => {
             const existingKeys = new Set(
@@ -134,7 +152,7 @@ export default function UploadProyectoDocumentsModal() {
                     ({ file }) => `${file.name}:${file.size}:${file.lastModified}`,
                 ),
             );
-            const uniqueFiles = validFiles.filter(
+            const uniqueFiles = valid.filter(
                 (file) => !existingKeys.has(`${file.name}:${file.size}:${file.lastModified}`),
             );
             return [...previousFiles, ...createFileUploads(uniqueFiles)];
@@ -176,34 +194,21 @@ export default function UploadProyectoDocumentsModal() {
         }
 
         try {
-            updateFile(index, { status: "uploading" });
+            updateFile(index, { status: "uploading", error: undefined });
 
-            // Step 1: Generate upload URL
-            const uploadUrl = await generateUploadUrl();
+            const { storageId, contentType } = await uploadFileToConvexStorage(
+                fileUpload.file,
+                () => generateUploadUrl(),
+                DOCUMENT_UPLOAD_RULE,
+            );
 
-            // Step 2: Upload file to Convex storage
-            const result = await fetch(uploadUrl, {
-                method: "POST",
-                headers: {
-                    "Content-Type": fileUpload.file.type || "application/octet-stream",
-                },
-                body: fileUpload.file,
-            });
-
-            if (!result.ok) {
-                throw new Error("Failed to upload file");
-            }
-
-            const { storageId } = await result.json();
-
-            // Step 3: Save metadata to database
             await createDocument({
                 nombre: fileUpload.nombre,
                 descripcion: fileUpload.descripcion,
                 storage_id: storageId,
                 type: fileUpload.type,
                 size: fileUpload.file.size,
-                mime_type: fileUpload.file.type || undefined,
+                mime_type: contentType,
                 proyecto: proyectoId,
                 transaccion_id: selectedTransactionId,
                 folder_id: folderId,
@@ -221,6 +226,14 @@ export default function UploadProyectoDocumentsModal() {
         }
     };
 
+    const handleRetryFile = async (index: number) => {
+        const target = files[index];
+        if (!target || isUploading) return;
+        setIsUploading(true);
+        await uploadSingleFile(target, index);
+        setIsUploading(false);
+    };
+
     const handleUploadAll = async () => {
         if (!proyectoId) {
             toast.error("Proyecto no seleccionado");
@@ -236,7 +249,7 @@ export default function UploadProyectoDocumentsModal() {
 
         const pendingFiles = files
             .map((file, index) => ({ file, index }))
-            .filter(({ file }) => file.status === "pending");
+            .filter(({ file }) => file.status === "pending" || file.status === "error");
 
         let successCount = 0;
         let errorCount = 0;
@@ -295,13 +308,7 @@ export default function UploadProyectoDocumentsModal() {
         }
     };
 
-    const formatFileSize = (bytes: number): string => {
-        if (bytes < 1024) return bytes + " B";
-        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-        return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-    };
-
-    const pendingCount = files.filter(f => f.status === "pending").length;
+    const pendingCount = files.filter(f => f.status === "pending" || f.status === "error").length;
     const canUpload = Boolean(proyectoId && pendingCount > 0 && !isUploading);
 
     return (
@@ -380,7 +387,7 @@ export default function UploadProyectoDocumentsModal() {
                             multiple
                             onChange={handleFileSelect}
                             className="hidden"
-                            accept="image/*,.xml,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip,.rar,.7z"
+                            accept={DOCUMENT_UPLOAD_RULE.accept}
                         />
                         <Upload className="h-12 w-12 text-subtle-foreground mx-auto mb-4" />
                         <p className="text-sm text-muted-foreground mb-2">
@@ -435,18 +442,33 @@ export default function UploadProyectoDocumentsModal() {
                                                     </p>
                                                 </div>
                                             </div>
-                                            {fileUpload.status === "pending" && (
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    aria-label={`Quitar ${fileUpload.file.name}`}
-                                                    onClick={() => removeFile(index)}
-                                                    disabled={isUploading}
-                                                >
-                                                    <X className="h-4 w-4" aria-hidden="true" />
-                                                </Button>
-                                            )}
+                                            <div className="flex items-center gap-1">
+                                                {fileUpload.status === "error" && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 rounded-none"
+                                                        onClick={() => void handleRetryFile(index)}
+                                                        disabled={isUploading}
+                                                    >
+                                                        <RotateCcw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                                                        Reintentar
+                                                    </Button>
+                                                )}
+                                                {(fileUpload.status === "pending" || fileUpload.status === "error") && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        aria-label={`Quitar ${fileUpload.file.name}`}
+                                                        onClick={() => removeFile(index)}
+                                                        disabled={isUploading}
+                                                    >
+                                                        <X className="h-4 w-4" aria-hidden="true" />
+                                                    </Button>
+                                                )}
+                                            </div>
                                         </div>
 
                                         {/* Error Message */}
@@ -454,8 +476,8 @@ export default function UploadProyectoDocumentsModal() {
                                             <p className="text-xs text-destructive">{fileUpload.error}</p>
                                         )}
 
-                                        {/* Edit Fields (only for pending files) */}
-                                        {fileUpload.status === "pending" && (
+                                        {/* Edit Fields (only for pending or failed files) */}
+                                        {(fileUpload.status === "pending" || fileUpload.status === "error") && (
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div className="space-y-1">
                                                     <Label htmlFor={`nombre-${index}`} className="text-xs">

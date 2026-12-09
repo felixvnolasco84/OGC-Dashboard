@@ -24,6 +24,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { programDate, projectProgramDates, summarizeProgram } from "../src/lib/programa-obra-rules";
 import { aggregateExecutionTiming, getExecutionTiming, getProgramBarDates, type ProgramExecutionTiming } from "../src/lib/programa-obra-delay";
 import { getRecordedProgressTiming } from "../src/lib/programa-obra-progress";
+import { mapReadBatches } from "./queryReads";
 
 const numberValue = (value: unknown) => {
   const parsed = Number(value);
@@ -261,10 +262,10 @@ export async function buildReportSnapshot(
   ] =
     await Promise.all([
       ctx.db.get(args.proyecto),
-      ctx.db.query("partidas").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
+      ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("meticas_presupuesto").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).first(),
       args.chartUserId
-        ? ctx.db.query("chart_configurations").withIndex("by_user_proyecto", (q: any) =>
+        ? ctx.db.query("chart_configurations").withIndex("by_user_proyecto_chart", (q: any) =>
           q.eq("user_id", args.chartUserId).eq("proyecto_id", args.proyecto)).collect()
         : ctx.db.query("chart_configurations").withIndex("by_proyecto", (q: any) =>
           q.eq("proyecto_id", args.proyecto)).collect(),
@@ -272,23 +273,23 @@ export async function buildReportSnapshot(
       ctx.db.query("ingresos").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("ogc_movimientos").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("requisiciones").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
-      ctx.db.query("programa_obra").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
-      ctx.db.query("programa_obra_detalle").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
-      ctx.db.query("weekly_projected_totals").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
-      ctx.db.query("weekly_avance_real").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
+      ctx.db.query("programa_obra").withIndex("by_proyecto_partida", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
+      ctx.db.query("programa_obra_detalle").withIndex("by_proyecto_partida_familia", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
+      ctx.db.query("weekly_projected_totals").withIndex("by_proyecto_week", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
+      ctx.db.query("weekly_avance_real").withIndex("by_proyecto_week", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("bitacora").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
-      ctx.db.query("documentos").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
+      ctx.db.query("documentos").withIndex("by_proyecto_uploaded", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("labor_payment_imports")
         .withIndex("by_proyecto_estado_fecha", (q: any) =>
           q.eq("proyecto", args.proyecto).eq("status", "active"))
         .collect(),
-      ctx.db.query("autorizaciones_obra").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
+      ctx.db.query("autorizaciones_obra").withIndex("by_proyecto_seccion", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("autorizaciones_obra_tramites").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("contratistas_generales").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("subcontratistas").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
       ctx.db.query("imss_configuracion").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).first(),
       ctx.db.query("imss_pagos_cuota").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
-      ctx.db.query("programa_obra_avance_historial").withIndex("by_proyecto", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
+      ctx.db.query("programa_obra_avance_historial").withIndex("by_proyecto_created", (q: any) => q.eq("proyecto", args.proyecto)).collect(),
     ]);
 
   if (!project) throw new Error("Project not found");
@@ -297,25 +298,24 @@ export async function buildReportSnapshot(
   const programSummary = summarizeProgram(sourceSchedules, sourceDetails, execution.activities, args.periodEnd, execution.calendar);
 
 
-  const requisitionItems = (
-    await Promise.all(
-      requisitions.map((requisition: any) =>
+  const [requisitionItemGroups, paymentGroups] = await Promise.all([
+    mapReadBatches<any, any[]>(
+      requisitions,
+      (requisition) =>
         ctx.db.query("requisicion_items")
           .withIndex("by_requisicion", (q: any) => q.eq("requisicion_id", requisition._id))
           .collect(),
-      ),
-    )
-  ).flat();
-
-  const paymentItems = (
-    await Promise.all(
-      transactions.map((transaction: any) =>
+    ),
+    mapReadBatches<any, any[]>(
+      transactions,
+      (transaction) =>
         ctx.db.query("pagos")
           .withIndex("by_transaccion", (q: any) => q.eq("transaccion_id", transaction._id))
           .collect(),
-      ),
-    )
-  ).flat();
+    ),
+  ]);
+  const requisitionItems = requisitionItemGroups.flat();
+  const paymentItems = paymentGroups.flat();
   const transactionById = new Map<string, any>(transactions.map((row: any) => [String(row._id), row]));
 
   const chartDefaults = [

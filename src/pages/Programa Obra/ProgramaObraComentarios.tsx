@@ -10,6 +10,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import CommentThread from "@/components/comments/CommentThread";
+import type { MentionableUser } from "@/components/mentions/mentionTypes";
 import { type ProgramaItem } from "./programa-obra-types";
 
 type Props = {
@@ -34,6 +35,9 @@ export default function ProgramaObraComentarios({
     parent_id: parentId,
   };
   const context = useQuery(api.programa_obra.getComentarioContext, destination);
+  const mentionableUsers = useQuery(api.mentions.getMentionableUsers, {
+    proyecto: proyectoId,
+  }) as MentionableUser[] | undefined;
   const comments = useQuery(api.programa_obra.getComentariosByProyecto, {
     proyecto_id: proyectoId,
   });
@@ -68,6 +72,7 @@ export default function ProgramaObraComentarios({
           available={context?.available}
           online={online}
           canCreate={Boolean(context?.canWrite)}
+          mentionableUsers={mentionableUsers}
           dated
           exitGuard={exitGuard}
           programStart={schedule?.fecha_inicio}
@@ -86,6 +91,7 @@ export default function ProgramaObraComentarios({
               start: c.fecha_inicio,
               finish: c.fecha_fin,
               canManage: Boolean(context?.canWrite),
+              mentionedUsers: c.mentioned_users,
             }))}
           onAdd={(draft, operationId) =>
             add({
@@ -94,6 +100,7 @@ export default function ProgramaObraComentarios({
               fecha_inicio: draft.start,
               fecha_fin: draft.finish,
               operation_id: operationId,
+              mentions: draft.mentions,
             })
           }
           onEdit={(original, draft, operationId) =>
@@ -105,6 +112,7 @@ export default function ProgramaObraComentarios({
               fecha_fin: draft.finish,
               expected_revision: original.revision,
               operation_id: operationId,
+              mentions: draft.mentions,
             })
           }
           onDelete={(original, operationId) =>

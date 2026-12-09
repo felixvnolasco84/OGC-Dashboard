@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "./schema";
 import { api } from "./_generated/api";
@@ -608,5 +608,654 @@ describe("comments: permissions, reviewed persistence and retry receipts", () =>
       fecha_fin: "2026-10-02",
     });
     expect(f.writes.filter(([op]) => op === "patch")).toHaveLength(0);
+  });
+});
+
+describe("unified robust comments across Planos, Tareas, RFIs, Requisiciones and generalized scopes", () => {
+  const modules = import.meta.glob(["./**/*.ts", "./_generated/*.js"]);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  async function setupProjectWorkspace() {
+    const t = convexTest(schema, modules);
+    const ids = await t.run(async (ctx) => {
+      const projectA = await ctx.db.insert("desarrollos", {
+        nombre: "Proyecto A",
+        descripcion: "A",
+        image: "",
+        organization_id: "org-1",
+      });
+      const projectB = await ctx.db.insert("desarrollos", {
+        nombre: "Proyecto B",
+        descripcion: "B",
+        image: "",
+        organization_id: "org-2",
+      });
+      const admin = await ctx.db.insert("users", {
+        clerkId: "admin",
+        role: "admin",
+        name: "Admin Uno",
+        email: "admin@example.test",
+        organization_id: "org-1",
+        allowed_desarrollos: [projectA],
+        created_at: 1,
+      });
+      const user = await ctx.db.insert("users", {
+        clerkId: "user",
+        role: "user",
+        name: "Usuario Uno",
+        email: "user@example.test",
+        organization_id: "org-1",
+        allowed_desarrollos: [projectA],
+        created_at: 1,
+      });
+      const otherUser = await ctx.db.insert("users", {
+        clerkId: "other",
+        role: "user",
+        name: "Usuario Dos",
+        email: "other@example.test",
+        organization_id: "org-1",
+        allowed_desarrollos: [projectA],
+        created_at: 1,
+      });
+      const contratista = await ctx.db.insert("users", {
+        clerkId: "contratista",
+        role: "contratista",
+        name: "Contratista Uno",
+        email: "contratista@example.test",
+        organization_id: "org-1",
+        allowed_desarrollos: [projectA],
+        created_at: 1,
+      });
+      const almacenista = await ctx.db.insert("users", {
+        clerkId: "almacenista",
+        role: "almacenista",
+        name: "Almacenista Uno",
+        email: "almacenista@example.test",
+        organization_id: "org-1",
+        allowed_desarrollos: [projectA],
+        created_at: 1,
+      });
+      const finance = await ctx.db.insert("users", {
+        clerkId: "finance",
+        role: "finance",
+        name: "Finanzas Uno",
+        email: "finance@example.test",
+        organization_id: "org-1",
+        allowed_desarrollos: [projectA],
+        created_at: 1,
+      });
+      const viewer = await ctx.db.insert("users", {
+        clerkId: "viewer",
+        role: "viewer",
+        name: "Viewer Uno",
+        email: "viewer@example.test",
+        organization_id: "org-1",
+        allowed_desarrollos: [projectA],
+        created_at: 1,
+      });
+      const outsider = await ctx.db.insert("users", {
+        clerkId: "outsider",
+        role: "user",
+        name: "Externo",
+        email: "outsider@example.test",
+        organization_id: "org-2",
+        allowed_desarrollos: [projectB],
+        created_at: 1,
+      });
+      const partida = await ctx.db.insert("partidas", {
+        nivel: 1,
+        nombre: "Obra",
+        familia: "",
+        sub_partida: "",
+        unidad: "m2",
+        cantidad: 1,
+        precio_unitario: 100,
+        presupuesto_original: 100,
+        presupuesto_aprobado: 100,
+        pagado: 0,
+        archivo_origen: "test",
+        proyecto: projectA,
+      });
+      const storageId = await ctx.storage.store(new Blob(["pdf"]));
+      const plano = await ctx.db.insert("planos", {
+        proyecto: projectA,
+        storage_id: storageId,
+        nombre_archivo: "plano.pdf",
+        titulo: "Plano Arquitectónico",
+        status: "Vigente",
+        type: "application/pdf",
+        size: 100,
+        uploaded_by_id: admin,
+        uploaded_by_name: "Admin Uno",
+        annotation_count: 0,
+        open_annotation_count: 0,
+        comment_count: 0,
+        created_at: 1,
+      });
+      const legacyPlanoComment = await ctx.db.insert("plano_comentarios", {
+        plano_id: plano,
+        proyecto: projectA,
+        user_id: user,
+        user_name: "Usuario Uno",
+        comentario: "Comentario legacy",
+        created_at: 1,
+      });
+      await ctx.db.patch(plano, { comment_count: 1 });
+      const taskProject = await ctx.db.insert("tareas", {
+        proyecto: projectA,
+        organization_id: "org-1",
+        tipo: "tarea",
+        titulo: "Tarea de Proyecto",
+        asignados: [user],
+        partidas: [],
+        created_by_id: admin,
+        created_by_name: "Admin Uno",
+        status: "Pendiente",
+        prioridad: "Media",
+        created_at: 1,
+      });
+      const taskGeneral = await ctx.db.insert("tareas", {
+        organization_id: "org-1",
+        tipo: "minuta",
+        origen: "sistema",
+        titulo: "Minuta General",
+        asignados: [user],
+        partidas: [],
+        created_by_id: admin,
+        created_by_name: "Admin Uno",
+        status: "Pendiente",
+        prioridad: "Media",
+        created_at: 1,
+      });
+      const legacyTaskComment = await ctx.db.insert("tarea_comments", {
+        tarea_id: taskProject,
+        proyecto: projectA,
+        organization_id: "org-1",
+        user_id: user,
+        user_name: "Usuario Uno",
+        comment: "Legacy tarea",
+        created_at: 1,
+      });
+      const rfi = await ctx.db.insert("rfis", {
+        proyecto: projectA,
+        prefix: "RFI",
+        number: 1,
+        revision_number: 0,
+        subject: "Duda estructural",
+        question: "¿Confirmar armado?",
+        status: "open",
+        creator_id: admin,
+        rfi_manager_id: admin,
+        assignee_ids: [user],
+        required_assignee_ids: [],
+        distribution_user_ids: [],
+        is_private: true,
+        cost_impact: "no",
+        schedule_impact: "no",
+        created_at: 1,
+        updated_at: 1,
+      });
+      const reqOwn = await ctx.db.insert("requisiciones", {
+        proyecto: projectA,
+        folio: "REQ-001",
+        tipo: "material",
+        solicitante_id: contratista,
+        solicitante_nombre: "Contratista Uno",
+        fecha_solicitud: "10/10/2026",
+        status: "En proceso",
+        status_entrega: "Pendiente",
+        status_revision: "Pendiente de revisión",
+        created_at: 1,
+      });
+      const reqOther = await ctx.db.insert("requisiciones", {
+        proyecto: projectA,
+        folio: "REQ-002",
+        tipo: "material",
+        solicitante_id: user,
+        solicitante_nombre: "Usuario Uno",
+        fecha_solicitud: "10/10/2026",
+        status: "En proceso",
+        status_entrega: "Pendiente",
+        status_revision: "Pendiente de revisión",
+        created_at: 1,
+      });
+      return {
+        projectA,
+        projectB,
+        admin,
+        user,
+        otherUser,
+        contratista,
+        almacenista,
+        finance,
+        viewer,
+        outsider,
+        partida,
+        plano,
+        legacyPlanoComment,
+        taskProject,
+        taskGeneral,
+        legacyTaskComment,
+        rfi,
+        reqOwn,
+        reqOther,
+      };
+    });
+    const as = (subject) => t.withIdentity({ subject });
+    return { t, ids, as };
+  }
+
+  it("generalizes commentOperation receipts across project, org and legacy receipts without collisions", async () => {
+    const { t, ids, as } = await setupProjectWorkspace();
+    const { commentOperation } = await import("./commentOperations");
+    const legacyOp = "legacy-receipt-op-1";
+
+    await t.run(async (ctx) => {
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(JSON.stringify(["photo-add", "p1", "Hola"])),
+      );
+      const hash = Array.from(new Uint8Array(digest), (b) =>
+        b.toString(16).padStart(2, "0"),
+      ).join("");
+      await ctx.db.insert("comment_operation_receipts", {
+        user_id: ids.user,
+        proyecto: ids.projectA,
+        operation_id: legacyOp,
+        fingerprint: hash,
+        result_id: "legacy-res-1",
+        created_at: 1,
+      });
+    });
+
+    await t.run(async (ctx) => {
+      // Same project and payload reuses legacy receipt without scope_key
+      const reused = await commentOperation(
+        ctx,
+        ids.user,
+        ids.projectA,
+        legacyOp,
+        JSON.stringify(["photo-add", "p1", "Hola"]),
+        async () => {
+          throw new Error("Should not rerun");
+        },
+      );
+      expect(reused).toBe("legacy-res-1");
+
+      // Different project rejects same operationId
+      await expect(
+        commentOperation(
+          ctx,
+          ids.user,
+          ids.projectB,
+          legacyOp,
+          JSON.stringify(["photo-add", "p1", "Hola"]),
+          async () => "x",
+        ),
+      ).rejects.toThrow(/otra solicitud/);
+
+      // Org scope rejects reuse with project scope
+      await expect(
+        commentOperation(
+          ctx,
+          ids.user,
+          { organizationId: "org-1" },
+          legacyOp,
+          JSON.stringify(["photo-add", "p1", "Hola"]),
+          async () => "x",
+        ),
+      ).rejects.toThrow(/otra solicitud/);
+    });
+
+    // Org scope works cleanly on its own and blocks cross-org reuse
+    await as("user").mutation(api.tareas.addComment, {
+      id: ids.taskGeneral,
+      comment: "Seguimiento minuta",
+      operationId: "org-scope-op-1",
+    });
+    await expect(
+      t.run(async (ctx) =>
+        commentOperation(
+          ctx,
+          ids.user,
+          { organizationId: "org-2" },
+          "org-scope-op-1",
+          JSON.stringify(["task-add", ids.taskGeneral, "Seguimiento minuta"]),
+          async () => "x",
+        ),
+      ),
+    ).rejects.toThrow(/otra solicitud/);
+  });
+
+  it("enforces Planos idempotency, 5000 limit, revision conflicts, mention sync, and counter integrity", async () => {
+    const { t, ids, as } = await setupProjectWorkspace();
+
+    const addArgs = {
+      plano_id: ids.plano,
+      comentario: `  ${"a".repeat(5000)}  `,
+      operationId: "plano-add-max-1",
+    };
+    const commentId = await as("user").mutation(api.planos.addComment, addArgs);
+    expect(await as("user").mutation(api.planos.addComment, addArgs)).toBe(
+      commentId,
+    );
+    expect((await t.run((ctx) => ctx.db.get(ids.plano))).comment_count).toBe(2);
+
+    await expect(
+      as("user").mutation(api.planos.addComment, {
+        plano_id: ids.plano,
+        comentario: "a".repeat(5001),
+        operationId: "plano-add-over-1",
+      }),
+    ).rejects.toThrow(/5000/);
+
+    await expect(
+      as("viewer").mutation(api.planos.addComment, {
+        plano_id: ids.plano,
+        comentario: "Bloqueado",
+        operationId: "plano-add-viewer-1",
+      }),
+    ).rejects.toThrow();
+
+    // Non-author cannot edit legacy comment
+    await expect(
+      as("other").mutation(api.planos.editComment, {
+        comentario_id: ids.legacyPlanoComment,
+        plano_id: ids.plano,
+        comentario: "Intento ajeno",
+        expectedRevision: 1,
+        operationId: "plano-edit-other-1",
+      }),
+    ).rejects.toThrow(/autor/);
+
+    // Author edits legacy comment (revision undefined -> 1 -> 2), adding mention
+    await as("user").mutation(api.planos.editComment, {
+      comentario_id: ids.legacyPlanoComment,
+      plano_id: ids.plano,
+      comentario: "Revisar @Usuario Dos",
+      expectedRevision: 1,
+      operationId: "plano-edit-1",
+      mentions: [{ user_id: ids.otherUser, start: 8, end: 20, label: "@Usuario Dos" }],
+    });
+    expect(await t.run((ctx) => ctx.db.get(ids.legacyPlanoComment))).toMatchObject({
+      comentario: "Revisar @Usuario Dos",
+      revision: 2,
+    });
+    // Stale expectedRevision fails
+    await expect(
+      as("user").mutation(api.planos.editComment, {
+        comentario_id: ids.legacyPlanoComment,
+        plano_id: ids.plano,
+        comentario: "Stale",
+        expectedRevision: 1,
+        operationId: "plano-edit-stale-1",
+      }),
+    ).rejects.toThrow(/cambió/);
+
+    // Admin can delete with current revision, and retry does not double-decrement counter
+    const delArgs = {
+      comentario_id: ids.legacyPlanoComment,
+      plano_id: ids.plano,
+      expectedRevision: 2,
+      operationId: "plano-del-1",
+    };
+    await as("admin").mutation(api.planos.removeComment, delArgs);
+    await as("admin").mutation(api.planos.removeComment, delArgs);
+    expect((await t.run((ctx) => ctx.db.get(ids.plano))).comment_count).toBe(1);
+    expect(
+      await t.run((ctx) => ctx.db.query("mention_notifications").collect()),
+    ).toHaveLength(0);
+
+    const detail = await as("user").query(api.planos.getDetail, {
+      plano_id: ids.plano,
+    });
+    expect(detail.comments).toHaveLength(1);
+    expect(detail.comments[0]).toMatchObject({ revision: 1, can_manage: true });
+  });
+
+  it("enforces Tareas & Minutas idempotency, org scope, edit email delta only, and history", async () => {
+    const { t, ids, as } = await setupProjectWorkspace();
+
+    // General org minuta add + retry
+    const genAddArgs = {
+      id: ids.taskGeneral,
+      comment: "Acuerdo @Usuario Dos",
+      operationId: "task-gen-add-1",
+      mentions: [{ user_id: ids.otherUser, start: 8, end: 20, label: "@Usuario Dos" }],
+    };
+    const genCommentId = await as("user").mutation(api.tareas.addComment, genAddArgs);
+    expect(await as("user").mutation(api.tareas.addComment, genAddArgs)).toBe(
+      genCommentId,
+    );
+
+    // Edit general minuta comment keeping Usuario Dos and adding Contratista Uno -> only Contratista Uno gets new email
+    await as("user").mutation(api.tareas.editComment, {
+      id: genCommentId,
+      tarea_id: ids.taskGeneral,
+      comment: "Acuerdo @Usuario Dos y @Contratista Uno",
+      expectedRevision: 1,
+      operationId: "task-gen-edit-1",
+      mentions: [
+        { user_id: ids.otherUser, start: 8, end: 20, label: "@Usuario Dos" },
+        { user_id: ids.contratista, start: 23, end: 39, label: "@Contratista Uno" },
+      ],
+    });
+    const scheduled = await t.run((ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
+    const editMentionJobs = scheduled.filter(
+      (job) =>
+        job.args?.[0]?.operationKey ===
+        `mention-edit:${ids.taskGeneral}:${genCommentId}:r2`,
+    );
+    expect(editMentionJobs).toHaveLength(1);
+    expect(editMentionJobs[0].args[0]).toMatchObject({
+      type: "mentioned",
+      recipientIds: [ids.contratista],
+    });
+
+    // Stale edit on legacy project comment fails
+    await as("user").mutation(api.tareas.editComment, {
+      id: ids.legacyTaskComment,
+      tarea_id: ids.taskProject,
+      comment: "Editado",
+      expectedRevision: 1,
+      operationId: "task-proj-edit-1",
+    });
+    await expect(
+      as("user").mutation(api.tareas.editComment, {
+        id: ids.legacyTaskComment,
+        tarea_id: ids.taskProject,
+        comment: "Stale",
+        expectedRevision: 1,
+        operationId: "task-proj-edit-2",
+      }),
+    ).rejects.toThrow(/cambió/);
+
+    // Delete idempotency + history
+    const delArgs = {
+      id: ids.legacyTaskComment,
+      tarea_id: ids.taskProject,
+      expectedRevision: 2,
+      operationId: "task-proj-del-1",
+    };
+    await as("user").mutation(api.tareas.removeComment, delArgs);
+    await as("user").mutation(api.tareas.removeComment, delArgs);
+    const history = await t.run((ctx) =>
+      ctx.db
+        .query("tarea_history")
+        .withIndex("by_tarea", (q) => q.eq("tarea_id", ids.taskProject))
+        .collect(),
+    );
+    expect(history.filter((h) => h.action === "comment_deleted")).toHaveLength(1);
+
+    // Viewer & almacenista cannot comment
+    await expect(
+      as("viewer").mutation(api.tareas.addComment, {
+        id: ids.taskProject,
+        comment: "No",
+        operationId: "task-viewer-1",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      as("almacenista").mutation(api.tareas.addComment, {
+        id: ids.taskProject,
+        comment: "No",
+        operationId: "task-alm-1",
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("enforces RFI immutable response idempotency, 5000 limit and private access", async () => {
+    const { t, ids, as } = await setupProjectWorkspace();
+
+    const respArgs = {
+      rfi_id: ids.rfi,
+      body: "a".repeat(5000),
+      operationId: "rfi-resp-idem-1",
+    };
+    const respId = await as("user").mutation(api.rfis.addResponse, respArgs);
+    expect(await as("user").mutation(api.rfis.addResponse, respArgs)).toBe(
+      respId,
+    );
+    expect(
+      await t.run((ctx) => ctx.db.query("rfi_responses").collect()),
+    ).toHaveLength(1);
+    expect(
+      await t.run((ctx) => ctx.db.query("rfi_history").collect()),
+    ).toHaveLength(1);
+
+    await expect(
+      as("user").mutation(api.rfis.addResponse, {
+        rfi_id: ids.rfi,
+        body: "a".repeat(5001),
+        operationId: "rfi-resp-over-1",
+      }),
+    ).rejects.toThrow(/5000/);
+
+    // Private RFI still blocks non-participant
+    await expect(
+      as("contratista").mutation(api.rfis.addResponse, {
+        rfi_id: ids.rfi,
+        body: "Intento",
+        operationId: "rfi-resp-priv-1",
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("supports Requisiciones comments with idempotency, revision, mentions, role matrix, untouched history and cleanup", async () => {
+    const { t, ids, as } = await setupProjectWorkspace();
+
+    // Viewer is read-only
+    expect(
+      await as("viewer").query(api.requisiciones.getComments, {
+        requisicion_id: ids.reqOwn,
+      }),
+    ).toMatchObject({ available: true, canCreate: false, comments: [] });
+    await expect(
+      as("viewer").mutation(api.requisiciones.addComment, {
+        requisicion_id: ids.reqOwn,
+        comment: "Viewer",
+        operationId: "req-viewer-1",
+      }),
+    ).rejects.toThrow();
+
+    // Contratista can comment on own req, blocked on other req
+    const ownCommentId = await as("contratista").mutation(
+      api.requisiciones.addComment,
+      {
+        requisicion_id: ids.reqOwn,
+        comment: "Entrega pendiente @Finanzas Uno",
+        operationId: "req-contr-add-1",
+        mentions: [{ user_id: ids.finance, start: 18, end: 31, label: "@Finanzas Uno" }],
+      },
+    );
+    expect(
+      await as("contratista").mutation(api.requisiciones.addComment, {
+        requisicion_id: ids.reqOwn,
+        comment: "Entrega pendiente @Finanzas Uno",
+        operationId: "req-contr-add-1",
+        mentions: [{ user_id: ids.finance, start: 18, end: 31, label: "@Finanzas Uno" }],
+      }),
+    ).toBe(ownCommentId);
+    expect(
+      await as("contratista").query(api.requisiciones.getComments, {
+        requisicion_id: ids.reqOther,
+      }),
+    ).toMatchObject({ available: false, canCreate: false });
+    await expect(
+      as("contratista").mutation(api.requisiciones.addComment, {
+        requisicion_id: ids.reqOther,
+        comment: "Ajena",
+        operationId: "req-contr-other-1",
+      }),
+    ).rejects.toThrow();
+
+    // Almacenista, finance and user can comment on project req
+    await as("almacenista").mutation(api.requisiciones.addComment, {
+      requisicion_id: ids.reqOwn,
+      comment: "En bodega",
+      operationId: "req-alm-add-1",
+    });
+
+    // Limit 5000 enforced
+    await expect(
+      as("finance").mutation(api.requisiciones.addComment, {
+        requisicion_id: ids.reqOwn,
+        comment: "x".repeat(5001),
+        operationId: "req-over-1",
+      }),
+    ).rejects.toThrow(/5000/);
+
+    // Edit with optimistic concurrency & non-author rejection
+    await expect(
+      as("finance").mutation(api.requisiciones.editComment, {
+        commentId: ownCommentId,
+        requisicion_id: ids.reqOwn,
+        comment: "No soy autor",
+        expectedRevision: 1,
+        operationId: "req-edit-forbid-1",
+      }),
+    ).rejects.toThrow(/autor/);
+
+    await as("contratista").mutation(api.requisiciones.editComment, {
+      commentId: ownCommentId,
+      requisicion_id: ids.reqOwn,
+      comment: "Editado @Usuario Uno",
+      expectedRevision: 1,
+      operationId: "req-edit-1",
+      mentions: [{ user_id: ids.user, start: 8, end: 20, label: "@Usuario Uno" }],
+    });
+    await expect(
+      as("contratista").mutation(api.requisiciones.editComment, {
+        commentId: ownCommentId,
+        requisicion_id: ids.reqOwn,
+        comment: "Stale",
+        expectedRevision: 1,
+        operationId: "req-edit-stale-1",
+      }),
+    ).rejects.toThrow(/cambió/);
+
+    // requisicion_history stays completely untouched by free comments
+    expect(
+      await t.run((ctx) => ctx.db.query("requisicion_history").collect()),
+    ).toHaveLength(0);
+
+    // Deleting requisicion cleans up remaining comments
+    await as("admin").mutation(api.requisiciones.deleteRequisicion, {
+      id: ids.reqOwn,
+      changed_by_id: ids.admin,
+      changed_by_name: "Admin Uno",
+    });
+    expect(
+      await t.run((ctx) => ctx.db.query("requisicion_comments").collect()),
+    ).toHaveLength(0);
   });
 });

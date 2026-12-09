@@ -11,6 +11,7 @@ import {
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { updateProviderStatsForTransactionChange } from "./providerStats";
+import { mapReadBatches } from "./queryReads";
 import {
   assertCanWrite,
   assertInvoiceReviewer,
@@ -379,7 +380,7 @@ export const getDirectIntake = query({
     const [items, documents, partidas, duplicateInvoice] = await Promise.all([
       run ? ctx.db.query("invoice_items").withIndex("by_run", (q) => q.eq("run_id", run._id)).collect() : Promise.resolve([]),
       Promise.all(invoice.source_document_ids.map((id) => ctx.db.get(id))),
-      ctx.db.query("partidas").withIndex("by_proyecto", (q) => q.eq("proyecto", invoice.proyecto)).collect(),
+      ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", invoice.proyecto)).collect(),
       invoice.duplicate_invoice_id ? ctx.db.get(invoice.duplicate_invoice_id) : Promise.resolve(null),
     ]);
     const documentViews = await Promise.all(documents.filter(Boolean).map(async (document) => ({
@@ -420,9 +421,17 @@ export const listDirectIntakeQueue = query({
       : await ctx.db.query("invoice_records").order("desc").take(300);
     const pending = records.filter((record) =>
       record.intake_mode === "direct" && ["queued", "extracting", "review_required"].includes(record.status));
+    const projectIds = Array.from(new Set(pending.map((record) => record.proyecto)));
+    const projects = await mapReadBatches(
+      projectIds,
+      (id): Promise<Doc<"desarrollos"> | null> => ctx.db.get(id),
+    );
+    const projectById = new Map(
+      projects.flatMap((project) => (project ? [[String(project._id), project] as const] : [])),
+    );
     const rows = [];
     for (const record of pending) {
-      const project = await ctx.db.get(record.proyecto);
+      const project = projectById.get(String(record.proyecto));
       if (!project || !canUserAccessDesarrollo(reviewer, project)) continue;
       rows.push({
         _id: record._id,
@@ -859,7 +868,7 @@ export const approveDirectInvoice = mutation({
     const approvedCategoryIdSet = new Set(approvedCategoryIds.map(String));
     const partidas = await Promise.all([...new Set(args.items.map((item) => item.partida_id))].map((id) => ctx.db.get(id)));
     const partidaById = new Map(partidas.filter(Boolean).map((partida) => [String(partida!._id), partida!]));
-    const projectPartidas = await ctx.db.query("partidas").withIndex("by_proyecto", (q) => q.eq("proyecto", invoice.proyecto)).collect();
+    const projectPartidas = await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", invoice.proyecto)).collect();
     const validTargetIds = new Set(buildInvoiceBudgetTargets(projectPartidas).map((target) => target.id));
     for (const item of args.items) {
       const partida = partidaById.get(String(item.partida_id));
@@ -1069,9 +1078,9 @@ export const getRunContext = internalQuery({
       ctx.db.query("invoice_cost_categories")
         .withIndex("by_organization_active", (q) => q.eq("organization_id", invoice.organization_id).eq("active", true))
         .collect(),
-      ctx.db.query("partidas").withIndex("by_proyecto", (q) => q.eq("proyecto", invoice.proyecto)).collect(),
+      ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", invoice.proyecto)).collect(),
       ctx.db.query("invoice_budget_mapping_memory")
-        .withIndex("by_project", (q) => q.eq("project_id", invoice.proyecto))
+        .withIndex("by_project_description", (q) => q.eq("project_id", invoice.proyecto))
         .collect(),
     ]);
     if (documents.some((document) => !document?.storage_id)) throw new Error("Un documento no está disponible en Convex Storage.");
@@ -1151,7 +1160,7 @@ export const completeRun = internalMutation({
       ctx.db.query("invoice_cost_categories")
         .withIndex("by_organization_active", (q) => q.eq("organization_id", invoice.organization_id).eq("active", true))
         .collect(),
-      ctx.db.query("partidas").withIndex("by_proyecto", (q) => q.eq("proyecto", invoice.proyecto)).collect(),
+      ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", invoice.proyecto)).collect(),
     ]);
     const categoryByCode = new Map(categories.map((category) => [category.code, category]));
     const validBudgetTargetIds = new Set(buildInvoiceBudgetTargets(projectPartidas).map((target) => target.id));

@@ -243,15 +243,35 @@ export async function deleteProjectProgramHistory(ctx: MutationCtx, proyecto: Id
     await ctx.db.delete(attempt._id);
   }
   if (attempts.length) { await continueCleanup(); return; }
-  const items = await ctx.db.query("programa_obra_import_items").withIndex("by_proyecto", q => q.eq("proyecto", proyecto)).take(100);
+  const items = await ctx.db.query("programa_obra_import_items").withIndex("by_proyecto_target", q => q.eq("proyecto", proyecto)).take(100);
   for (const item of items) await ctx.db.delete(item._id);
   if (items.length) { await continueCleanup(); return; }
-  const tables = ["programa_obra_import_reviews", "programa_obra_revisions", "programa_obra_events", "programa_obra_avance_historial", "programa_obra_comentarios",
-    "programa_obra_exceptions", "programa_obra_requirements", "programa_obra_dependencies", "programa_obra_activities", "programa_obra_fronts",
-    "programa_obra_permissions", "programa_obra_config", "programa_obra_hito_links", "programa_obra_ponderacion", "programa_obra_detalle", "programa_obra", "avance_real"] as const;
-  for (const table of tables) {
+  const tables = [
+    ["programa_obra_import_reviews", "by_proyecto"],
+    ["programa_obra_revisions", "by_proyecto_kind"],
+    ["programa_obra_events", "by_proyecto"],
+    ["programa_obra_avance_historial", "by_proyecto_created"],
+    ["programa_obra_comentarios", "by_proyecto"],
+    ["programa_obra_exceptions", "by_proyecto"],
+    ["programa_obra_requirements", "by_proyecto"],
+    ["programa_obra_dependencies", "by_proyecto"],
+    ["programa_obra_activities", "by_proyecto"],
+    ["programa_obra_fronts", "by_proyecto"],
+    ["programa_obra_permissions", "by_proyecto_user"],
+    ["programa_obra_config", "by_proyecto"],
+    ["programa_obra_hito_links", "by_proyecto"],
+    ["programa_obra_ponderacion", "by_proyecto_parent"],
+    ["programa_obra_detalle", "by_proyecto_partida_familia"],
+    ["programa_obra", "by_proyecto_partida"],
+    ["avance_real", "by_proyecto_partida"],
+  ] as const;
+  for (const [table, indexName] of tables) {
     const batchSize = table === "programa_obra_revisions" || table === "programa_obra_import_reviews" ? 3 : 50;
-    const records = await ctx.db.query(table).withIndex("by_proyecto", q => q.eq("proyecto", proyecto)).take(batchSize);
+    const records = await ctx.db
+      .query(table)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .withIndex(indexName as any, (q: any) => q.eq("proyecto", proyecto))
+      .take(batchSize);
     for (const record of records) await ctx.db.delete(record._id);
     // Isolate large JSON documents in their own mutation, even across tables.
     if (records.length) { await continueCleanup(); return; }

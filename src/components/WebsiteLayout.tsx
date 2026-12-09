@@ -8,12 +8,13 @@ import { Toaster } from "sonner";
 import { ModalProvider } from "./providers/modal-provider";
 import { TooltipProvider } from "./ui/tooltip";
 import { SidebarProvider, SidebarTrigger } from "./ui/Sidebar";
-import MentionNotificationCenter from "@/pages/Planos/MentionNotificationCenter";
+import MentionNotificationCenter from "@/components/mentions/MentionNotificationCenter";
 import { lazyWithPreload, preloadOnIntent } from "@/lib/background-preload";
 
 const ProjectAssistantPanel = lazyWithPreload(() => import("./assistant/ProjectAssistantPanel"));
+const ProjectAuditSheet = lazyWithPreload(() => import("./history/ProjectAuditSheet"));
 import { Button } from "./ui/button";
-import { Sparkles, WifiOff } from "lucide-react";
+import { History, Sparkles, WifiOff } from "lucide-react";
 import type { Id } from "../../convex/_generated/dataModel";
 import { OnlineBitacoraRepositoryProvider } from "@/lib/bitacora-offline/context";
 import RouteErrorBoundary from "./ui/RouteErrorBoundary";
@@ -26,6 +27,8 @@ function WebsiteLayout() {
   const isAdmin = currentUser?.role === "admin";
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantMounted, setAssistantMounted] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
+  const [auditMounted, setAuditMounted] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const location = useLocation();
   const navigate = useNavigate();
@@ -34,7 +37,16 @@ function WebsiteLayout() {
   const routeProjectId = location.pathname.match(/^\/proyecto\/([^/]+)/)?.[1] as
     | Id<"desarrollos">
     | undefined;
+  const routeSalesProjectId = location.pathname.match(/^\/sales-proyecto\/([^/]+)/)?.[1] as
+    | Id<"sales_projects">
+    | undefined;
   const isBitacoraRoute = Boolean(routeProjectId && location.pathname === `/proyecto/${routeProjectId}/bitacora`);
+  const canOpenProjectAudit = Boolean(
+    currentUser &&
+      isOnline &&
+      ((routeProjectId && currentUser.role !== "almacenista") ||
+        (routeSalesProjectId && !["contratista", "almacenista"].includes(currentUser.role))),
+  );
 
 
 
@@ -62,6 +74,25 @@ function WebsiteLayout() {
             <div className="responsive-navigation sticky top-0 z-10 flex h-11 lg:h-10 items-center justify-between border-b border-border bg-card px-2">
               <SidebarTrigger />
               <div className="flex items-center gap-1">
+                {canOpenProjectAudit && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    data-viewer-readonly-allow="true"
+                    className="h-8 w-8"
+                    onClick={() => {
+                      setAuditMounted(true);
+                      setAuditOpen(true);
+                    }}
+                    onMouseEnter={() => preloadOnIntent(ProjectAuditSheet.preload)}
+                    onFocus={() => preloadOnIntent(ProjectAuditSheet.preload)}
+                    aria-label="Auditoría del proyecto"
+                    title="Auditoría del proyecto"
+                  >
+                    <History className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                )}
                 {isAdmin && (
                   <Button
                     ref={assistantTriggerRef}
@@ -109,6 +140,16 @@ function WebsiteLayout() {
                 onOpenChange={setAssistantOpen}
                 routeProjectId={routeProjectId}
                 triggerRef={assistantTriggerRef}
+              />
+            </Suspense>
+          )}
+          {canOpenProjectAudit && (auditOpen || auditMounted) && (
+            <Suspense fallback={null}>
+              <ProjectAuditSheet
+                open={auditOpen}
+                onOpenChange={setAuditOpen}
+                proyectoId={routeProjectId}
+                salesProyectoId={routeSalesProjectId}
               />
             </Suspense>
           )}

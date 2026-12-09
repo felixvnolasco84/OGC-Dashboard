@@ -7,6 +7,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { updateProviderStatsForTransactionChange } from "./providerStats";
 import { ConvexError, v, type Infer } from "convex/values";
 import { repairProjectPaymentTotals } from "./budgetMaintenance";
+import { applyProyectoMonedaCountDeltas } from "./functions";
+import { mapReadBatches } from "./queryReads";
 import {
   assertCanWrite,
   assertProviderManager,
@@ -370,13 +372,32 @@ export const replaceLaborPaymentImport = mutation({
       const previousImports = await ctx.db.query("labor_payment_imports")
         .withIndex("by_proyecto_fecha_estado", q => q.eq("proyecto", args.proyecto).eq("capture_date", week.date).eq("status", "active"))
         .collect();
-      const previousTransactions = (await Promise.all(previousImports.map(previousImport => ctx.db.query("transacciones")
-        .withIndex("by_labor_import", q => q.eq("labor_import_id", previousImport._id)).collect()))).flat();
-      const paymentsByTransaction = new Map(await Promise.all(previousTransactions.map(async transaction => {
-        if (transaction.proyecto !== args.proyecto) throw new Error("El corte contiene un pago de otro proyecto.");
-        const payments = await ctx.db.query("pagos").withIndex("by_transaccion", q => q.eq("transaccion_id", transaction._id)).collect();
-        return [transaction._id, payments] as const;
-      })));
+      const previousTransactions = (
+        await mapReadBatches(
+          previousImports,
+          (previousImport): Promise<Doc<"transacciones">[]> =>
+            ctx.db
+              .query("transacciones")
+              .withIndex("by_labor_import", (q) => q.eq("labor_import_id", previousImport._id))
+              .collect(),
+        )
+      ).flat();
+      for (const transaction of previousTransactions) {
+        if (transaction.proyecto !== args.proyecto) {
+          throw new Error("El corte contiene un pago de otro proyecto.");
+        }
+      }
+      const previousPaymentGroups = await mapReadBatches(
+        previousTransactions,
+        (transaction): Promise<Doc<"pagos">[]> =>
+          ctx.db
+            .query("pagos")
+            .withIndex("by_transaccion", (q) => q.eq("transaccion_id", transaction._id))
+            .collect(),
+      );
+      const paymentsByTransaction = new Map(
+        previousTransactions.map((transaction, idx) => [transaction._id, previousPaymentGroups[idx]] as const),
+      );
       const seenKeys = new Set<string>();
       const transactions = week.transactions.map((input: ImportTransaction) => {
         const key = invoiceKey(input, providerKey(input.proveedor, input.proveedor_id));
@@ -435,6 +456,7 @@ export const replaceLaborPaymentImport = mutation({
 
     const now = Date.now();
     let replacedDates = 0;
+    let createdTxCount = 0;
     const resolvedProviders = new Map<string, { providerId: Id<"proveedores">; status: "matched" | "created" }>();
     const createdProviderIds = new Set<Id<"proveedores">>();
     const reusedProviderIds = new Set<Id<"proveedores">>();
@@ -495,7 +517,10 @@ export const replaceLaborPaymentImport = mutation({
           }
           await ctx.db.patch(existing._id, fields);
           transactionId = existing._id;
-        } else transactionId = await ctx.db.insert("transacciones", fields);
+        } else {
+          transactionId = await ctx.db.insert("transacciones", fields);
+          createdTxCount += 1;
+        }
         if (!existing || existing.proveedor_id !== fields.proveedor_id || existing.monto_total !== fields.monto_total) {
           await updateProviderStatsForTransactionChange(ctx, existing || null, fields);
         }
@@ -521,6 +546,9 @@ export const replaceLaborPaymentImport = mutation({
 
     if (!project.moneda_principal) {
       await ctx.db.patch(args.proyecto, { moneda_principal: sourceCurrency });
+    }
+    if (createdTxCount > 0 && project.moneda_counts) {
+      await applyProyectoMonedaCountDeltas(ctx, args.proyecto, [[sourceCurrency, createdTxCount]]);
     }
     // Rebuild once after the merge. Recalculating each changed concept
     // repeatedly reads the same payment history and can exceed mutation limits.

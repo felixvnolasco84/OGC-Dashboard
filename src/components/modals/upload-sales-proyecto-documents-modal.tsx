@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useUploadSalesProyectoDocumentsModal } from "@/hooks/upload-sales-proyecto-documents-modal";
 import {
@@ -26,8 +26,15 @@ import {
     X,
     CheckCircle2,
     Loader2,
+    RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+    DOCUMENT_UPLOAD_RULE,
+    formatFileSize,
+    uploadFileToConvexStorage,
+    validateAttachmentFiles,
+} from "@/lib/attachments";
 import { toast } from "sonner";
 import { Id } from "../../../convex/_generated/dataModel";
 
@@ -40,6 +47,15 @@ type FileUpload = {
     error?: string;
 };
 
+const createFileUploads = (files: File[]): FileUpload[] =>
+    files.map((file) => ({
+        file,
+        nombre: file.name,
+        descripcion: "",
+        type: "Otro",
+        status: "pending",
+    }));
+
 const DOCUMENT_TYPES = [
     "Factura",
     "Comprobante",
@@ -47,23 +63,42 @@ const DOCUMENT_TYPES = [
     "Contrato",
     "Recibo",
     "Orden de Compra",
+    "Minuta",
     "Otro"
 ];
 
 export default function UploadSalesProyectoDocumentsModal() {
-    const { isOpen, onClose, salesProyectoId: initialSalesProyectoId, transactionId: initialTransactionId } = useUploadSalesProyectoDocumentsModal();
+    const { isAuthenticated } = useConvexAuth();
+    const {
+        isOpen,
+        onClose,
+        salesProyectoId: initialSalesProyectoId,
+        transactionId: initialTransactionId,
+        folderId: initialFolderId,
+        initialFiles,
+    } = useUploadSalesProyectoDocumentsModal();
     const fileInputRef = useRef<HTMLInputElement>(null);
-    
+
     const [files, setFiles] = useState<FileUpload[]>([]);
     const [isUploading, setIsUploading] = useState(false);
+    const [isDragActive, setIsDragActive] = useState(false);
     const [selectedSalesProyectoId, setSelectedSalesProyectoId] = useState<Id<"sales_projects"> | undefined>(undefined);
     const [selectedTransactionId, setSelectedTransactionId] = useState<Id<"sales_transacciones"> | undefined>(undefined);
+    const [targetFolderId, setTargetFolderId] = useState<Id<"document_folders"> | undefined>(undefined);
 
     // Queries
-    const salesProjects = useQuery(api.sales_projects.getAll);
+    const salesProjects = useQuery(api.sales_projects.getAll, isOpen && isAuthenticated ? {} : "skip");
     const transactions = useQuery(
         api.sales_transacciones_queries.getBySalesProyecto,
-        selectedSalesProyectoId ? { sales_proyecto_id: selectedSalesProyectoId } : "skip"
+        isOpen && isAuthenticated && selectedSalesProyectoId
+            ? { sales_proyecto_id: selectedSalesProyectoId }
+            : "skip"
+    );
+    const salesMetadata = useQuery(
+        api.documentos.getSalesProjectFileManagerMetadata,
+        isOpen && isAuthenticated && selectedSalesProyectoId
+            ? { sales_proyecto: selectedSalesProyectoId }
+            : "skip"
     );
 
     // Mutations
@@ -75,13 +110,22 @@ export default function UploadSalesProyectoDocumentsModal() {
         if (isOpen) {
             setSelectedSalesProyectoId(initialSalesProyectoId);
             setSelectedTransactionId(initialTransactionId);
+            setTargetFolderId(initialFolderId);
+            const { valid, rejected } = validateAttachmentFiles(initialFiles, DOCUMENT_UPLOAD_RULE);
+            if (rejected.length > 0) {
+                toast.error("Algunos archivos no son válidos", {
+                    description: rejected.map((item) => `${item.file.name}: ${item.reason}`).join(" "),
+                });
+            }
+            setFiles(createFileUploads(valid));
+            setIsDragActive(false);
         }
-    }, [isOpen, initialSalesProyectoId, initialTransactionId]);
+    }, [isOpen, initialSalesProyectoId, initialTransactionId, initialFolderId, initialFiles]);
 
     // Filter and format transactions for display
     const formattedTransactions = useMemo(() => {
         if (!transactions) return [];
-        
+
         return transactions.map(tx => ({
             id: tx._id,
             label: `${tx.fecha} - ${tx.tipo_pago} - $${tx.monto_total.toLocaleString('es-MX')} - ${tx.nombre_cliente || 'Sin cliente'}`,
@@ -89,28 +133,53 @@ export default function UploadSalesProyectoDocumentsModal() {
         }));
     }, [transactions]);
 
+    const destinationFolder = targetFolderId
+        ? salesMetadata?.folders.find((folder) => folder?._id === targetFolderId)
+        : undefined;
+    const destinationLabel = targetFolderId
+        ? destinationFolder?.nombre || "Carpeta seleccionada"
+        : "Organización automática por tipo";
+
+    const addFiles = (incoming: File[]) => {
+        const { valid, rejected } = validateAttachmentFiles(incoming, DOCUMENT_UPLOAD_RULE);
+        if (rejected.length > 0) {
+            toast.error("Algunos archivos fueron rechazados", {
+                description: rejected.map((entry) => `${entry.file.name}: ${entry.reason}`).join(" "),
+            });
+        }
+        if (valid.length === 0) return;
+
+        setFiles((previousFiles) => {
+            const existingKeys = new Set(
+                previousFiles.map(
+                    ({ file }) => `${file.name}:${file.size}:${file.lastModified}`,
+                ),
+            );
+            const uniqueFiles = valid.filter(
+                (file) => !existingKeys.has(`${file.name}:${file.size}:${file.lastModified}`),
+            );
+            return [...previousFiles, ...createFileUploads(uniqueFiles)];
+        });
+    };
+
     const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const selectedFiles = event.target.files;
-        if (!selectedFiles) return;
-
-        const newFiles: FileUpload[] = Array.from(selectedFiles).map(file => ({
-            file,
-            nombre: file.name,
-            descripcion: "",
-            type: "Otro",
-            status: "pending" as const,
-        }));
-
-        setFiles(prev => [...prev, ...newFiles]);
-        
-        // Reset input
+        if (event.target.files) {
+            addFiles(Array.from(event.target.files));
+        }
         if (fileInputRef.current) {
             fileInputRef.current.value = "";
         }
     };
 
+    const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsDragActive(false);
+        addFiles(Array.from(event.dataTransfer.files));
+    };
+
     const updateFile = (index: number, updates: Partial<FileUpload>) => {
-        setFiles(prev => prev.map((file, i) => 
+        setFiles(prev => prev.map((file, i) =>
             i === index ? { ...file, ...updates } : file
         ));
     };
@@ -120,52 +189,50 @@ export default function UploadSalesProyectoDocumentsModal() {
     };
 
     const uploadSingleFile = async (fileUpload: FileUpload, index: number): Promise<boolean> => {
-        if (!selectedTransactionId || !selectedSalesProyectoId) {
-            updateFile(index, { status: "error", error: "Missing transaction or project ID" });
+        if (!selectedSalesProyectoId) {
+            updateFile(index, { status: "error", error: "Selecciona un proyecto de ventas" });
             return false;
         }
 
         try {
-            updateFile(index, { status: "uploading" });
+            updateFile(index, { status: "uploading", error: undefined });
 
-            // Step 1: Generate upload URL
-            const uploadUrl = await generateUploadUrl();
+            const { storageId, contentType } = await uploadFileToConvexStorage(
+                fileUpload.file,
+                () => generateUploadUrl(),
+                DOCUMENT_UPLOAD_RULE,
+            );
 
-            // Step 2: Upload file to Convex storage
-            const result = await fetch(uploadUrl, {
-                method: "POST",
-                headers: { "Content-Type": fileUpload.file.type },
-                body: fileUpload.file,
-            });
-
-            if (!result.ok) {
-                throw new Error("Failed to upload file");
-            }
-
-            const { storageId } = await result.json();
-
-            // Step 3: Save metadata to database
             await createDocument({
                 nombre: fileUpload.nombre,
                 descripcion: fileUpload.descripcion,
                 storage_id: storageId,
                 type: fileUpload.type,
                 size: fileUpload.file.size,
-                mime_type: fileUpload.file.type || undefined,
+                mime_type: contentType,
                 sales_proyecto: selectedSalesProyectoId,
                 sales_transaccion_id: selectedTransactionId,
+                folder_id: targetFolderId,
             });
 
             updateFile(index, { status: "success" });
             return true;
         } catch (error) {
             console.error("Error uploading file:", error);
-            updateFile(index, { 
-                status: "error", 
-                error: error instanceof Error ? error.message : "Upload failed"
+            updateFile(index, {
+                status: "error",
+                error: error instanceof Error ? error.message : "Error al subir el archivo"
             });
             return false;
         }
+    };
+
+    const handleRetryFile = async (index: number) => {
+        const target = files[index];
+        if (!target || isUploading) return;
+        setIsUploading(true);
+        await uploadSingleFile(target, index);
+        setIsUploading(false);
     };
 
     const handleUploadAll = async () => {
@@ -174,21 +241,16 @@ export default function UploadSalesProyectoDocumentsModal() {
             return;
         }
 
-        if (!selectedTransactionId) {
-            toast.error("Por favor selecciona una transacción");
-            return;
-        }
+        const pendingFiles = files
+            .map((file, index) => ({ file, index }))
+            .filter(({ file }) => file.status === "pending" || file.status === "error");
 
-        if (files.length === 0) {
-            toast.error("No hay archivos para subir");
+        if (pendingFiles.length === 0) {
+            toast.error("No hay archivos pendientes para subir");
             return;
         }
 
         setIsUploading(true);
-
-        const pendingFiles = files
-            .map((file, index) => ({ file, index }))
-            .filter(({ file }) => file.status === "pending");
 
         let successCount = 0;
         let errorCount = 0;
@@ -205,7 +267,7 @@ export default function UploadSalesProyectoDocumentsModal() {
             toast.success(`${successCount} documento(s) subido(s) correctamente`);
             setTimeout(() => {
                 handleClose();
-            }, 1500);
+            }, 1200);
         } else {
             toast.error(`${successCount} exitoso(s), ${errorCount} fallido(s)`);
         }
@@ -213,8 +275,10 @@ export default function UploadSalesProyectoDocumentsModal() {
 
     const handleClose = () => {
         setFiles([]);
+        setIsDragActive(false);
         setSelectedSalesProyectoId(undefined);
         setSelectedTransactionId(undefined);
+        setTargetFolderId(undefined);
         onClose();
     };
 
@@ -231,22 +295,19 @@ export default function UploadSalesProyectoDocumentsModal() {
         }
     };
 
-    const formatFileSize = (bytes: number): string => {
-        if (bytes < 1024) return bytes + " B";
-        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-        return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-    };
-
-    const canUpload = selectedSalesProyectoId && selectedTransactionId && files.length > 0 && !isUploading;
-    const pendingCount = files.filter(f => f.status === "pending").length;
+    const pendingCount = files.filter(f => f.status === "pending" || f.status === "error").length;
+    const canUpload = Boolean(selectedSalesProyectoId && pendingCount > 0 && !isUploading);
 
     return (
         <Dialog open={isOpen} onOpenChange={handleClose}>
-            <DialogContent data-square-modal="" className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogContent data-square-modal="" className="max-w-4xl max-h-[90vh] overflow-y-auto rounded-none">
                 <DialogHeader>
                     <DialogTitle className="text-2xl font-normal">Subir Documentos de Ventas</DialogTitle>
                     <DialogDescription>
-                        Sube múltiples documentos a la vez. Puedes personalizar el nombre, descripción y tipo de cada archivo.
+                        Sube múltiples documentos a la vez.
+                        <span className="mt-1 block">
+                            Destino: <span className="font-medium text-foreground">{destinationLabel}</span>
+                        </span>
                     </DialogDescription>
                 </DialogHeader>
 
@@ -261,12 +322,16 @@ export default function UploadSalesProyectoDocumentsModal() {
                             <Select
                                 value={selectedSalesProyectoId}
                                 onValueChange={(value) => {
-                                    setSelectedSalesProyectoId(value as Id<"sales_projects">);
-                                    setSelectedTransactionId(undefined); // Reset transaction when project changes
+                                    const nextId = value as Id<"sales_projects">;
+                                    setSelectedSalesProyectoId(nextId);
+                                    setSelectedTransactionId(undefined);
+                                    if (nextId !== initialSalesProyectoId) {
+                                        setTargetFolderId(undefined);
+                                    }
                                 }}
                                 disabled={isUploading}
                             >
-                                <SelectTrigger id="sales-project-select">
+                                <SelectTrigger id="sales-project-select" className="rounded-none">
                                     <SelectValue placeholder="Selecciona un proyecto" />
                                 </SelectTrigger>
                                 <SelectContent data-square-modal="">
@@ -282,21 +347,26 @@ export default function UploadSalesProyectoDocumentsModal() {
                         {/* Transaction Selection */}
                         <div className="space-y-2">
                             <Label htmlFor="transaction-select">
-                                Transacción <span className="text-destructive">*</span>
+                                Transacción <span className="font-normal text-subtle-foreground">(opcional)</span>
                             </Label>
                             <Select
-                                value={selectedTransactionId}
-                                onValueChange={(value) => setSelectedTransactionId(value as Id<"sales_transacciones">)}
+                                value={selectedTransactionId || "none"}
+                                onValueChange={(value) =>
+                                    setSelectedTransactionId(
+                                        value === "none" ? undefined : (value as Id<"sales_transacciones">),
+                                    )
+                                }
                                 disabled={!selectedSalesProyectoId || isUploading}
                             >
-                                <SelectTrigger id="transaction-select">
+                                <SelectTrigger id="transaction-select" className="rounded-none">
                                     <SelectValue placeholder={
-                                        !selectedSalesProyectoId 
-                                            ? "Primero selecciona un proyecto" 
-                                            : "Selecciona una transacción"
+                                        !selectedSalesProyectoId
+                                            ? "Primero selecciona un proyecto"
+                                            : "Sin transacción"
                                     } />
                                 </SelectTrigger>
                                 <SelectContent data-square-modal="">
+                                    <SelectItem value="none">Sin transacción</SelectItem>
                                     {formattedTransactions.length === 0 ? (
                                         <div className="px-2 py-4 text-sm text-muted-foreground text-center">
                                             No hay transacciones disponibles
@@ -314,22 +384,45 @@ export default function UploadSalesProyectoDocumentsModal() {
                     </div>
 
                     {/* Upload Area */}
-                    <div className="border-2 border-dashed border-border-strong rounded-none p-8 text-center hover:border-border-strong transition-colors">
+                    <div
+                        className={cn(
+                            "rounded-none border-2 border-dashed p-8 text-center transition-colors",
+                            isDragActive
+                                ? "border-foreground bg-background"
+                                : "border-border-strong hover:border-border-strong",
+                        )}
+                        onDragEnter={(event) => {
+                            event.preventDefault();
+                            setIsDragActive(true);
+                        }}
+                        onDragLeave={(event) => {
+                            event.preventDefault();
+                            setIsDragActive(false);
+                        }}
+                        onDragOver={(event) => {
+                            event.preventDefault();
+                            event.dataTransfer.dropEffect = "copy";
+                        }}
+                        onDrop={handleDrop}
+                    >
                         <input
                             ref={fileInputRef}
                             type="file"
                             multiple
                             onChange={handleFileSelect}
                             className="hidden"
-                            accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
+                            accept={DOCUMENT_UPLOAD_RULE.accept}
                         />
                         <Upload className="h-12 w-12 text-subtle-foreground mx-auto mb-4" />
                         <p className="text-sm text-muted-foreground mb-2">
-                            Arrastra archivos aquí o haz clic para seleccionar
+                            {isDragActive
+                                ? "Suelta los archivos para agregarlos"
+                                : "Arrastra archivos aquí o haz clic para seleccionar (máx. 50 MB)"}
                         </p>
                         <Button
                             type="button"
                             variant="outline"
+                            className="rounded-none"
                             onClick={() => fileInputRef.current?.click()}
                             disabled={isUploading}
                         >
@@ -354,7 +447,7 @@ export default function UploadSalesProyectoDocumentsModal() {
                             <div className="space-y-4 max-h-[400px] overflow-y-auto">
                                 {files.map((fileUpload, index) => (
                                     <div
-                                        key={index}
+                                        key={`${fileUpload.file.name}-${fileUpload.file.lastModified}-${index}`}
                                         className={cn(
                                             "border rounded-none p-4 space-y-3",
                                             fileUpload.status === "success" && "bg-success-muted border-success-border",
@@ -374,18 +467,34 @@ export default function UploadSalesProyectoDocumentsModal() {
                                                     </p>
                                                 </div>
                                             </div>
-                                            {fileUpload.status === "pending" && (
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    aria-label={`Quitar ${fileUpload.file.name}`}
-                                                    onClick={() => removeFile(index)}
-                                                    disabled={isUploading}
-                                                >
-                                                    <X className="h-4 w-4" aria-hidden="true" />
-                                                </Button>
-                                            )}
+                                            <div className="flex items-center gap-1">
+                                                {fileUpload.status === "error" && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 rounded-none"
+                                                        onClick={() => void handleRetryFile(index)}
+                                                        disabled={isUploading}
+                                                    >
+                                                        <RotateCcw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                                                        Reintentar
+                                                    </Button>
+                                                )}
+                                                {(fileUpload.status === "pending" || fileUpload.status === "error") && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="rounded-none"
+                                                        aria-label={`Quitar ${fileUpload.file.name}`}
+                                                        onClick={() => removeFile(index)}
+                                                        disabled={isUploading}
+                                                    >
+                                                        <X className="h-4 w-4" aria-hidden="true" />
+                                                    </Button>
+                                                )}
+                                            </div>
                                         </div>
 
                                         {/* Error Message */}
@@ -393,23 +502,23 @@ export default function UploadSalesProyectoDocumentsModal() {
                                             <p className="text-xs text-destructive">{fileUpload.error}</p>
                                         )}
 
-                                        {/* Edit Fields (only for pending files) */}
-                                        {fileUpload.status === "pending" && (
+                                        {/* Edit Fields (only for pending or failed files) */}
+                                        {(fileUpload.status === "pending" || fileUpload.status === "error") && (
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div className="space-y-1">
-                                                    <Label htmlFor={`nombre-${index}`} className="text-xs">
+                                                    <Label htmlFor={`sales-nombre-${index}`} className="text-xs">
                                                         Nombre
                                                     </Label>
                                                     <Input
-                                                        id={`nombre-${index}`}
+                                                        id={`sales-nombre-${index}`}
                                                         value={fileUpload.nombre}
                                                         onChange={(e) => updateFile(index, { nombre: e.target.value })}
                                                         disabled={isUploading}
-                                                        className="h-8 text-sm"
+                                                        className="h-8 rounded-none text-sm"
                                                     />
                                                 </div>
                                                 <div className="space-y-1">
-                                                    <Label htmlFor={`type-${index}`} className="text-xs">
+                                                    <Label htmlFor={`sales-type-${index}`} className="text-xs">
                                                         Tipo
                                                     </Label>
                                                     <Select
@@ -417,7 +526,7 @@ export default function UploadSalesProyectoDocumentsModal() {
                                                         onValueChange={(value) => updateFile(index, { type: value })}
                                                         disabled={isUploading}
                                                     >
-                                                        <SelectTrigger id={`type-${index}`} className="h-8 text-sm">
+                                                        <SelectTrigger id={`sales-type-${index}`} className="h-8 rounded-none text-sm">
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent data-square-modal="">
@@ -430,15 +539,15 @@ export default function UploadSalesProyectoDocumentsModal() {
                                                     </Select>
                                                 </div>
                                                 <div className="col-span-2 space-y-1">
-                                                    <Label htmlFor={`descripcion-${index}`} className="text-xs">
+                                                    <Label htmlFor={`sales-descripcion-${index}`} className="text-xs">
                                                         Descripción
                                                     </Label>
                                                     <Textarea
-                                                        id={`descripcion-${index}`}
+                                                        id={`sales-descripcion-${index}`}
                                                         value={fileUpload.descripcion}
                                                         onChange={(e) => updateFile(index, { descripcion: e.target.value })}
                                                         disabled={isUploading}
-                                                        className="h-16 text-sm resize-none"
+                                                        className="h-16 rounded-none text-sm resize-none"
                                                         placeholder="Descripción opcional"
                                                     />
                                                 </div>
@@ -455,6 +564,7 @@ export default function UploadSalesProyectoDocumentsModal() {
                         <Button
                             type="button"
                             variant="outline"
+                            className="rounded-none"
                             onClick={handleClose}
                             disabled={isUploading}
                         >
@@ -462,6 +572,7 @@ export default function UploadSalesProyectoDocumentsModal() {
                         </Button>
                         <Button
                             type="button"
+                            className="rounded-none"
                             onClick={handleUploadAll}
                             disabled={!canUpload}
                         >

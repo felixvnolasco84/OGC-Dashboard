@@ -22,7 +22,7 @@ export const seedLastWeekPayments = mutation({
     // Get some partidas from the project to create payments for
     const partidas = await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
+      .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyecto_id))
       .collect();
     
     if (partidas.length === 0) {

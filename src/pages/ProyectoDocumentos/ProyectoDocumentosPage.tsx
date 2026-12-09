@@ -1,18 +1,19 @@
 import { BudgetCreationHistory } from "@/components/Presupuesto/BudgetOriginal";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { formatDate as formatDisplayDate } from "@/lib/format";
 import { getDocumentTypeBadgeClass } from "@/lib/document-badges";
+import { DOCUMENT_UPLOAD_RULE, uploadFileToConvexStorage } from "@/lib/attachments";
 import { toast } from "sonner";
 import {
   ChevronLeft,
   ChevronRight,
   Download,
   Edit3,
-  ExternalLink,
+  Eye,
   File,
   FileArchive,
   FileImage,
@@ -21,6 +22,7 @@ import {
   Folder,
   FolderInput,
   FolderOpen,
+  History,
   MoreVertical,
   Search,
   Trash2,
@@ -68,6 +70,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { DocumentAddMenu, DocumentViewToggle } from "@/components/documents/DocumentHeaderControls";
 import { cn } from "@/lib/utils";
 import { MoveLocationDialog } from "@/components/documents/DocumentFolderNavigation";
+import { DocumentPreviewDialog, type PreviewDocumentItem } from "@/components/documents/DocumentPreviewDialog";
+import { DocumentHistoryDialog, type DocumentVersionEntry } from "@/components/documents/DocumentHistoryDialog";
 import { useUploadProyectoDocumentsModal } from "@/hooks/upload-proyecto-documents-modal";
 import { projectDocumentFolders, projectDocumentCounts } from "@/lib/project-document-folders";
 import { useProjectDocumentNavigation } from "@/hooks/project-document-navigation";
@@ -91,6 +95,7 @@ type DocumentItem = {
   descripcion: string;
   type: string;
   size?: number;
+  mime_type?: string;
   url?: string | null;
   folder_id?: FolderId;
   uploaded_at?: number;
@@ -122,21 +127,34 @@ const PAGE_SIZE = 25;
 export default function ProyectoDocumentosPage() {
   const { isAuthenticated } = useConvexAuth();
   const { proyectoId } = useParams<{ proyectoId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const projectId = proyectoId as Id<"desarrollos"> | undefined;
   const uploadModal = useUploadProyectoDocumentsModal();
   const documentNavigation = useProjectDocumentNavigation();
+  const urlFolderParam = searchParams.get("folder") as FolderId | null;
   const currentFolderId =
     documentNavigation.projectId === projectId
       ? documentNavigation.folderId
-      : undefined;
+      : urlFolderParam || undefined;
   const setCurrentFolderId = (folderId?: FolderId) => {
     if (projectId) documentNavigation.setCurrentFolder(projectId, folderId);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (folderId) next.set("folder", folderId);
+        else next.delete("folder");
+        return next;
+      },
+      { replace: true },
+    );
   };
   const dragDepthRef = useRef(0);
   const sidebarActionTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const [searchTerm, setSearchTerm] = useState("");
-  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get("search") || "");
+  const [viewMode, setViewMode] = useState<"list" | "grid">(() =>
+    searchParams.get("view") === "grid" ? "grid" : "list",
+  );
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
@@ -148,6 +166,89 @@ export default function ProyectoDocumentosPage() {
   const [targetFolderId, setTargetFolderId] = useState<string>(ROOT_VALUE);
   const [page, setPage] = useState(1);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [previewState, setPreviewState] = useState<{ open: boolean; index: number }>({
+    open: false,
+    index: 0,
+  });
+  const [historyDocument, setHistoryDocument] = useState<DocumentItem | null>(null);
+  const invalidFolderToastRef = useRef<string | null>(null);
+  const prevUrlFolderRef = useRef<FolderId | null>(urlFolderParam);
+  const hasSyncedInitialUrlFolderRef = useRef(false);
+
+  useEffect(() => {
+    const urlSearch = searchParams.get("search") || "";
+    const urlView: "list" | "grid" = searchParams.get("view") === "grid" ? "grid" : "list";
+    setSearchTerm((current) => (current === urlSearch ? current : urlSearch));
+    setViewMode((current) => (current === urlView ? current : urlView));
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    const prevUrlFolder = prevUrlFolderRef.current;
+    prevUrlFolderRef.current = urlFolderParam;
+
+    if (!hasSyncedInitialUrlFolderRef.current) {
+      hasSyncedInitialUrlFolderRef.current = true;
+      if (urlFolderParam && (documentNavigation.projectId !== projectId || documentNavigation.folderId !== urlFolderParam)) {
+        documentNavigation.setCurrentFolder(projectId, urlFolderParam);
+        return;
+      }
+    }
+
+    if (urlFolderParam !== prevUrlFolder) {
+      if (urlFolderParam) {
+        if (documentNavigation.projectId !== projectId || documentNavigation.folderId !== urlFolderParam) {
+          documentNavigation.setCurrentFolder(projectId, urlFolderParam);
+        }
+      } else if (documentNavigation.projectId === projectId && documentNavigation.folderId) {
+        documentNavigation.setCurrentFolder(projectId, undefined);
+      }
+      return;
+    }
+
+    if (urlFolderParam && documentNavigation.projectId !== projectId) {
+      documentNavigation.setCurrentFolder(projectId, urlFolderParam);
+    } else if (documentNavigation.projectId === projectId) {
+      const navFolder = documentNavigation.folderId;
+      if ((navFolder || null) !== urlFolderParam) {
+        setSearchParams(
+          (prev) => {
+            const next = new URLSearchParams(prev);
+            if (navFolder) next.set("folder", navFolder);
+            else next.delete("folder");
+            return next;
+          },
+          { replace: true },
+        );
+      }
+    }
+  }, [documentNavigation, projectId, setSearchParams, urlFolderParam]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value.trim()) next.set("search", value);
+        else next.delete("search");
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const handleViewModeChange = (mode: "list" | "grid") => {
+    setViewMode(mode);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (mode === "grid") next.set("view", "grid");
+        else next.delete("view");
+        return next;
+      },
+      { replace: true },
+    );
+  };
 
   const proyecto = useQuery(api.desarrollos.getById, projectId ? { id: projectId } : "skip");
   const currentUser = useQuery(api.users.getCurrentUser);
@@ -169,11 +270,30 @@ export default function ProyectoDocumentosPage() {
   );
 
   useEffect(() => {
-    if (projectId && currentFolderId && metadata &&
-        (currentFolderId === metadata.projectRootFolderId || !metadata.folders.some(folder => folder?._id === currentFolderId))) {
-      documentNavigation.setCurrentFolder(projectId, undefined);
+    if (!currentFolderId) {
+      invalidFolderToastRef.current = null;
+      return;
     }
-  }, [currentFolderId, documentNavigation, metadata, projectId]);
+    if (projectId && metadata &&
+        (currentFolderId === metadata.projectRootFolderId || !metadata.folders.some(folder => folder?._id === currentFolderId))) {
+      if (invalidFolderToastRef.current !== currentFolderId) {
+        invalidFolderToastRef.current = currentFolderId;
+        toast.error("No se encontró la carpeta solicitada.");
+      }
+      documentNavigation.setCurrentFolder(projectId, undefined);
+      setSearchParams(
+        (prev) => {
+          if (!prev.has("folder")) return prev;
+          const next = new URLSearchParams(prev);
+          next.delete("folder");
+          return next;
+        },
+        { replace: true },
+      );
+    } else if (metadata) {
+      invalidFolderToastRef.current = null;
+    }
+  }, [currentFolderId, documentNavigation, metadata, projectId, setSearchParams]);
 
   const createFolder = useMutation(api.documentos.createFolder);
   const renameFolder = useMutation(api.documentos.renameFolder);
@@ -182,6 +302,12 @@ export default function ProyectoDocumentosPage() {
   const moveDocument = useMutation(api.documentos.moveDocument);
   const deleteFolder = useMutation(api.documentos.deleteFolder);
   const deleteDocument = useMutation(api.documentos.deleteDocument);
+  const generateUploadUrl = useMutation(api.documentos.generateUploadUrl);
+  const replaceDocumentFile = useMutation(api.documentos.replaceDocumentFile);
+  const historyRows = useQuery(
+    api.documentos.getDocumentHistory,
+    historyDocument ? { documento_id: historyDocument._id } : "skip",
+  );
 
   useEffect(() => {
     const closeMenu = () => setContextMenu(null);
@@ -208,6 +334,28 @@ export default function ProyectoDocumentosPage() {
     [metadata?.folders, metadata?.projectRootFolderId],
   );
   const documentos = (documentosPage?.documents || []) as DocumentItem[];
+  const previewItems = useMemo<PreviewDocumentItem[]>(
+    () =>
+      documentos.map((doc) => ({
+        id: doc._id,
+        name: doc.nombre,
+        url: doc.url,
+        mimeType: doc.mime_type,
+        type: doc.type,
+        size: doc.size,
+        subtitle: doc.descripcion || undefined,
+      })),
+    [documentos],
+  );
+  const canEditDocuments =
+    Boolean(currentUser?.role) &&
+    currentUser?.role !== "viewer" &&
+    currentUser?.role !== "almacenista";
+
+  const openDocumentPreview = (docId: DocumentId) => {
+    const index = documentos.findIndex((item) => item._id === docId);
+    setPreviewState({ open: true, index: Math.max(0, index) });
+  };
 
   const folderById = useMemo(() => new Map(folders.map((folder) => [folder._id, folder])), [folders]);
   const currentFolder = currentFolderId ? folderById.get(currentFolderId) : undefined;
@@ -520,7 +668,11 @@ export default function ProyectoDocumentosPage() {
       )}
       <header className={cn(styles.section, styles.header, "border-b border-border")}>
         {currentFolder && (
-          <nav aria-label="Ruta de carpetas" className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+          <nav
+            aria-label="Ruta de carpetas"
+            data-viewer-readonly-allow="true"
+            className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"
+          >
             <button
               type="button"
               className="shrink-0 hover:text-foreground"
@@ -549,6 +701,7 @@ export default function ProyectoDocumentosPage() {
         <div className={styles.addAction}>
           <DocumentAddMenu
             dialogOpen={folderDialogOpen || uploadModal.isOpen}
+            disabled={!canEditDocuments}
             onNewFolder={() => {
               setDraftName("");
               setFolderDialogParentId(undefined);
@@ -559,18 +712,18 @@ export default function ProyectoDocumentosPage() {
         </div>
 
         <div className={styles.filters}>
-          <div className={cn(styles.search, "relative min-w-0")}>
+          <div className={cn(styles.search, "relative min-w-0")} data-viewer-readonly-allow="true">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
+              onChange={(event) => handleSearchChange(event.target.value)}
               aria-label="Buscar por nombre, tipo o descripción"
               placeholder="Buscar documentos"
               className="h-12 rounded-none border-border-strong pl-10"
             />
           </div>
 
-          <DocumentViewToggle viewMode={viewMode} onViewModeChange={setViewMode} />
+          <DocumentViewToggle viewMode={viewMode} onViewModeChange={handleViewModeChange} />
           <Badge variant="outline" className="ml-auto rounded-none bg-muted px-2 py-1 text-center">
             Total: {documentosPage?.total || 0}
           </Badge>
@@ -599,6 +752,8 @@ export default function ProyectoDocumentosPage() {
                   transaccionesById={transaccionesById}
                   folderItemCount={folderItemCount}
                   onOpenFolder={setCurrentFolderId}
+                  onPreviewDocument={openDocumentPreview}
+                  onOpenHistory={(doc) => setHistoryDocument(doc)}
                   onContextMenu={openContextMenu}
                   onRename={startRename}
                   onMove={startMove}
@@ -611,6 +766,8 @@ export default function ProyectoDocumentosPage() {
                   documents={documentos}
                   transaccionesById={transaccionesById}
                   onOpenFolder={setCurrentFolderId}
+                  onPreviewDocument={openDocumentPreview}
+                  onOpenHistory={(doc) => setHistoryDocument(doc)}
                   onContextMenu={openContextMenu}
                   onRename={startRename}
                   onMove={startMove}
@@ -643,11 +800,19 @@ export default function ProyectoDocumentosPage() {
             onOpen={() => {
               if (contextMenu.target.kind === "folder") {
                 setCurrentFolderId(contextMenu.target.item._id);
-              } else if (contextMenu.target.item.url) {
-                window.open(contextMenu.target.item.url, "_blank");
+              } else {
+                openDocumentPreview(contextMenu.target.item._id);
               }
               setContextMenu(null);
             }}
+            onHistory={
+              contextMenu.target.kind === "document"
+                ? () => {
+                    setHistoryDocument(contextMenu.target.item as DocumentItem);
+                    setContextMenu(null);
+                  }
+                : undefined
+            }
             onRename={() => startRename(contextMenu.target)}
             onMove={() => startMove(contextMenu.target)}
             onDelete={() => requestDelete(contextMenu.target)}
@@ -758,6 +923,72 @@ export default function ProyectoDocumentosPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <DocumentPreviewDialog
+        open={previewState.open}
+        onOpenChange={(open) => setPreviewState((prev) => ({ ...prev, open }))}
+        items={previewItems}
+        initialIndex={previewState.index}
+      />
+
+      {historyDocument && (
+        <DocumentHistoryDialog
+          open={Boolean(historyDocument)}
+          onOpenChange={(open) => {
+            if (!open) setHistoryDocument(null);
+          }}
+          title={historyDocument.nombre}
+          subtitle="Historial de versiones y reemplazo de archivo"
+          currentFile={{
+            name: historyDocument.nombre,
+            url: historyDocument.url,
+            mimeType: historyDocument.mime_type,
+            typeLabel: historyDocument.type,
+            size: historyDocument.size,
+            updatedAt: historyDocument.uploaded_at || historyDocument._creationTime,
+          }}
+          versions={
+            historyRows
+              ? (historyRows.map((entry) => ({
+                  id: entry._id,
+                  name: entry.nombre,
+                  url: entry.url,
+                  mimeType: entry.mime_type,
+                  typeLabel: entry.type,
+                  size: entry.size,
+                  replacedAt: entry.replaced_at,
+                  replacedByName: entry.replaced_by_name,
+                })) as DocumentVersionEntry[])
+              : undefined
+          }
+          canReplace={canEditDocuments}
+          onReplaceFile={async ({ file }) => {
+            const { storageId, contentType } = await uploadFileToConvexStorage(
+              file,
+              () => generateUploadUrl(),
+              DOCUMENT_UPLOAD_RULE,
+            );
+            await replaceDocumentFile({
+              id: historyDocument._id,
+              storage_id: storageId,
+              nombre: file.name,
+              size: file.size,
+              mime_type: contentType,
+            });
+            setHistoryDocument((current) =>
+              current
+                ? {
+                    ...current,
+                    nombre: file.name,
+                    size: file.size,
+                    mime_type: contentType,
+                    uploaded_at: Date.now(),
+                  }
+                : null,
+            );
+          }}
+        />
+      )}
     </div>
     </TooltipProvider>
   );
@@ -769,6 +1000,8 @@ function DocumentListView({
   transaccionesById,
   folderItemCount,
   onOpenFolder,
+  onPreviewDocument,
+  onOpenHistory,
   onContextMenu,
   onRename,
   onMove,
@@ -780,6 +1013,8 @@ function DocumentListView({
   transaccionesById: Map<string, TransaccionItem>;
   folderItemCount: Map<string, number>;
   onOpenFolder: (id: FolderId) => void;
+  onPreviewDocument: (id: DocumentId) => void;
+  onOpenHistory: (doc: DocumentItem) => void;
   onContextMenu: (event: React.MouseEvent, target: MenuTarget) => void;
   onRename: (target: MenuTarget) => void;
   onMove: (target: MenuTarget) => void;
@@ -818,6 +1053,7 @@ function DocumentListView({
               <td role="cell" className={styles.name}>
                 <button
                   type="button"
+                  data-viewer-readonly-allow="true"
                   className="flex min-w-0 items-center gap-3 text-left"
                   onClick={() => onOpenFolder(folder._id)}
                 >
@@ -866,8 +1102,9 @@ function DocumentListView({
                     <div className="min-w-0">
                       <button
                         type="button"
+                        data-viewer-readonly-allow="true"
                         className="text-left text-sm font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
-                        onClick={() => doc.url && window.open(doc.url, "_blank")}
+                        onClick={() => onPreviewDocument(doc._id)}
                       >
                         {doc.nombre}
                       </button>
@@ -896,17 +1133,19 @@ function DocumentListView({
                           type="button"
                           size="iconLg"
                           variant="ghost"
+                          data-viewer-readonly-allow="true"
                           aria-label={`Ver ${doc.nombre}`}
                           className={styles.iconAction}
-                          title={`Ver ${doc.nombre}`}
-                          onClick={() => window.open(doc.url!, "_blank")}
+                          title={`Vista previa de ${doc.nombre}`}
+                          onClick={() => onPreviewDocument(doc._id)}
                         >
-                          <ExternalLink className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                          <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                         </Button>
                         <Button
                           type="button"
                           size="iconLg"
                           variant="ghost"
+                          data-viewer-readonly-allow="true"
                           aria-label={`Descargar ${doc.nombre}`}
                           className={styles.iconAction}
                           title="Descargar documento"
@@ -918,6 +1157,7 @@ function DocumentListView({
                     )}
                     <RowActions
                       target={{ kind: "document", item: doc }}
+                      onHistory={() => onOpenHistory(doc)}
                       onRename={onRename}
                       onMove={onMove}
                       onDelete={onDelete}
@@ -951,6 +1191,8 @@ function DocumentGridView({
   documents,
   transaccionesById,
   onOpenFolder,
+  onPreviewDocument,
+  onOpenHistory,
   onContextMenu,
   onRename,
   onMove,
@@ -961,6 +1203,8 @@ function DocumentGridView({
   documents: DocumentItem[];
   transaccionesById: Map<string, TransaccionItem>;
   onOpenFolder: (id: FolderId) => void;
+  onPreviewDocument: (id: DocumentId) => void;
+  onOpenHistory: (doc: DocumentItem) => void;
   onContextMenu: (event: React.MouseEvent, target: MenuTarget) => void;
   onRename: (target: MenuTarget) => void;
   onMove: (target: MenuTarget) => void;
@@ -976,7 +1220,7 @@ function DocumentGridView({
           onContextMenu={(event) => onContextMenu(event, { kind: "folder", item: folder })}
         >
           <div className="mb-2 flex items-center justify-between">
-            <Folder className="h-8 w-8 fill-gray-700 text-foreground" />
+            <Folder className="h-8 w-8 fill-muted-foreground text-foreground" />
             <div className="relative z-[1]">
               <RowActions
                 target={{ kind: "folder", item: folder }}
@@ -988,6 +1232,7 @@ function DocumentGridView({
           </div>
           <button
             type="button"
+            data-viewer-readonly-allow="true"
             className="block text-left font-medium text-foreground after:absolute after:inset-0 [overflow-wrap:anywhere]"
             onClick={() => onOpenFolder(folder._id)}
           >
@@ -1015,16 +1260,18 @@ function DocumentGridView({
                       type="button"
                       size="iconLg"
                       variant="ghost"
+                      data-viewer-readonly-allow="true"
                       aria-label={`Ver ${doc.nombre}`}
-                      title={`Ver ${doc.nombre}`}
-                      onClick={() => window.open(doc.url!, "_blank")}
+                      title={`Vista previa de ${doc.nombre}`}
+                      onClick={() => onPreviewDocument(doc._id)}
                     >
-                      <ExternalLink className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                      <Eye className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                     </Button>
                     <Button
                       type="button"
                       size="iconLg"
                       variant="ghost"
+                      data-viewer-readonly-allow="true"
                       aria-label={`Descargar ${doc.nombre}`}
                       title="Descargar documento"
                       onClick={() => onDownload(doc.url!, doc.nombre)}
@@ -1035,6 +1282,7 @@ function DocumentGridView({
                 )}
                 <RowActions
                   target={{ kind: "document", item: doc }}
+                  onHistory={() => onOpenHistory(doc)}
                   onRename={onRename}
                   onMove={onMove}
                   onDelete={onDelete}
@@ -1043,8 +1291,9 @@ function DocumentGridView({
             </div>
             <button
               type="button"
+              data-viewer-readonly-allow="true"
               className="text-left font-medium text-foreground [overflow-wrap:anywhere] hover:underline"
-              onClick={() => doc.url && window.open(doc.url, "_blank")}
+              onClick={() => onPreviewDocument(doc._id)}
             >
               {doc.nombre}
             </button>
@@ -1073,11 +1322,13 @@ function DocumentGridView({
 
 function RowActions({
   target,
+  onHistory,
   onRename,
   onMove,
   onDelete,
 }: {
   target: MenuTarget;
+  onHistory?: () => void;
   onRename: (target: MenuTarget) => void;
   onMove: (target: MenuTarget) => void;
   onDelete: (target: MenuTarget) => void;
@@ -1095,6 +1346,12 @@ function RowActions({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="rounded-none">
+        {onHistory && target.kind === "document" && (
+          <DropdownMenuItem onClick={onHistory}>
+            <History className="h-4 w-4" />
+            Historial y reemplazo
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={() => onRename(target)}>
           <Edit3 className="h-4 w-4" />
           Renombrar
@@ -1116,12 +1373,14 @@ function RowActions({
 function ActionCommand({
   target,
   onOpen,
+  onHistory,
   onRename,
   onMove,
   onDelete,
 }: {
   target: MenuTarget;
   onOpen: () => void;
+  onHistory?: () => void;
   onRename: () => void;
   onMove: () => void;
   onDelete: () => void;
@@ -1131,9 +1390,15 @@ function ActionCommand({
       <CommandList>
         <CommandGroup heading={target.kind === "folder" ? "Carpeta" : "Documento"}>
           <CommandItem onSelect={onOpen}>
-            {target.kind === "folder" ? <FolderOpen /> : <Download />}
-            {target.kind === "folder" ? "Abrir" : "Abrir archivo"}
+            {target.kind === "folder" ? <FolderOpen /> : <Eye />}
+            {target.kind === "folder" ? "Abrir" : "Vista previa"}
           </CommandItem>
+          {onHistory && target.kind === "document" && (
+            <CommandItem onSelect={onHistory}>
+              <History />
+              Historial y reemplazo
+            </CommandItem>
+          )}
           <CommandItem onSelect={onRename}>
             <Edit3 />
             Cambiar nombre
@@ -1176,7 +1441,11 @@ function PaginationControls({
   const pages = getPaginationPages(page, totalPages);
 
   return (
-    <nav aria-label="Paginación de documentos" className="mt-4 flex flex-wrap items-center justify-between gap-2 border border-border px-3 py-2 text-sm text-muted-foreground">
+    <nav
+      aria-label="Paginación de documentos"
+      data-viewer-readonly-allow="true"
+      className="mt-4 flex flex-wrap items-center justify-between gap-2 border border-border px-3 py-2 text-sm text-muted-foreground"
+    >
       <span>
         Mostrando {firstItem}-{lastItem} de {total} documentos
       </span>

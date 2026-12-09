@@ -31,4 +31,12 @@ crons.daily(
   {},
 );
 
+// 07:05 America/Mexico_City.
+crons.daily(
+  "send rfi due-date notifications",
+  { hourUTC: 13, minuteUTC: 5 },
+  convexInternal.rfiNotifications.scanDueRfiNotifications,
+  {},
+);
+
 export default crons;

@@ -9,9 +9,17 @@ import {
 import { ConvexError } from "convex/values";
 import { Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import MentionText from "@/components/mentions/MentionText";
+import MentionTextarea from "@/components/mentions/MentionTextarea";
+import {
+  storedMentionsToDrafts,
+  trimMentionDraft,
+  type CommentMentionDraft,
+  type MentionableUser,
+  type StoredMention,
+} from "@/components/mentions/mentionTypes";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -37,8 +45,14 @@ export type CommentRecord = {
   start?: string;
   finish?: string;
   canManage: boolean;
+  mentionedUsers?: StoredMention[];
 };
-export type CommentDraft = { text: string; start: string; finish: string };
+export type CommentDraft = {
+  text: string;
+  start: string;
+  finish: string;
+  mentions: CommentMentionDraft[];
+};
 export type CommentExitGuard = MutableRefObject<
   ((action: () => void) => void) | null
 >;
@@ -48,9 +62,14 @@ type Props = {
   available: boolean | undefined;
   online: boolean;
   canCreate: boolean;
+  mentionableUsers?: MentionableUser[];
   dated?: boolean;
   dark?: boolean;
   defaultComposer?: boolean;
+  compact?: boolean;
+  squareModal?: boolean;
+  description?: string;
+  deleteNotice?: string;
   programStart?: string;
   programFinish?: string;
   exitGuard?: CommentExitGuard;
@@ -62,16 +81,35 @@ type Props = {
   ) => Promise<unknown>;
   onDelete: (original: CommentRecord, operationId: string) => Promise<unknown>;
 };
-const emptyDraft = (): CommentDraft => ({ text: "", start: "", finish: "" });
+const emptyDraft = (): CommentDraft => ({
+  text: "",
+  start: "",
+  finish: "",
+  mentions: [],
+});
 const recordDraft = (record: CommentRecord): CommentDraft => ({
   text: record.text,
   start: programDate(record.start) ?? "",
   finish: programDate(record.finish) ?? "",
+  mentions: storedMentionsToDrafts(record.text, record.mentionedUsers),
 });
+const sameMentions = (
+  a: CommentMentionDraft[],
+  b: CommentMentionDraft[],
+) =>
+  a.length === b.length &&
+  a.every(
+    (item, index) =>
+      item.user_id === b[index].user_id &&
+      item.start === b[index].start &&
+      item.end === b[index].end &&
+      item.label === b[index].label,
+  );
 const sameDraft = (a: CommentDraft, b: CommentDraft) =>
   a.text.trim() === b.text.trim() &&
   a.start === b.start &&
-  a.finish === b.finish;
+  a.finish === b.finish &&
+  sameMentions(a.mentions, b.mentions);
 const displayDate = (value?: string) =>
   programDate(value)?.split("-").reverse().join("/") ?? value ?? "";
 function errorMessage(error: unknown) {
@@ -91,9 +129,14 @@ export default function CommentThread({
   available,
   online,
   canCreate,
+  mentionableUsers,
   dated = false,
   dark = false,
   defaultComposer = false,
+  compact = false,
+  squareModal = false,
+  description,
+  deleteNotice,
   programStart,
   programFinish,
   exitGuard,
@@ -229,7 +272,12 @@ export default function CommentThread({
   };
   const save = () => {
     if (!maySave || validation || !dirty) return;
-    const payload = { ...draft, text: draft.text.trim() };
+    const trimmed = trimMentionDraft(draft.text, draft.mentions);
+    const payload: CommentDraft = {
+      ...draft,
+      text: trimmed.text,
+      mentions: trimmed.mentions,
+    };
     if (mode === "edit" && original)
       void run(
         JSON.stringify(["edit", original.id, original.revision, payload]),
@@ -268,14 +316,15 @@ export default function CommentThread({
 
   return (
     <div
-      className={`min-h-0 flex-1 space-y-4 overflow-y-auto p-4 ${dark ? "text-on-color" : "text-foreground"}`}
+      className={`min-h-0 flex-1 space-y-4 overflow-y-auto ${compact ? "p-0" : "p-4"} ${dark ? "text-on-color" : "text-foreground"}`}
     >
       <p className={`break-words text-sm ${subdued}`}>
         <strong>{destination}</strong>
         <br />
-        {dated
-          ? "El rango sitúa el comentario en el Gantt. Los futuros PDF con avisos incluirán los comentarios del programa."
-          : "Conversación de esta fotografía."}
+        {description ??
+          (dated
+            ? "El rango sitúa el comentario en el Gantt. Los futuros PDF con avisos incluirán los comentarios del programa."
+            : "Conversación de esta fotografía.")}
       </p>
       <div ref={status} tabIndex={-1} className="focus:outline-none">
         {feedback && (
@@ -329,7 +378,11 @@ export default function CommentThread({
                 Actual · {original.author || "Autor no registrado"}
               </p>
               <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words">
-                {original.text}
+                <MentionText
+                  text={original.text}
+                  mentionedUsers={original.mentionedUsers}
+                  dark={dark}
+                />
               </p>
               {dated && (
                 <p>
@@ -349,7 +402,11 @@ export default function CommentThread({
               <p role="alert">El comentario cambió mientras lo editabas.</p>
               <p className="font-medium">Versión actualizada</p>
               <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words">
-                {current.text}
+                <MentionText
+                  text={current.text}
+                  mentionedUsers={current.mentionedUsers}
+                  dark={dark}
+                />
               </p>
               {dated && (
                 <p>
@@ -381,16 +438,24 @@ export default function CommentThread({
             <Label htmlFor={`${id}-text`}>
               {original ? "Texto propuesto" : "Comentario"}
             </Label>
-            <Textarea
-              ref={textarea}
+            <MentionTextarea
+              textareaRef={textarea}
               id={`${id}-text`}
-              aria-describedby={`${id}-validation`}
+              ariaDescribedBy={`${id}-validation`}
               value={draft.text}
+              mentions={draft.mentions}
+              mentionableUsers={mentionableUsers}
               disabled={busy}
               variant={dark ? "darkEdit" : "plain"}
+              dark={dark}
               rows={4}
-              onChange={(event) =>
-                setDraft((value) => ({ ...value, text: event.target.value }))
+              showHint
+              onChange={(nextText, nextMentions) =>
+                setDraft((value) => ({
+                  ...value,
+                  text: nextText,
+                  mentions: nextMentions,
+                }))
               }
             />
             <p className={`text-xs ${subdued}`}>
@@ -547,7 +612,13 @@ export default function CommentThread({
                   </div>
                 )}
               </div>
-              <p className="whitespace-pre-wrap break-words">{record.text}</p>
+              <p className="whitespace-pre-wrap break-words">
+                <MentionText
+                  text={record.text}
+                  mentionedUsers={record.mentionedUsers}
+                  dark={dark}
+                />
+              </p>
               {dated && (
                 <p className={`text-xs ${subdued}`}>
                   {displayDate(record.start)} → {displayDate(record.finish)}
@@ -564,6 +635,7 @@ export default function CommentThread({
         }}
       >
         <AlertDialogContent
+          {...(squareModal ? { "data-square-modal": "" } : {})}
           data-comment-confirm="true"
           overlayClassName="z-[60]"
           className="z-[70]"
@@ -575,10 +647,11 @@ export default function CommentThread({
           <AlertDialogHeader>
             <AlertDialogTitle>¿Eliminar este comentario?</AlertDialogTitle>
             <AlertDialogDescription>
-              Se eliminará de {destination}.
-              {dated
-                ? " Su marcador desaparecerá del Gantt y de futuros PDF que incluyan comentarios."
-                : " La fotografía, su descripción y el reporte se conservan."}{" "}
+              Se eliminará de {destination}.{" "}
+              {deleteNotice ??
+                (dated
+                  ? "Su marcador desaparecerá del Gantt y de futuros PDF que incluyan comentarios."
+                  : "La fotografía, su descripción y el reporte se conservan.")}{" "}
               Esta acción no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -589,7 +662,10 @@ export default function CommentThread({
                 {new Date(deleting.createdAt).toLocaleString("es-MX")}
               </p>
               <p className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words">
-                {deleting.text}
+                <MentionText
+                  text={deleting.text}
+                  mentionedUsers={deleting.mentionedUsers}
+                />
               </p>
               {dated && (
                 <p>
@@ -650,6 +726,7 @@ export default function CommentThread({
         }}
       >
         <AlertDialogContent
+          {...(squareModal ? { "data-square-modal": "" } : {})}
           overlayClassName="z-[60]"
           className="z-[70]"
           onCloseAutoFocus={restoreFocus}
@@ -658,7 +735,8 @@ export default function CommentThread({
             <AlertDialogTitle>¿Descartar el borrador?</AlertDialogTitle>
             <AlertDialogDescription>
               Hay cambios sin publicar o guardar en {destination}. Descartarlos
-              perderá el texto y las fechas que estás editando.
+              perderá {dated ? "el texto y las fechas" : "el texto"} que estás
+              editando.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">

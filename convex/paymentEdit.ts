@@ -15,6 +15,9 @@ import { reportDateIso } from "./indirectosRules";
 import { summarizeProjectPaymentRecords } from "./desarrollos";
 import { FEE_CONCEPT_CALCULATION_VERSION } from "./feeConceptRules";
 import { getTransactionConcept } from "./transactionConcept";
+import { countTransactionCurrencies } from "./functions";
+import { mapReadBatches } from "./queryReads";
+import { diffFields, recordEntityHistory } from "./changeHistory";
 
 export const editFields = {
   concepto_adicional: v.optional(v.string()),
@@ -73,16 +76,21 @@ export async function loadEditContext(ctx: ReadCtx, id: Id<"transacciones">) {
 export type PaymentEditContext = Awaited<ReturnType<typeof loadEditContext>>;
 
 async function loadRecords(ctx: ReadCtx, project: Doc<"desarrollos">) {
-  const partidas = await ctx.db.query("partidas").withIndex("by_proyecto", q => q.eq("proyecto", project._id)).take(LIMIT + 1);
+  const partidas = await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", project._id)).take(LIMIT + 1);
   const transactions = await ctx.db.query("transacciones").withIndex("by_proyecto", q => q.eq("proyecto", project._id)).take(LIMIT + 1);
   let count = partidas.length + transactions.length;
   if (count > LIMIT) throw new Error(CAPACITY);
   const pagos: Doc<"pagos">[] = [];
-  for (const t of transactions) {
-    const rows = await ctx.db.query("pagos").withIndex("by_transaccion", q => q.eq("transaccion_id", t._id)).take(LIMIT - count + 1);
-    count += rows.length;
-    if (count > LIMIT) throw new Error(CAPACITY);
-    pagos.push(...rows);
+  for (let offset = 0; offset < transactions.length; offset += 32) {
+    const batch = transactions.slice(offset, offset + 32);
+    const groups = await mapReadBatches(batch, t =>
+      ctx.db.query("pagos").withIndex("by_transaccion", q => q.eq("transaccion_id", t._id)).take(LIMIT - count + 1)
+    );
+    for (const rows of groups) {
+      count += rows.length;
+      if (count > LIMIT) throw new Error(CAPACITY);
+      pagos.push(...rows);
+    }
   }
   return { partidas, transactions, pagos };
 }
@@ -234,7 +242,7 @@ export async function preparePaymentEdit(ctx: ReadCtx, draft: PaymentEditDraft) 
 export type PaymentEditReview = Awaited<ReturnType<typeof preparePaymentEdit>>["review"];
 
 export async function applyPaymentEdit(ctx: MutationCtx, draft: PaymentEditDraft, expectedScope?: string, expectedSource?: string) {
-  await assertCanWrite(ctx);
+  const actor = await assertCanWrite(ctx);
   const prepared = await preparePaymentEdit(ctx, draft);
   if (expectedSource !== undefined && expectedSource !== prepared.context.source) throw new Error("La transacción cambió. Actualiza y revisa los cambios antes de guardar.");
   if (expectedScope !== undefined && expectedScope !== prepared.review.expectedScope) throw new Error("El impacto cambió mientras lo revisabas. Actualiza la revisión antes de guardar.");
@@ -246,9 +254,60 @@ export async function applyPaymentEdit(ctx: MutationCtx, draft: PaymentEditDraft
     await updateProviderStatsForTransactionChange(ctx, prepared.context.transaction, prepared.effective);
   }
   if (Object.keys(prepared.patch).length) await ctx.db.patch(draft.id, prepared.patch);
+  const fieldChanges = diffFields(
+    prepared.context.transaction,
+    prepared.effective,
+    [
+      "concepto_adicional",
+      "proveedor_id",
+      "payment_account_id",
+      "fecha",
+      "tipo_pago",
+      "moneda",
+      "tipo_cambio",
+      "status",
+      "categoria",
+      "banco",
+      "tarjeta",
+      "numero_cuenta",
+      "clabe",
+      "numero_transferencia",
+      "codigo_referencia",
+      "factura",
+      "comprobante",
+      "monto_total",
+    ],
+  );
+  const itemChanges = prepared.changedItems.map((changedItem) => {
+    const beforeItem = prepared.context.lineItems.find((item) => item._id === changedItem._id);
+    const label = beforeItem?.label || beforeItem?.concepto || "Concepto";
+    return {
+      field: `concepto:${label}`,
+      old_value: beforeItem ? String(beforeItem.monto) : undefined,
+      new_value: String(changedItem.monto),
+    };
+  });
+  const allChanges = [...fieldChanges, ...itemChanges];
+  await recordEntityHistory(ctx, {
+    entity_type: "transaccion",
+    entity_id: String(draft.id),
+    entity_label:
+      prepared.effective.factura ||
+      prepared.effective.codigo_referencia ||
+      prepared.effective.categoria ||
+      "Transacción",
+    proyecto: prepared.project._id,
+    action: allChanges.length === 1 && allChanges[0].field === "status" ? "status_changed" : "updated",
+    changes: allChanges,
+    actor,
+  });
   if (prepared.financial) {
     for (const p of prepared.afterRecords.partidas) if (prepared.affected.has(p._id)) await ctx.db.patch(p._id, { pagado: p.pagado, por_gastar: p.por_gastar });
-    await ctx.db.patch(prepared.project._id, { moneda_principal: prepared.afterProject.moneda_principal, honorarios_monto: prepared.afterProject.honorarios_monto });
+    await ctx.db.patch(prepared.project._id, {
+      moneda_principal: prepared.afterProject.moneda_principal,
+      honorarios_monto: prepared.afterProject.honorarios_monto,
+      ...(prepared.patch.moneda !== undefined ? { moneda_counts: countTransactionCurrencies(prepared.afterRecords.transactions) } : {}),
+    });
     const { presupuesto_original, presupuesto_aprobado, gasto_total, por_gastar } = prepared.review.afterBudget;
     const metrics = { presupuesto_original, presupuesto_aprobado, gasto_total, por_gastar };
     const existing = await ctx.db.query("meticas_presupuesto").withIndex("by_proyecto", q => q.eq("proyecto", prepared.project._id)).first();

@@ -2,17 +2,38 @@ import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { commentError } from "./commentRules";
 
+export type CommentOperationScope =
+  | Id<"desarrollos">
+  | { proyecto?: Id<"desarrollos">; organizationId?: string };
+
+function normalizeCommentScope(scope: CommentOperationScope): {
+  proyecto?: Id<"desarrollos">;
+  scopeKey: string;
+} {
+  if (typeof scope === "string") {
+    return { proyecto: scope, scopeKey: `project:${scope}` };
+  }
+  if (scope.proyecto) {
+    return { proyecto: scope.proyecto, scopeKey: `project:${scope.proyecto}` };
+  }
+  if (scope.organizationId) {
+    return { scopeKey: `org:${scope.organizationId}` };
+  }
+  return { scopeKey: "global" };
+}
+
 // Receipts survive physical deletion. They are not comment history or an offline queue.
 export async function commentOperation(
   ctx: MutationCtx,
   userId: Id<"users">,
-  projectId: Id<"desarrollos">,
+  scope: CommentOperationScope,
   operationId: string,
   fingerprint: string,
   apply: () => Promise<string>,
 ) {
   if (!/^[\w-]{10,100}$/.test(operationId))
     commentError("INVALID", "La operación de comentario no es válida.");
+  const { proyecto, scopeKey } = normalizeCommentScope(scope);
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(fingerprint),
@@ -27,8 +48,11 @@ export async function commentOperation(
     )
     .unique();
   if (previous) {
+    const previousScopeKey =
+      previous.scope_key ??
+      (previous.proyecto ? `project:${previous.proyecto}` : "global");
     if (
-      previous.proyecto !== projectId ||
+      previousScopeKey !== scopeKey ||
       previous.fingerprint !== requestHash
     ) {
       commentError("INVALID", "Esta operación corresponde a otra solicitud.");
@@ -38,7 +62,8 @@ export async function commentOperation(
   const resultId = await apply();
   await ctx.db.insert("comment_operation_receipts", {
     user_id: userId,
-    proyecto: projectId,
+    ...(proyecto ? { proyecto } : {}),
+    scope_key: scopeKey,
     operation_id: operationId,
     fingerprint: requestHash,
     result_id: resultId,

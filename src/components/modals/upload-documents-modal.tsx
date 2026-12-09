@@ -26,8 +26,15 @@ import {
     X,
     CheckCircle2,
     Loader2,
+    RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+    DOCUMENT_UPLOAD_RULE,
+    formatFileSize,
+    uploadFileToConvexStorage,
+    validateAttachmentFiles,
+} from "@/lib/attachments";
 import { toast } from "sonner";
 import { Id } from "../../../convex/_generated/dataModel";
 
@@ -52,7 +59,13 @@ const DOCUMENT_TYPES = [
 ];
 
 export default function UploadDocumentsModal() {
-    const { isOpen, onClose, transactionId: initialTransactionId, projectId: initialProjectId } = useUploadDocumentsModal();
+    const {
+        isOpen,
+        onClose,
+        transactionId: initialTransactionId,
+        projectId: initialProjectId,
+        folderId,
+    } = useUploadDocumentsModal();
     const fileInputRef = useRef<HTMLInputElement>(null);
     
     const [files, setFiles] = useState<FileUpload[]>([]);
@@ -94,7 +107,17 @@ export default function UploadDocumentsModal() {
         const selectedFiles = event.target.files;
         if (!selectedFiles) return;
 
-        const newFiles: FileUpload[] = Array.from(selectedFiles).map(file => ({
+        const { valid, rejected } = validateAttachmentFiles(
+            Array.from(selectedFiles),
+            DOCUMENT_UPLOAD_RULE,
+        );
+        if (rejected.length > 0) {
+            toast.error("Algunos archivos fueron rechazados", {
+                description: rejected.map((entry) => `${entry.file.name}: ${entry.reason}`).join(" "),
+            });
+        }
+
+        const newFiles: FileUpload[] = valid.map(file => ({
             file,
             nombre: file.name,
             descripcion: "",
@@ -102,8 +125,10 @@ export default function UploadDocumentsModal() {
             status: "pending" as const,
         }));
 
-        setFiles(prev => [...prev, ...newFiles]);
-        
+        if (newFiles.length > 0) {
+            setFiles(prev => [...prev, ...newFiles]);
+        }
+
         // Reset input
         if (fileInputRef.current) {
             fileInputRef.current.value = "";
@@ -122,39 +147,29 @@ export default function UploadDocumentsModal() {
 
     const uploadSingleFile = async (fileUpload: FileUpload, index: number): Promise<boolean> => {
         if (!selectedTransactionId || !selectedProjectId) {
-            updateFile(index, { status: "error", error: "Missing transaction or project ID" });
+            updateFile(index, { status: "error", error: "Selecciona un proyecto y una transacción" });
             return false;
         }
 
         try {
-            updateFile(index, { status: "uploading" });
+            updateFile(index, { status: "uploading", error: undefined });
 
-            // Step 1: Generate upload URL
-            const uploadUrl = await generateUploadUrl();
+            const { storageId, contentType } = await uploadFileToConvexStorage(
+                fileUpload.file,
+                () => generateUploadUrl(),
+                DOCUMENT_UPLOAD_RULE,
+            );
 
-            // Step 2: Upload file to Convex storage
-            const result = await fetch(uploadUrl, {
-                method: "POST",
-                headers: { "Content-Type": fileUpload.file.type },
-                body: fileUpload.file,
-            });
-
-            if (!result.ok) {
-                throw new Error("Failed to upload file");
-            }
-
-            const { storageId } = await result.json();
-
-            // Step 3: Save metadata to database
             await createDocument({
                 nombre: fileUpload.nombre,
                 descripcion: fileUpload.descripcion,
                 storage_id: storageId,
                 type: fileUpload.type,
                 size: fileUpload.file.size,
-                mime_type: fileUpload.file.type || undefined,
+                mime_type: contentType,
                 proyecto: selectedProjectId,
                 transaccion_id: selectedTransactionId,
+                folder_id: folderId,
             });
 
             updateFile(index, { status: "success" });
@@ -167,6 +182,14 @@ export default function UploadDocumentsModal() {
             });
             return false;
         }
+    };
+
+    const handleRetryFile = async (index: number) => {
+        const target = files[index];
+        if (!target || isUploading) return;
+        setIsUploading(true);
+        await uploadSingleFile(target, index);
+        setIsUploading(false);
     };
 
     const handleUploadAll = async () => {
@@ -189,7 +212,7 @@ export default function UploadDocumentsModal() {
 
         const pendingFiles = files
             .map((file, index) => ({ file, index }))
-            .filter(({ file }) => file.status === "pending");
+            .filter(({ file }) => file.status === "pending" || file.status === "error");
 
         let successCount = 0;
         let errorCount = 0;
@@ -232,14 +255,8 @@ export default function UploadDocumentsModal() {
         }
     };
 
-    const formatFileSize = (bytes: number): string => {
-        if (bytes < 1024) return bytes + " B";
-        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-        return (bytes / (1024 * 1024)).toFixed(1) + " MB";
-    };
-
-    const canUpload = selectedProjectId && selectedTransactionId && files.length > 0 && !isUploading;
-    const pendingCount = files.filter(f => f.status === "pending").length;
+    const pendingCount = files.filter(f => f.status === "pending" || f.status === "error").length;
+    const canUpload = Boolean(selectedProjectId && selectedTransactionId && pendingCount > 0 && !isUploading);
 
     return (
         <Dialog open={isOpen} onOpenChange={handleClose}>
@@ -322,7 +339,7 @@ export default function UploadDocumentsModal() {
                             multiple
                             onChange={handleFileSelect}
                             className="hidden"
-                            accept="image/*,.xml,.pdf,.doc,.docx,.xls,.xlsx"
+                            accept={DOCUMENT_UPLOAD_RULE.accept}
                         />
                         <Upload className="h-12 w-12 text-subtle-foreground mx-auto mb-4" />
                         <p className="text-sm text-muted-foreground mb-2">
@@ -375,18 +392,33 @@ export default function UploadDocumentsModal() {
                                                     </p>
                                                 </div>
                                             </div>
-                                            {fileUpload.status === "pending" && (
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    aria-label={`Quitar ${fileUpload.file.name}`}
-                                                    onClick={() => removeFile(index)}
-                                                    disabled={isUploading}
-                                                >
-                                                    <X className="h-4 w-4" aria-hidden="true" />
-                                                </Button>
-                                            )}
+                                            <div className="flex items-center gap-1">
+                                                {fileUpload.status === "error" && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 rounded-none"
+                                                        onClick={() => void handleRetryFile(index)}
+                                                        disabled={isUploading}
+                                                    >
+                                                        <RotateCcw className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                                                        Reintentar
+                                                    </Button>
+                                                )}
+                                                {(fileUpload.status === "pending" || fileUpload.status === "error") && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        aria-label={`Quitar ${fileUpload.file.name}`}
+                                                        onClick={() => removeFile(index)}
+                                                        disabled={isUploading}
+                                                    >
+                                                        <X className="h-4 w-4" aria-hidden="true" />
+                                                    </Button>
+                                                )}
+                                            </div>
                                         </div>
 
                                         {/* Error Message */}
@@ -394,8 +426,8 @@ export default function UploadDocumentsModal() {
                                             <p className="text-xs text-destructive">{fileUpload.error}</p>
                                         )}
 
-                                        {/* Edit Fields (only for pending files) */}
-                                        {fileUpload.status === "pending" && (
+                                        {/* Edit Fields (only for pending or failed files) */}
+                                        {(fileUpload.status === "pending" || fileUpload.status === "error") && (
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <div className="space-y-1">
                                                     <Label htmlFor={`nombre-${index}`} className="text-xs">

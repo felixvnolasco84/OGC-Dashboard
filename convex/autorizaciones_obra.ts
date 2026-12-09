@@ -13,7 +13,7 @@ export const getByProyecto = query({
     await assertWorkProjectAccess(ctx, args.proyecto_id);
     const sections = await ctx.db
       .query("autorizaciones_obra")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
+      .withIndex("by_proyecto_seccion", (q) => q.eq("proyecto", args.proyecto_id))
       .collect();
 
     // Enrich with responsable info and document URLs

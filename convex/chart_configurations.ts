@@ -29,7 +29,7 @@ export const getUserChartConfigs = query({
     // Get all chart configs for this user and project
     const configs = await ctx.db
       .query("chart_configurations")
-      .withIndex("by_user_proyecto", (q) =>
+      .withIndex("by_user_proyecto_chart", (q) =>
         q.eq("user_id", user._id).eq("proyecto_id", args.proyecto_id)
       )
       .collect();

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Download, History, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,6 +17,7 @@ export default function PlanViewerActions({
   fileName,
   canManage,
   busy,
+  onHistory,
   onEdit,
   onDelete,
 }: {
@@ -25,11 +26,12 @@ export default function PlanViewerActions({
   fileName: string;
   canManage: boolean;
   busy: boolean;
+  onHistory: (trigger: HTMLButtonElement | null) => void;
   onEdit: (trigger: HTMLButtonElement | null) => void;
   onDelete: (trigger: HTMLButtonElement | null) => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const pendingAction = useRef<"edit" | "delete" | null>(null);
+  const pendingAction = useRef<"history" | "edit" | "delete" | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -60,12 +62,14 @@ export default function PlanViewerActions({
         onCloseAutoFocus={(event) => {
           const action = pendingAction.current;
           pendingAction.current = null;
-          if (!action || !mounted.current || !canManage || busy) return;
+          if (!action || !mounted.current || busy) return;
+          if (action !== "history" && !canManage) return;
           // Let the menu release its focus trap before opening either dialog.
           // Pass the persistent trigger to the shared dialogs for focus return.
           event.preventDefault();
           triggerRef.current?.focus();
-          if (action === "edit") onEdit(triggerRef.current);
+          if (action === "history") onHistory(triggerRef.current);
+          else if (action === "edit") onEdit(triggerRef.current);
           else onDelete(triggerRef.current);
         }}
       >
@@ -82,6 +86,14 @@ export default function PlanViewerActions({
               <Download aria-hidden="true" />Descargar plano
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem
+            disabled={busy}
+            className="min-h-11"
+            data-viewer-readonly-allow="true"
+            onSelect={() => { pendingAction.current = "history"; }}
+          >
+            <History aria-hidden="true" />Historial y revisiones
+          </DropdownMenuItem>
           {canManage && (
             <DropdownMenuItem disabled={busy} className="min-h-11" onSelect={() => { pendingAction.current = "edit"; }}>
               <Pencil aria-hidden="true" />Editar datos

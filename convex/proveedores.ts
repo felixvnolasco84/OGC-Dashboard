@@ -28,6 +28,7 @@ import {
   updateProviderStatsForTransactionChange,
 } from "./providerStats";
 import { queuePaymentAccountCandidate } from "./paymentAccounts";
+import { diffFields, recordEntityHistory } from "./changeHistory";
 
 const providerTypeValidator = v.union(v.literal("regular"), v.literal("generico"));
 
@@ -127,6 +128,11 @@ const providerSortValidator = v.union(
   v.literal("projects"),
   v.literal("amount"),
 );
+const projectProviderSortValidator = v.union(
+  v.literal("name"),
+  v.literal("transactions"),
+  v.literal("amount"),
+);
 const providerSortDirectionValidator = v.union(v.literal("asc"), v.literal("desc"));
 const providerStatusFilterValidator = v.union(
   v.literal("all"),
@@ -135,6 +141,85 @@ const providerStatusFilterValidator = v.union(
   v.literal("incomplete"),
   v.literal("generic"),
 );
+
+type ProviderStatusFilter = "all" | "active" | "archived" | "incomplete" | "generic";
+
+function matchesProviderStatus(
+  status: ProviderStatusFilter,
+  row: {
+    is_archived?: boolean;
+    is_complete?: boolean;
+    is_generic?: boolean;
+  },
+) {
+  return status === "all"
+    || (status === "active" && !row.is_archived)
+    || (status === "archived" && Boolean(row.is_archived))
+    || (status === "incomplete" && !row.is_complete && !row.is_generic)
+    || (status === "generic" && Boolean(row.is_generic));
+}
+
+async function queryPaginatedProjectProviders(
+  ctx: QueryCtx,
+  args: {
+    paginationOpts: { numItems: number; cursor: string | null; id?: number };
+    proyecto_id: Id<"desarrollos">;
+    search?: string;
+    status: ProviderStatusFilter;
+    sort: "name" | "transactions" | "projects" | "amount";
+    direction: "asc" | "desc";
+  },
+) {
+  const search = args.search ? normalizeProviderName(args.search) : undefined;
+  const page = search
+    ? await ctx.db.query("provider_project_stats")
+      .withSearchIndex("search_project_provider_list", (q) => {
+        const scoped = q.search("search_text", search).eq("proyecto_id", args.proyecto_id);
+        if (args.status === "active") return scoped.eq("is_archived", false);
+        if (args.status === "archived") return scoped.eq("is_archived", true);
+        if (args.status === "generic") return scoped.eq("is_generic", true);
+        if (args.status === "incomplete") {
+          return scoped.eq("is_complete", false).eq("is_generic", false);
+        }
+        return scoped;
+      })
+      .paginate(args.paginationOpts)
+    : await (args.sort === "transactions"
+      ? ctx.db.query("provider_project_stats").withIndex("by_project_transaction_count", (q) => q.eq("proyecto_id", args.proyecto_id))
+      : args.sort === "amount"
+        ? ctx.db.query("provider_project_stats").withIndex("by_project_total_amount", (q) => q.eq("proyecto_id", args.proyecto_id))
+        : ctx.db.query("provider_project_stats").withIndex("by_project_name", (q) => q.eq("proyecto_id", args.proyecto_id)))
+      .filter((q) => {
+        if (args.status === "active") return q.eq(q.field("is_archived"), false);
+        if (args.status === "archived") return q.eq(q.field("is_archived"), true);
+        if (args.status === "generic") return q.eq(q.field("is_generic"), true);
+        if (args.status === "incomplete") {
+          return q.and(
+            q.eq(q.field("is_complete"), false),
+            q.eq(q.field("is_generic"), false),
+          );
+        }
+        return q.eq(q.field("provider_id"), q.field("provider_id"));
+      })
+      .order(args.direction)
+      .paginate(args.paginationOpts);
+
+  const rows = await Promise.all(page.page.map(async (stat) => {
+    const provider = await ctx.db.get(stat.provider_id);
+    if (!provider || provider.merged_into || !matchesProviderStatus(args.status, {
+      is_archived: stat.is_archived,
+      is_complete: stat.is_complete,
+      is_generic: stat.is_generic,
+    })) return null;
+    return {
+      ...enrichProvider(provider, await getCreatorName(ctx, provider)),
+      transaccionesCount: stat.transaction_count,
+      totalAmount: stat.total_amount,
+      proyectosCount: 1,
+    };
+  }));
+  return { ...page, page: rows.filter((row) => row !== null) };
+}
 
 export const getPaginatedWithStats = query({
   args: {
@@ -147,68 +232,14 @@ export const getPaginatedWithStats = query({
   },
   handler: async (ctx, args) => {
     await assertAdmin(ctx);
-    const search = args.search ? normalizeProviderName(args.search) : undefined;
-    const matchesStatus = (row: {
-      is_archived?: boolean;
-      is_complete?: boolean;
-      is_generic?: boolean;
-    }) => args.status === "all"
-      || (args.status === "active" && !row.is_archived)
-      || (args.status === "archived" && Boolean(row.is_archived))
-      || (args.status === "incomplete" && !row.is_complete && !row.is_generic)
-      || (args.status === "generic" && Boolean(row.is_generic));
-
     if (args.proyecto_id) {
-      const page = search
-        ? await ctx.db.query("provider_project_stats")
-          .withSearchIndex("search_project_provider_list", (q) => {
-            const scoped = q.search("search_text", search).eq("proyecto_id", args.proyecto_id!);
-            if (args.status === "active") return scoped.eq("is_archived", false);
-            if (args.status === "archived") return scoped.eq("is_archived", true);
-            if (args.status === "generic") return scoped.eq("is_generic", true);
-            if (args.status === "incomplete") {
-              return scoped.eq("is_complete", false).eq("is_generic", false);
-            }
-            return scoped;
-          })
-          .paginate(args.paginationOpts)
-        : await (args.sort === "transactions"
-          ? ctx.db.query("provider_project_stats").withIndex("by_project_transaction_count", (q) => q.eq("proyecto_id", args.proyecto_id!))
-          : args.sort === "amount"
-            ? ctx.db.query("provider_project_stats").withIndex("by_project_total_amount", (q) => q.eq("proyecto_id", args.proyecto_id!))
-            : ctx.db.query("provider_project_stats").withIndex("by_project_name", (q) => q.eq("proyecto_id", args.proyecto_id!)))
-          .filter((q) => {
-            if (args.status === "active") return q.eq(q.field("is_archived"), false);
-            if (args.status === "archived") return q.eq(q.field("is_archived"), true);
-            if (args.status === "generic") return q.eq(q.field("is_generic"), true);
-            if (args.status === "incomplete") {
-              return q.and(
-                q.eq(q.field("is_complete"), false),
-                q.eq(q.field("is_generic"), false),
-              );
-            }
-            return q.eq(q.field("provider_id"), q.field("provider_id"));
-          })
-          .order(args.direction)
-          .paginate(args.paginationOpts);
-
-      const rows = await Promise.all(page.page.map(async (stat) => {
-        const provider = await ctx.db.get(stat.provider_id);
-        if (!provider || provider.merged_into || !matchesStatus({
-          is_archived: stat.is_archived,
-          is_complete: stat.is_complete,
-          is_generic: stat.is_generic,
-        })) return null;
-        return {
-          ...enrichProvider(provider, await getCreatorName(ctx, provider)),
-          transaccionesCount: stat.transaction_count,
-          totalAmount: stat.total_amount,
-          proyectosCount: 1,
-        };
-      }));
-      return { ...page, page: rows.filter((row) => row !== null) };
+      return queryPaginatedProjectProviders(ctx, {
+        ...args,
+        proyecto_id: args.proyecto_id,
+      });
     }
 
+    const search = args.search ? normalizeProviderName(args.search) : undefined;
     const page = search
       ? await ctx.db.query("proveedores")
         .withSearchIndex("search_provider_list", (q) => {
@@ -253,7 +284,7 @@ export const getPaginatedWithStats = query({
         .paginate(args.paginationOpts);
 
     const rows = await Promise.all(page.page.map(async (provider) => {
-      if (provider.merged_into || !matchesStatus({
+      if (provider.merged_into || !matchesProviderStatus(args.status, {
         is_archived: provider.list_is_archived ?? Boolean(provider.archived_at),
         is_complete: provider.list_is_complete ?? isProviderComplete(provider),
         is_generic: provider.list_is_generic ?? provider.tipo === "generico",
@@ -266,6 +297,23 @@ export const getPaginatedWithStats = query({
       };
     }));
     return { ...page, page: rows.filter((row) => row !== null) };
+  },
+});
+
+export const getPaginatedByProyectoWithStats = query({
+  args: {
+    paginationOpts: paginationOptsValidator,
+    proyecto_id: v.id("desarrollos"),
+    search: v.optional(v.string()),
+    status: providerStatusFilterValidator,
+    sort: projectProviderSortValidator,
+    direction: providerSortDirectionValidator,
+  },
+  handler: async (ctx, args) => {
+    if (!(await checkDesarrolloAccess(ctx, args.proyecto_id))) {
+      throw new Error("No tienes acceso a este proyecto.");
+    }
+    return queryPaginatedProjectProviders(ctx, args);
   },
 });
 
@@ -366,7 +414,7 @@ export const create = mutation({
       tipo,
       archived_at: undefined,
     });
-    return await ctx.db.insert("proveedores", {
+    const providerId = await ctx.db.insert("proveedores", {
       razon_social: razonSocial,
       razon_social_normalizada: normalizedName,
       rfc: cleanOptional(args.rfc),
@@ -390,6 +438,25 @@ export const create = mutation({
       list_is_archived: false,
       list_is_generic: metadata.isGeneric,
     });
+    await recordEntityHistory(ctx, {
+      entity_type: "proveedor",
+      entity_id: String(providerId),
+      entity_label: razonSocial,
+      action: "created",
+      changes: diffFields(
+        {},
+        {
+          razon_social: razonSocial,
+          rfc: cleanOptional(args.rfc),
+          tipo,
+          banco: cleanOptional(args.banco),
+          clabe: cleanOptional(args.clabe),
+        },
+        ["razon_social", "rfc", "tipo", "banco", "clabe"],
+      ),
+      actor: user,
+    });
+    return providerId;
   },
 });
 
@@ -437,6 +504,14 @@ export const resolveOrCreate = mutation({
       list_is_archived: false,
       list_is_generic: tipo === "generico",
     });
+    await recordEntityHistory(ctx, {
+      entity_type: "proveedor",
+      entity_id: String(providerId),
+      entity_label: razonSocial,
+      action: "created",
+      changes: diffFields({}, { razon_social: razonSocial, tipo }, ["razon_social", "tipo"]),
+      actor: user,
+    });
     return { status: "created" as const, provider_id: providerId };
   },
 });
@@ -444,7 +519,7 @@ export const resolveOrCreate = mutation({
 export const update = mutation({
   args: { id: v.id("proveedores"), ...providerFields },
   handler: async (ctx, args) => {
-    await assertProviderManager(ctx);
+    const user = await assertProviderManager(ctx);
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("Proveedor no encontrado.");
     if (existing.archived_at) throw new Error("Reactiva el proveedor antes de editarlo.");
@@ -475,6 +550,31 @@ export const update = mutation({
       updated_at: Date.now(),
     });
     await syncProviderListMetadata(ctx, args.id);
+    const updatedProvider = await ctx.db.get(args.id);
+    if (updatedProvider) {
+      await recordEntityHistory(ctx, {
+        entity_type: "proveedor",
+        entity_id: String(args.id),
+        entity_label: updatedProvider.razon_social,
+        action: "updated",
+        changes: diffFields(
+          existing,
+          updatedProvider,
+          [
+            "razon_social",
+            "rfc",
+            "direccion",
+            "nombre_contacto",
+            "telefono_contacto",
+            "cuenta",
+            "clabe",
+            "banco",
+            "tipo",
+          ],
+        ),
+        actor: user,
+      });
+    }
     return args.id;
   },
 });
@@ -493,6 +593,13 @@ export const archive = mutation({
       updated_at: Date.now(),
     });
     await syncProviderListMetadata(ctx, args.id);
+    await recordEntityHistory(ctx, {
+      entity_type: "proveedor",
+      entity_id: String(args.id),
+      entity_label: provider.razon_social,
+      action: "archived",
+      actor: user,
+    });
     return args.id;
   },
 });
@@ -519,6 +626,13 @@ export const reactivate = mutation({
       updated_at: Date.now(),
     });
     await syncProviderListMetadata(ctx, args.id);
+    await recordEntityHistory(ctx, {
+      entity_type: "proveedor",
+      entity_id: String(args.id),
+      entity_label: provider.razon_social,
+      action: "reactivated",
+      actor: user,
+    });
     return args.id;
   },
 });
@@ -589,6 +703,24 @@ export const merge = mutation({
       updated_at: Date.now(),
     });
     await syncProviderListMetadata(ctx, source._id);
+    await recordEntityHistory(ctx, {
+      entity_type: "proveedor",
+      entity_id: String(source._id),
+      entity_label: source.razon_social,
+      action: "merged",
+      reason: `Fusionado con ${target.razon_social}`,
+      changes: [{ field: "merged_into", new_value: target.razon_social }],
+      actor: user,
+    });
+    await recordEntityHistory(ctx, {
+      entity_type: "proveedor",
+      entity_id: String(target._id),
+      entity_label: target.razon_social,
+      action: "merged",
+      reason: `Absorbió al proveedor ${source.razon_social}`,
+      changes: [{ field: "merged_from", new_value: source.razon_social }],
+      actor: user,
+    });
     return {
       source_id: source._id,
       target_id: target._id,
@@ -613,6 +745,13 @@ export const deleteProveedor = mutation({
       updated_at: Date.now(),
     });
     await syncProviderListMetadata(ctx, args.id);
+    await recordEntityHistory(ctx, {
+      entity_type: "proveedor",
+      entity_id: String(args.id),
+      entity_label: provider.razon_social,
+      action: "archived",
+      actor: user,
+    });
     return { success: true };
   },
 });

@@ -2,40 +2,42 @@
 import { mutation } from "./functions";
 import { v } from "convex/values";
 import { getCurrentUserOrThrow, hasAdminAccess, hasGlobalAdminAccess } from "./permissions";
+import { mapReadBatches } from "./queryReads";
 
 // Helper to calculate pagado for sales_partidas from sales_pagos (only "Pagado" transactions)
 async function calculateSalesPagadoForPartidas(ctx: { db: any }, partidaIds: any[]): Promise<Map<string, number>> {
   const pagadoMap = new Map<string, number>();
-  
-  // Query sales_pagos for all these partidas in parallel
-  const pagosArrays = await Promise.all(
-    partidaIds.map(id => 
+
+  const pagosArrays = await mapReadBatches(
+    partidaIds,
+    (id) =>
       ctx.db
         .query("sales_pagos")
         .withIndex("by_sales_partida_id", (q: any) => q.eq("sales_partida_id", id))
-        .collect()
-    )
+        .collect() as Promise<any[]>,
   );
-  
-  // Sum up pagos for each partida, BUT only include those from "Pagado" transactions
+
+  const txIds = Array.from(
+    new Set(pagosArrays.flat().map((pago: any) => pago.sales_transaccion_id)),
+  );
+  const txs = await mapReadBatches(txIds, (id) => ctx.db.get(id) as Promise<any>);
+  const txById = new Map(txs.flatMap((tx) => (tx ? [[String(tx._id), tx] as const] : [])));
+
   for (let i = 0; i < partidaIds.length; i++) {
     const partidaId = partidaIds[i];
     const pagos = pagosArrays[i];
     let total = 0;
-    
+
     for (const pago of pagos) {
-      // Get the associated transaction to check status
-      const transaction = await ctx.db.get(pago.sales_transaccion_id);
-      
-      // Only count if transaction exists and status is "Pagado"
+      const transaction = txById.get(String(pago.sales_transaccion_id));
       if (transaction && transaction.status === "Pagado") {
         total += (pago.monto || 0);
       }
     }
-    
+
     pagadoMap.set(partidaId, total);
   }
-  
+
   return pagadoMap;
 }
 
@@ -74,7 +76,7 @@ export async function syncSalesPartidasInternal(ctx: any, salesProjectId: any) {
             // Get all sales_partidas for this project
             const allPartidas = await ctx.db
                 .query("sales_partidas")
-                .withIndex("by_sales_proyecto", (q: any) => q.eq("sales_proyecto", salesProjectId))
+                .withIndex("by_sales_proyecto_nivel_nombre", (q: any) => q.eq("sales_proyecto", salesProjectId))
                 .collect();
             
             console.log(`Found ${allPartidas.length} total partidas`);
@@ -141,8 +143,9 @@ export async function syncSalesPartidasInternal(ctx: any, salesProjectId: any) {
                 if (nivel3Children.length > 0) {
                     // Sum all fields from nivel 3 children
                     // Get updated nivel 3 items from DB (they were just updated in step 1)
-                    const updatedNivel3Children = await Promise.all(
-                        nivel3Children.map((child: any) => ctx.db.get(child._id))
+                    const updatedNivel3Children = await mapReadBatches<any, any>(
+                        nivel3Children,
+                        (child) => ctx.db.get(child._id),
                     );
                     
                     totalPagadoNivel2 = updatedNivel3Children.reduce((sum, child) => sum + (child?.pagado || 0), 0);
@@ -213,8 +216,9 @@ export async function syncSalesPartidasInternal(ctx: any, salesProjectId: any) {
                 if (allNivel2InPartida.length > 0) {
                     // Sum all fields from nivel 2 children
                     // Get updated nivel 2 items from DB (they were just updated in step 2)
-                    const updatedNivel2Children = await Promise.all(
-                        allNivel2InPartida.map((child: any) => ctx.db.get(child._id))
+                    const updatedNivel2Children = await mapReadBatches<any, any>(
+                        allNivel2InPartida,
+                        (child) => ctx.db.get(child._id),
                     );
                     
                     totalPagadoNivel1 = updatedNivel2Children.reduce((sum, child) => sum + (child?.pagado || 0), 0);

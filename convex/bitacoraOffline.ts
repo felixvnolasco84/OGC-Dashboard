@@ -275,7 +275,7 @@ export const getOfflineBootstrap = query({
     const { project, user } = await projectAndUser(ctx, args.proyecto);
     const partidas = await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyecto))
       .collect();
     const state = await ctx.db
       .query("bitacora_sync_state")

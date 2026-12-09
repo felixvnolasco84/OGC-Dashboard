@@ -22,7 +22,13 @@ const server = await createServer({
       "convex/react": `${root}/e2e/comments/convex-stub.ts`,
     },
   },
-  server: { host: "127.0.0.1", port: 4192, strictPort: true },
+  server: {
+    host: "127.0.0.1",
+    port: 4192,
+    strictPort: true,
+    hmr: false,
+    watch: { ignored: ["**/*"] },
+  },
 });
 await server.listen();
 let browser;
@@ -567,6 +573,91 @@ try {
     assert.equal(await marker.count(), 0);
     checks.push(
       "program: keyboard Gantt marker, reactive text/date update and marker deletion",
+    );
+    await page.close();
+  }
+  for (const width of [1440, 390]) {
+    const { page, errors } = await fresh(width);
+    await page.getByRole("button", { name: "Comentarios de requisición" }).click();
+    await page.locator("[data-comment-panel]").waitFor();
+    await page
+      .getByText("Conversación colaborativa de esta requisición.", {
+        exact: false,
+      })
+      .waitFor();
+    const editBtn = page.getByRole("button", {
+      name: "Editar comentario de Ana López",
+      exact: true,
+    });
+    await editBtn.click();
+    const text = page.getByRole("textbox", {
+      name: "Texto propuesto",
+      exact: true,
+    });
+    await text.fill("Borrador sin fechas");
+    await page.getByRole("button", { name: "Cerrar", exact: true }).click();
+    const discardDialog = page.getByRole("alertdialog", {
+      name: "¿Descartar el borrador?",
+    });
+    await discardDialog.waitFor();
+    const discardCopy = await discardDialog.textContent();
+    assert.equal(discardCopy?.includes("el texto que estás"), true);
+    assert.equal(discardCopy?.includes("y las fechas"), false);
+    await page
+      .getByRole("button", { name: "Seguir editando", exact: true })
+      .click();
+    await fixture(page, "setFailure", true);
+    await page
+      .getByRole("button", { name: "Guardar comentario", exact: true })
+      .click();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "No se pudo guardar" })
+      .waitFor();
+    await fixture(page, "setFailure", false);
+    await page
+      .getByRole("button", { name: "Guardar comentario", exact: true })
+      .click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Comentario actualizado" })
+      .waitFor();
+    const calls = await page.evaluate(() => window.commentFixture.calls);
+    assert.equal(calls[0].args.operationId, calls[1].args.operationId);
+    assert.equal(await count(page, "commits"), 1);
+
+    await page
+      .getByRole("button", {
+        name: "Eliminar comentario de Ana López",
+        exact: true,
+      })
+      .click();
+    const delDialog = page.getByRole("alertdialog", {
+      name: "¿Eliminar este comentario?",
+    });
+    await delDialog.waitFor();
+    assert.equal(
+      (await delDialog.textContent())?.includes(
+        "La requisición, sus documentos y el historial de estados se conservan.",
+      ),
+      true,
+    );
+    await page
+      .getByRole("button", { name: "Eliminar comentario", exact: true })
+      .click();
+    await page
+      .getByRole("status")
+      .filter({ hasText: "Comentario eliminado" })
+      .waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      ),
+      false,
+    );
+    assert.deepEqual(errors, []);
+    checks.push(
+      `requisicion ${width}: non-dated discard copy, custom notices, retry, delete, layout`,
     );
     await page.close();
   }

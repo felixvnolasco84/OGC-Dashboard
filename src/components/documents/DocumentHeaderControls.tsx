@@ -73,7 +73,12 @@ export function DocumentViewToggle({ viewMode, onViewModeChange }: {
   onViewModeChange: (view: "list" | "grid") => void;
 }) {
   return (
-    <div role="group" aria-label="Vista de documentos" className="flex h-12 w-fit max-w-full border border-border-strong">
+    <div
+      role="group"
+      aria-label="Vista de documentos"
+      data-viewer-readonly-allow="true"
+      className="flex h-12 w-fit max-w-full border border-border-strong"
+    >
       <Button type="button" variant="ghost" className={cn("h-full rounded-none px-3", viewMode === "list" && "bg-muted")} aria-pressed={viewMode === "list"} onClick={() => onViewModeChange("list")}>
         <List aria-hidden="true" />
         Lista

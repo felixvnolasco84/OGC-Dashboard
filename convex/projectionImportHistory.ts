@@ -21,10 +21,10 @@ export async function assertProjectionAccess(ctx: QueryCtx | MutationCtx, target
 }
 export async function projectionLiveData(ctx: QueryCtx | MutationCtx, target: ProjectionTarget) {
   const rows = target.kind === "expense"
-    ? await ctx.db.query("projected_transactions").withIndex("by_proyecto", q => q.eq("proyecto", target.project_id)).collect()
-    : await ctx.db.query("sales_projected_transactions").withIndex("by_sales_proyecto", q => q.eq("sales_proyecto", target.project_id)).collect();
+    ? await ctx.db.query("projected_transactions").withIndex("by_proyecto_partida", q => q.eq("proyecto", target.project_id)).collect()
+    : await ctx.db.query("sales_projected_transactions").withIndex("by_sales_proyecto_partida", q => q.eq("sales_proyecto", target.project_id)).collect();
   const totals = target.kind === "expense"
-    ? await ctx.db.query("weekly_projected_totals").withIndex("by_proyecto", q => q.eq("proyecto", target.project_id)).collect() : [];
+    ? await ctx.db.query("weekly_projected_totals").withIndex("by_proyecto_week", q => q.eq("proyecto", target.project_id)).collect() : [];
   return { rows, totals };
 }
 export async function projectionRevision(data: Awaited<ReturnType<typeof projectionLiveData>>) {
@@ -177,8 +177,8 @@ export async function currentProjectionMetadata(ctx: QueryCtx, target: Projectio
   const attempt = state?.active_attempt_id ? await ctx.db.get(state.active_attempt_id) : null;
   if (attempt) return { upload_id: attempt.legacy_upload_id || String(attempt._id), file_name: attempt.file_name, sheet_name: attempt.sheet_name,
     uploaded_at: attempt.completed_at ?? attempt.created_at, attempt_id: attempt._id, imported_by_name: attempt.imported_by_name };
-  const row = target.kind === "expense" ? await ctx.db.query("projected_transactions").withIndex("by_proyecto", q => q.eq("proyecto", target.project_id)).first()
-    : await ctx.db.query("sales_projected_transactions").withIndex("by_sales_proyecto", q => q.eq("sales_proyecto", target.project_id)).first();
+  const row = target.kind === "expense" ? await ctx.db.query("projected_transactions").withIndex("by_proyecto_partida", q => q.eq("proyecto", target.project_id)).first()
+    : await ctx.db.query("sales_projected_transactions").withIndex("by_sales_proyecto_partida", q => q.eq("sales_proyecto", target.project_id)).first();
   return row ? { upload_id: row.upload_id, file_name: row.file_name, sheet_name: row.sheet_name, uploaded_at: row.uploaded_at, attempt_id: null, imported_by_name: "Autor no disponible" } : null;
 }
 export async function assertLegacyProjectionWrite(ctx: MutationCtx, target: ProjectionTarget) {
@@ -198,8 +198,8 @@ export async function deleteProjectionHistory(ctx: MutationCtx, target: Projecti
   }
   const state = await ctx.db.query("projection_import_states").withIndex("by_scope", q => q.eq("scope", scope)).unique();
   if (state) await ctx.db.delete(state._id);
-  const salesRows = target.kind === "collection" ? await ctx.db.query("sales_projected_transactions").withIndex("by_sales_proyecto", q => q.eq("sales_proyecto", target.project_id)).take(100) : [];
-  const salesTotals = target.kind === "collection" ? await ctx.db.query("sales_weekly_projected_totals").withIndex("by_sales_proyecto", q => q.eq("sales_proyecto", target.project_id)).take(100) : [];
+  const salesRows = target.kind === "collection" ? await ctx.db.query("sales_projected_transactions").withIndex("by_sales_proyecto_partida", q => q.eq("sales_proyecto", target.project_id)).take(100) : [];
+  const salesTotals = target.kind === "collection" ? await ctx.db.query("sales_weekly_projected_totals").withIndex("by_sales_proyecto_week", q => q.eq("sales_proyecto", target.project_id)).take(100) : [];
   for (const row of [...salesRows, ...salesTotals]) await ctx.db.delete(row._id);
   if (items.length === 25 || attempts.length === 50 || salesRows.length === 100 || salesTotals.length === 100) await ctx.scheduler.runAfter(0, internal.projectionImportHistory.purgeDeletedProject, { target });
 }

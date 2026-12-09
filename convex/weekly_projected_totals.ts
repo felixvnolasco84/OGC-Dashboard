@@ -42,7 +42,7 @@ export const uploadWeeklyTotals = mutation({
     // Delete any existing weekly totals for this project
     const existingTotals = await ctx.db
       .query("weekly_projected_totals")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_week", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     for (const total of existingTotals) {
@@ -85,7 +85,7 @@ export const getByProject = query({
     await assertProjectionAccess(ctx, { kind: "expense", project_id: args.proyecto });
     const totals = await ctx.db
       .query("weekly_projected_totals")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_week", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     return totals.sort((a, b) => a.position - b.position);
@@ -99,7 +99,7 @@ export const getCumulativeTotals = query({
     await assertProjectionAccess(ctx, { kind: "expense", project_id: args.proyecto });
     const totals = await ctx.db
       .query("weekly_projected_totals")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_week", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     // Sort by position
@@ -148,7 +148,7 @@ export const deleteByProject = mutation({
     await assertLegacyProjectionWrite(ctx, { kind: "expense", project_id: args.proyecto });
     const totals = await ctx.db
       .query("weekly_projected_totals")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_week", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     for (const total of totals) {
@@ -170,7 +170,7 @@ export const getSummary = query({
     await assertProjectionAccess(ctx, { kind: "expense", project_id: args.proyecto });
     const totals = await ctx.db
       .query("weekly_projected_totals")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_week", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     if (totals.length === 0) {

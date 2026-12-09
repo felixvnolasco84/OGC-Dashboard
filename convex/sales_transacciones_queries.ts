@@ -43,7 +43,7 @@ export const getBySalesProyecto = query({
   handler: async (ctx, args) => {
     return await ctx.db
       .query("sales_transacciones")
-      .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
+      .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
       .collect();
   },
 });
@@ -54,7 +54,7 @@ export const getBySalesProyectoWithDetails = query({
   handler: async (ctx, args) => {
     const transacciones = await ctx.db
       .query("sales_transacciones")
-      .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
+      .withIndex("by_sales_proyecto_status", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
       .collect();
 
     // For each transaction, get its line items (pagos) and count documents

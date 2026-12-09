@@ -67,7 +67,7 @@ async function mergePage(ctx: MutationCtx, run: Run) {
   const target = await ctx.db.get(run.merge_target!);
   if (!target || target.proyecto !== source.proyecto) throw new Error("Destino de consolidación inválido.");
   if (run.merge_phase === "documents") {
-    const page = await ctx.db.query("documentos").withIndex("by_folder", q => q.eq("folder_id", source._id))
+    const page = await ctx.db.query("documentos").withIndex("by_folder_uploaded", q => q.eq("folder_id", source._id))
       .paginate({ cursor: run.merge_cursor || null, numItems: 50 });
     for (const document of page.page) {
       if (document.proyecto !== target.proyecto || document.sales_proyecto) throw new Error("La carpeta cambió de propietario durante la migración.");
@@ -89,7 +89,7 @@ async function mergePage(ctx: MutationCtx, run: Run) {
     await ctx.db.patch(run._id, { merge_cursor: page.continueCursor });
     return page.page.length;
   }
-  const remainingDoc = await ctx.db.query("documentos").withIndex("by_folder", q => q.eq("folder_id", source._id)).first();
+  const remainingDoc = await ctx.db.query("documentos").withIndex("by_folder_uploaded", q => q.eq("folder_id", source._id)).first();
   const remainingChild = await ctx.db.query("document_folders").withIndex("by_parent_folder", q => q.eq("parent_folder_id", source._id)).first();
   if (remainingDoc || remainingChild) {
     await ctx.db.patch(run._id, { merge_phase: "documents", merge_cursor: null });
@@ -178,7 +178,7 @@ export const stepProjectDocumentMigration = internalMutation({
       const parentId = !folder.parent_folder_id || isMinutes ? rootId : folder.parent_folder_id;
       // Recover the stable key of legacy type folders, while keeping their documents' manual placement.
       const sample = parentId === rootId ? await ctx.db.query("documentos")
-        .withIndex("by_folder", q => q.eq("folder_id", folder._id)).first() : null;
+        .withIndex("by_folder_uploaded", q => q.eq("folder_id", folder._id)).first() : null;
       const legacyType = sample && normalizeFolderName(sample.type) === normalizeFolderName(folder.nombre)
         ? documentTypeFolder(sample.type) : undefined;
       let targetId: Id<"document_folders"> | undefined;

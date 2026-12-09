@@ -1,6 +1,7 @@
 import { query } from "./_generated/server";
 import { v } from "convex/values";
-import { Doc } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
+import { mapReadBatches } from "./queryReads";
 
 // Type for enriched sales payment with transaction and partida data
 type EnrichedSalesPayment = Doc<"sales_pagos"> & {
@@ -17,22 +18,80 @@ type EnrichedSalesPayment = Doc<"sales_pagos"> & {
   transaction?: Doc<"sales_transacciones"> | null;
 };
 
+async function enrichSalesPagosForPartidas(
+  ctx: { db: any },
+  salesProyectoId: Id<"sales_projects">,
+  partidas: Doc<"sales_partidas">[],
+): Promise<EnrichedSalesPayment[]> {
+  if (partidas.length === 0) return [];
+
+  const [transacciones, pagoGroups] = await Promise.all([
+    ctx.db
+      .query("sales_transacciones")
+      .withIndex("by_sales_proyecto_status", (q: any) =>
+        q.eq("sales_proyecto", salesProyectoId).eq("status", "Pagado")
+      )
+      .collect() as Promise<Doc<"sales_transacciones">[]>,
+    mapReadBatches(
+      partidas,
+      (partida): Promise<Doc<"sales_pagos">[]> =>
+        ctx.db
+          .query("sales_pagos")
+          .withIndex("by_sales_partida_id", (q: any) => q.eq("sales_partida_id", partida._id))
+          .collect(),
+    ),
+  ]);
+
+  const txById = new Map(transacciones.map((tx) => [String(tx._id), tx] as const));
+  const allPagos: EnrichedSalesPayment[] = [];
+  for (let i = 0; i < partidas.length; i++) {
+    const partida = partidas[i];
+    for (const pago of pagoGroups[i]) {
+      const transaction = txById.get(String(pago.sales_transaccion_id));
+      if (!transaction) continue;
+      allPagos.push({
+        ...pago,
+        proyecto: transaction.sales_proyecto || "",
+        fecha: transaction.fecha || "",
+        tipo_pago: transaction.tipo_pago || "",
+        moneda: transaction.moneda || "",
+        status: transaction.status || "",
+        nombre_cliente: transaction.nombre_cliente || "",
+        codigo_referencia: transaction.codigo_referencia || "",
+        partida: partida.nombre || "",
+        familia: partida.familia || "",
+        sub_partida: partida.sub_partida || "",
+        transaction,
+      });
+    }
+  }
+  return allPagos;
+}
+
 // Get payments by sales_partida_id (for nivel 3 - sub-partidas)
 export const getBySalesPartidaId = query({
   args: { sales_partida_id: v.id("sales_partidas") },
   handler: async (ctx, args) => {
-    const pagos = await ctx.db
-      .query("sales_pagos")
-      .withIndex("by_sales_partida_id", (q) => q.eq("sales_partida_id", args.sales_partida_id))
-      .collect();
+    const [partida, pagos] = await Promise.all([
+      ctx.db.get(args.sales_partida_id),
+      ctx.db
+        .query("sales_pagos")
+        .withIndex("by_sales_partida_id", (q) => q.eq("sales_partida_id", args.sales_partida_id))
+        .collect(),
+    ]);
 
-    // Enrich with transaction and partida data
-    const enrichedPayments: EnrichedSalesPayment[] = [];
-    for (const pago of pagos) {
-      const transaction = await ctx.db.get(pago.sales_transaccion_id);
-      const partida = await ctx.db.get(pago.sales_partida_id);
-      
-      enrichedPayments.push({
+    const txIds = Array.from(new Set(pagos.map((p) => p.sales_transaccion_id)));
+    const transactions = await mapReadBatches(
+      txIds,
+      (id): Promise<Doc<"sales_transacciones"> | null> => ctx.db.get(id),
+    );
+    const txById = new Map(
+      transactions.flatMap((tx) => (tx ? [[String(tx._id), tx] as const] : [])),
+    );
+
+    return pagos.map((pago): EnrichedSalesPayment => {
+      const transaction = txById.get(String(pago.sales_transaccion_id)) ?? null;
+      return {
         ...pago,
         proyecto: transaction?.sales_proyecto || "",
         fecha: transaction?.fecha || "",
@@ -45,10 +104,8 @@ export const getBySalesPartidaId = query({
         familia: partida?.familia || "",
         sub_partida: partida?.sub_partida || "",
         transaction,
-      });
-    }
-
-    return enrichedPayments;
+      };
+    });
   },
 });
 
@@ -59,51 +116,13 @@ export const getByPartidaName = query({
     sales_proyecto_id: v.id("sales_projects"),
   },
   handler: async (ctx, args) => {
-    // Get all sales_partidas in this project with this partida name
     const partidas = await ctx.db
       .query("sales_partidas")
-      .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
-      .filter((q) => q.eq(q.field("nombre"), args.partida_name))
+      .withIndex("by_nombre_sales_proyecto", (q) =>
+        q.eq("nombre", args.partida_name).eq("sales_proyecto", args.sales_proyecto_id)
+      )
       .collect();
-
-    // Get all sales_transacciones for this sales project
-    const transacciones = await ctx.db
-      .query("sales_transacciones")
-      .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
-      .filter((q) => q.eq(q.field("status"), "Pagado"))
-      .collect();
-
-    // Get sales_pagos for each of these partidas and enrich
-    const allPagos: EnrichedSalesPayment[] = [];
-    for (const partida of partidas) {
-      const pagos = await ctx.db
-        .query("sales_pagos")
-        .withIndex("by_sales_partida_id", (q) => q.eq("sales_partida_id", partida._id))
-        .collect();
-      
-      // Filter pagos to only include those from "Pagado" transactions and enrich
-      for (const pago of pagos) {
-        const transaction = transacciones.find(tx => tx._id === pago.sales_transaccion_id);
-        if (transaction) {
-          allPagos.push({
-            ...pago,
-            proyecto: transaction.sales_proyecto || "",
-            fecha: transaction.fecha || "",
-            tipo_pago: transaction.tipo_pago || "",
-            moneda: transaction.moneda || "",
-            status: transaction.status || "",
-            nombre_cliente: transaction.nombre_cliente || "",
-            codigo_referencia: transaction.codigo_referencia || "",
-            partida: partida.nombre || "",
-            familia: partida.familia || "",
-            sub_partida: partida.sub_partida || "",
-            transaction,
-          });
-        }
-      }
-    }
-
-    return allPagos;
+    return enrichSalesPagosForPartidas(ctx, args.sales_proyecto_id, partidas);
   },
 });
 
@@ -115,55 +134,15 @@ export const getByFamilia = query({
     sales_proyecto_id: v.id("sales_projects"),
   },
   handler: async (ctx, args) => {
-    // Get all sales_partidas in this project with this partida and familia
     const partidas = await ctx.db
       .query("sales_partidas")
-      .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
-      .filter((q) => 
-        q.and(
-          q.eq(q.field("nombre"), args.partida_name),
-          q.eq(q.field("familia"), args.familia_name)
-        )
+      .withIndex("by_nombre_familia_sales_proyecto", (q) =>
+        q
+          .eq("nombre", args.partida_name)
+          .eq("familia", args.familia_name)
+          .eq("sales_proyecto", args.sales_proyecto_id)
       )
       .collect();
-
-    // Get all sales_transacciones for this sales project with status "Pagado"
-    const transacciones = await ctx.db
-      .query("sales_transacciones")
-      .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.sales_proyecto_id))
-      .filter((q) => q.eq(q.field("status"), "Pagado"))
-      .collect();
-
-    // Get sales_pagos for each of these partidas and enrich
-    const allPagos: EnrichedSalesPayment[] = [];
-    for (const partida of partidas) {
-      const pagos = await ctx.db
-        .query("sales_pagos")
-        .withIndex("by_sales_partida_id", (q) => q.eq("sales_partida_id", partida._id))
-        .collect();
-      
-      // Filter pagos to only include those from "Pagado" transactions and enrich
-      for (const pago of pagos) {
-        const transaction = transacciones.find(tx => tx._id === pago.sales_transaccion_id);
-        if (transaction) {
-          allPagos.push({
-            ...pago,
-            proyecto: transaction.sales_proyecto || "",
-            fecha: transaction.fecha || "",
-            tipo_pago: transaction.tipo_pago || "",
-            moneda: transaction.moneda || "",
-            status: transaction.status || "",
-            nombre_cliente: transaction.nombre_cliente || "",
-            codigo_referencia: transaction.codigo_referencia || "",
-            partida: partida.nombre || "",
-            familia: partida.familia || "",
-            sub_partida: partida.sub_partida || "",
-            transaction,
-          });
-        }
-      }
-    }
-
-    return allPagos;
+    return enrichSalesPagosForPartidas(ctx, args.sales_proyecto_id, partidas);
   },
 });

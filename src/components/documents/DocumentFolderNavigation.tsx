@@ -209,6 +209,7 @@ export function DocumentFolderSidebar<TId extends string = string>({
 
   return (
     <aside
+      data-viewer-readonly-allow="true"
       className={cn(
         "relative shrink-0 border-r border-border bg-card transition-[width] duration-200 ease-linear",
         collapsed ? "w-16" : "w-[280px]"

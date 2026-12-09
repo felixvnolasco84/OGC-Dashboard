@@ -1,0 +1,7 @@
+Hola, buenas tardes, Ro. Espero que te encuentres muy bien.
+
+Agregué filtros de búsqueda en Transacciones de Obra y Ventas y en Proveedores. En Transacciones, por ejemplo, puedes acotar por fechas, montos, moneda y disponibilidad de documentos. Los filtros se guardan en el enlace para que puedas volver a la misma consulta, y la selección de columnas de cada tabla se recuerda en tu navegador.
+
+También agregué vistas para trabajar con los mismos registros de distintas maneras. En RFIs puedes usar tarjetas, tabla o calendario. En Requisiciones puedes alternar entre tarjetas y tabla. En Tareas puedes elegir lista, tablero o calendario.
+
+Te adjunto los filtros de Transacciones de Ventas y ejemplos del Tablero y el Calendario de Tareas con un filtro activo.

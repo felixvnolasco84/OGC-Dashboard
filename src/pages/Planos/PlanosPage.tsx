@@ -7,9 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
 import { formatDateTime } from "@/lib/format";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { appRoutes, isLikelyConvexId } from "@/lib/deepLinks";
+import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import {
@@ -78,18 +81,26 @@ import type {
   CommentMentionDraft,
   MentionableUser,
   PlanoAnnotation,
-  PlanoComment,
   PlanoDetail,
   PlanoFolder,
   PlanoListItem,
 } from "./planosTypes";
 import FolderPlanUploadDialog from "./FolderPlanUploadDialog";
 import { collectDroppedPlanFiles, type IncomingPlanFile } from "./folderPlanFiles";
+import CommentThread, { type CommentExitGuard } from "@/components/comments/CommentThread";
 import MentionCommentComposer from "./MentionCommentComposer";
 import MentionNotificationCenter from "./MentionNotificationCenter";
 import PlanLibraryActions from "./PlanLibraryActions";
 import PlanViewerActions from "./PlanViewerActions";
 import MentionText from "./MentionText";
+import { DocumentHistoryDialog, type DocumentVersionEntry } from "@/components/documents/DocumentHistoryDialog";
+import { EntityChangeHistoryPanel } from "@/components/history/EntityChangeHistoryPanel";
+import {
+  formatFileSize,
+  PLAN_UPLOAD_RULE,
+  uploadFileToConvexStorage,
+  validateAttachmentFile,
+} from "@/lib/attachments";
 
 const PlanCanvas = lazy(() => import("./PlanCanvas"));
 
@@ -106,8 +117,6 @@ const UI_COLORS = {
   label: "hsl(var(--subtle-foreground))",
   danger: "hsl(var(--status-danger))",
 };
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
-const ACCEPTED_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const EMPTY_FOLDER_PATH: string[] = [];
 const TOOL_OPTIONS: Array<{ id: AnnotationTool; label: string; icon: typeof MousePointer2 }> = [
   { id: "select", label: "Seleccionar", icon: MousePointer2 },
@@ -115,19 +124,10 @@ const TOOL_OPTIONS: Array<{ id: AnnotationTool; label: string; icon: typeof Mous
   { id: "freehand", label: "Trazo libre", icon: Pencil },
 ];
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+const formatBytes = formatFileSize;
 
 function fileTitle(fileName: string) {
   return fileName.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
-}
-
-function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length > 1) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  return name.slice(0, 2).toUpperCase();
 }
 
 function planStatusColor(status: string) {
@@ -138,53 +138,6 @@ function planStatusColor(status: string) {
 
 function annotationName(type: PlanoAnnotation["tipo"]) {
   return type === "freehand" ? "Trazo libre" : "Nube";
-}
-
-function CommentList({
-  comments,
-  currentUserId,
-  isAdmin,
-  onDelete,
-}: {
-  comments: PlanoComment[];
-  currentUserId?: string;
-  isAdmin: boolean;
-  onDelete: (commentId: Id<"plano_comentarios">) => void;
-}) {
-  if (comments.length === 0) {
-    return (
-      <div className="border border-dashed p-6 text-center text-sm" style={{ borderColor: UI_COLORS.itemBorder, color: UI_COLORS.muted }}>
-        Aún no hay comentarios.
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-3">
-      {comments.map((comment) => (
-        <div key={comment._id} className="border bg-card p-3" style={{ borderColor: UI_COLORS.itemBorder }}>
-          <div className="flex items-start gap-3">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border text-xs font-medium" style={{ borderColor: UI_COLORS.itemBorder, backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>
-              {getInitials(comment.user_name)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">{comment.user_name}</p>
-                  <p className="text-xs" style={{ color: UI_COLORS.muted }}>{formatDateTime(comment.created_at)}</p>
-                </div>
-                {(isAdmin || currentUserId === comment.user_id) && (
-                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" style={{ color: UI_COLORS.muted }} onClick={() => onDelete(comment._id)} aria-label="Eliminar comentario">
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-foreground"><MentionText comment={comment} /></p>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 type PlanForm = {
@@ -242,7 +195,10 @@ function PlanFormFields({
 export default function PlanosPage() {
   const { proyectoId, planoId } = useParams<{ proyectoId: string; planoId?: string }>();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
+  const invalidAnnotationToastRef = useRef<string | null>(null);
+  const invalidCarpetaToastRef = useRef<string | null>(null);
+  const prevLibraryFolderUrlRef = useRef<string | null>(searchParams.get("carpeta"));
   const fileInputRef = useRef<HTMLInputElement>(null);
   const planActionReturnFocusRef = useRef<HTMLButtonElement | null>(null);
   const uploadReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -253,22 +209,35 @@ export default function PlanosPage() {
   const setPlanNavigationLocation = useProjectPlanNavigation((state) => state.setCurrentLocation);
   const currentUser = useQuery(api.users.getCurrentUser);
   const projectId = proyectoId as Id<"desarrollos"> | undefined;
-  const selectedPlanId = planoId as Id<"planos"> | undefined;
+  const hasValidPlanId = !planoId || isLikelyConvexId(planoId);
+  const selectedPlanId = planoId && hasValidPlanId ? (planoId as Id<"planos">) : undefined;
   const project = useQuery(api.desarrollos.getById, projectId ? { id: projectId } : "skip");
   const plans = useQuery(api.planos.getByProject, projectId ? { proyecto: projectId } : "skip") as PlanoListItem[] | undefined;
   const planFolders = useQuery(api.planos.getFoldersByProject, projectId ? { proyecto: projectId } : "skip") as PlanoFolder[] | undefined;
-  const planDetail = useQuery(api.planos.getDetail, selectedPlanId ? { plano_id: selectedPlanId } : "skip") as PlanoDetail | undefined;
+  const planDetail = useQuery(api.planos.getDetail, selectedPlanId ? { plano_id: selectedPlanId } : "skip") as PlanoDetail | null | undefined;
   const mentionableUsers = useQuery(api.planos.getMentionableUsers, projectId ? { proyecto: projectId } : "skip") as MentionableUser[] | undefined;
 
   const generateUploadUrl = useMutation(api.planos.generateUploadUrl);
   const createPlan = useMutation(api.planos.create);
   const updatePlanMetadata = useMutation(api.planos.updateMetadata);
+  const replacePlanFile = useMutation(api.planos.replacePlanFile);
+  const planRevisions = useQuery(
+    api.planos.getRevisions,
+    selectedPlanId ? { plano_id: selectedPlanId } : "skip",
+  );
   const removePlan = useMutation(api.planos.remove);
   const createAnnotation = useMutation(api.planos.createAnnotation);
   const setAnnotationStatus = useMutation(api.planos.setAnnotationStatus);
   const removeAnnotation = useMutation(api.planos.removeAnnotation);
   const addComment = useMutation(api.planos.addComment);
+  const editComment = useMutation(api.planos.editComment);
   const removeComment = useMutation(api.planos.removeComment);
+  const online = useConvexConnectionState().isWebSocketConnected;
+  const commentExitGuardRef: CommentExitGuard = useRef(null);
+  const runWithCommentExitGuard = useCallback((action: () => void) => {
+    if (commentExitGuardRef.current) commentExitGuardRef.current(action);
+    else action();
+  }, []);
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -287,6 +256,7 @@ export default function PlanosPage() {
   const [uploadFile, setUploadFile] = useState<File>();
   const [uploadForm, setUploadForm] = useState<PlanForm>({ titulo: "", numero: "", disciplina: "", revision: "", status: "Vigente" });
   const [editOpen, setEditOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState<PlanForm>({ titulo: "", numero: "", disciplina: "", revision: "", status: "Vigente" });
   const [tool, setTool] = useState<AnnotationTool>("select");
@@ -299,11 +269,7 @@ export default function PlanosPage() {
   const [annotationText, setAnnotationText] = useState("");
   const [annotationMentions, setAnnotationMentions] = useState<CommentMentionDraft[]>([]);
   const [annotationSubmitting, setAnnotationSubmitting] = useState(false);
-  const [commentText, setCommentText] = useState("");
-  const [commentMentions, setCommentMentions] = useState<CommentMentionDraft[]>([]);
-  const [commentSubmitting, setCommentSubmitting] = useState(false);
   const annotationSubmitLockRef = useRef(false);
-  const commentSubmitLockRef = useRef(false);
   const [deleteTarget, setDeleteTarget] = useState<
     | { type: "plan"; id: Id<"planos">; name: string }
     | { type: "annotation"; id: Id<"plano_anotaciones"> }
@@ -311,9 +277,20 @@ export default function PlanosPage() {
   const [deleting, setDeleting] = useState(false);
   const linkedAnnotationId = searchParams.get("annotation");
   const linkedTab = searchParams.get("tab");
+  const linkedCarpetaId = searchParams.get("carpeta");
   const setCurrentPlanLocation = useCallback((folderId?: Id<"plano_carpetas">, path: string[] = []) => {
     if (projectId) setPlanNavigationLocation(projectId, folderId, path);
   }, [projectId, setPlanNavigationLocation]);
+
+  const navigatePlanLocation = useCallback(
+    (folderId?: Id<"plano_carpetas">, path: string[] = []) => {
+      setCurrentPlanLocation(folderId, path);
+      if (!selectedPlanId) {
+        updateParams({ carpeta: folderId ?? null }, { replace: true });
+      }
+    },
+    [selectedPlanId, setCurrentPlanLocation, updateParams],
+  );
 
   const canWrite = Boolean(currentUser && currentUser.role !== "viewer");
   const canManagePlan = Boolean(planDetail && currentUser && (currentUser.role === "admin" || currentUser._id === planDetail.uploaded_by_id));
@@ -341,26 +318,42 @@ export default function PlanosPage() {
     setAnnotationDraft(undefined);
     setAnnotationText("");
     setAnnotationMentions([]);
-    setCommentText("");
-    setCommentMentions([]);
   }, [selectedPlanId]);
+
+  const markPlanEntityRead = useMutation(api.notifications.markEntityRead);
+  const loadedPlanId = planDetail?._id;
+  useEffect(() => {
+    if (!loadedPlanId) return;
+    void markPlanEntityRead({ module: "planos", entity_id: loadedPlanId }).catch(() => undefined);
+  }, [loadedPlanId, markPlanEntityRead]);
 
   useEffect(() => {
     if (!planDetail) return;
     if (linkedAnnotationId) {
       const annotation = planDetail.annotations.find((item) => item._id === linkedAnnotationId);
       if (annotation) {
+        invalidAnnotationToastRef.current = null;
         setSelectedAnnotationId(annotation._id);
         setPage(annotation.pagina);
         setDetailTab("annotations");
       } else {
-        navigate(`/proyecto/${projectId}/planos/${selectedPlanId}`, { replace: true });
+        setSelectedAnnotationId(undefined);
+        if (invalidAnnotationToastRef.current !== linkedAnnotationId) {
+          invalidAnnotationToastRef.current = linkedAnnotationId;
+          toast.error("No se encontró la anotación solicitada.");
+        }
+        updateParams({ annotation: null }, { replace: true });
       }
     } else if (linkedTab === "comments") {
+      invalidAnnotationToastRef.current = null;
       setSelectedAnnotationId(undefined);
       setDetailTab("comments");
+    } else {
+      invalidAnnotationToastRef.current = null;
+      setSelectedAnnotationId(undefined);
+      setDetailTab("annotations");
     }
-  }, [linkedAnnotationId, linkedTab, navigate, planDetail, projectId, selectedPlanId]);
+  }, [linkedAnnotationId, linkedTab, planDetail, updateParams]);
 
   useEffect(() => {
     if (pageCount !== undefined && page > pageCount) setPage(pageCount);
@@ -383,10 +376,38 @@ export default function PlanosPage() {
   }, [planDetail, selectedPlanId, setCurrentPlanLocation]);
 
   useEffect(() => {
-    if (!currentFolderId || !planFolders) return;
-    if (planFolders.some((folder) => folder._id === currentFolderId)) return;
-    setCurrentPlanLocation();
-  }, [currentFolderId, planFolders, setCurrentPlanLocation]);
+    if (selectedPlanId || !projectId || !planFolders) return;
+    const prevUrlFolder = prevLibraryFolderUrlRef.current;
+    prevLibraryFolderUrlRef.current = linkedCarpetaId;
+
+    if (linkedCarpetaId) {
+      if (!planFolders.some((folder) => folder._id === linkedCarpetaId)) {
+        if (invalidCarpetaToastRef.current !== linkedCarpetaId) {
+          invalidCarpetaToastRef.current = linkedCarpetaId;
+          toast.error("No se encontró la carpeta de planos.");
+        }
+        setCurrentPlanLocation();
+        updateParams({ carpeta: null }, { replace: true });
+        return;
+      }
+      invalidCarpetaToastRef.current = null;
+      if (currentFolderId !== linkedCarpetaId) {
+        setCurrentPlanLocation(linkedCarpetaId as Id<"plano_carpetas">, []);
+      }
+      return;
+    }
+
+    if (prevUrlFolder && !linkedCarpetaId && currentFolderId) {
+      setCurrentPlanLocation();
+      return;
+    }
+
+    if (currentFolderId && planFolders.some((folder) => folder._id === currentFolderId)) {
+      updateParams({ carpeta: currentFolderId }, { replace: true });
+    } else if (currentFolderId) {
+      setCurrentPlanLocation();
+    }
+  }, [currentFolderId, linkedCarpetaId, planFolders, projectId, selectedPlanId, setCurrentPlanLocation, updateParams]);
 
   const stats = useMemo(() => {
     const allPlans = plans || [];
@@ -409,7 +430,7 @@ export default function PlanosPage() {
           planCount: folder.plan_count,
           updatedAt: folder.updated_at || folder.created_at,
           onOpen: () => {
-            setCurrentPlanLocation(folder._id);
+            navigatePlanLocation(folder._id);
             setSearch("");
           },
         }));
@@ -433,13 +454,13 @@ export default function PlanosPage() {
       name,
       ...metadata,
       onOpen: () => {
-        setCurrentPlanLocation(currentFolderId, [...currentFolderPath, name]);
+        navigatePlanLocation(currentFolderId, [...currentFolderPath, name]);
         setSearch("");
       },
     }))
       .filter((folder) => !normalizedSearch || folder.name.toLocaleLowerCase("es").includes(normalizedSearch))
       .sort((left, right) => left.name.localeCompare(right.name, "es"));
-  }, [currentFolderId, currentFolderPath, planFolders, plans, search, setCurrentPlanLocation]);
+  }, [currentFolderId, currentFolderPath, navigatePlanLocation, planFolders, plans, search]);
   const filteredPlans = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("es");
     return (plans || []).filter((plan) => {
@@ -508,10 +529,17 @@ export default function PlanosPage() {
 
   const handleFileSelection = (file?: File) => {
     if (!file) return;
-    if (!ACCEPTED_TYPES.includes(file.type)) return toast.error("Usa un archivo PDF, JPG, PNG o WebP");
-    if (currentFolderId && file.type !== "application/pdf") return toast.error("Las carpetas de planos solo admiten archivos PDF");
-    if (file.size <= 0) return toast.error("El archivo está vacío");
-    if (file.size > MAX_FILE_SIZE) return toast.error("El archivo no puede superar 50 MB");
+    const rule = currentFolderId
+      ? {
+          ...PLAN_UPLOAD_RULE,
+          accept: "application/pdf,.pdf",
+          allowedExtensions: ["pdf"],
+          allowedMimeTypes: ["application/pdf", "application/x-pdf"],
+          invalidTypeMessage: "Las carpetas de planos solo admiten archivos PDF.",
+        }
+      : PLAN_UPLOAD_RULE;
+    const error = validateAttachmentFile(file, rule);
+    if (error) return toast.error(error);
     setUploadFile(file);
     setUploadForm((current) => ({ ...current, titulo: current.titulo || fileTitle(file.name) }));
   };
@@ -562,14 +590,16 @@ export default function PlanosPage() {
     }
   };
   const handleSelectAnnotation = (annotationId: string) => {
-    const annotation = planDetail?.annotations.find((item) => item._id === annotationId);
-    if (annotation) setPage(annotation.pagina);
-    setSelectedAnnotationId(annotationId);
-    setDetailTab("annotations");
-    setTool("select");
-    setCommentText("");
-    setCommentMentions([]);
-    if (selectedPlanId) navigate(`/proyecto/${projectId}/planos/${selectedPlanId}?annotation=${annotationId}`, { replace: true });
+    runWithCommentExitGuard(() => {
+      const annotation = planDetail?.annotations.find((item) => item._id === annotationId);
+      if (annotation) setPage(annotation.pagina);
+      setSelectedAnnotationId(annotationId);
+      setDetailTab("annotations");
+      setTool("select");
+      if (selectedPlanId) {
+        updateParams({ annotation: annotationId, tab: null }, { replace: false });
+      }
+    });
   };
   const handleSaveAnnotation = async () => {
     if (annotationSubmitLockRef.current || !selectedPlanId || !annotationDraft || !annotationText.trim()) return;
@@ -583,7 +613,7 @@ export default function PlanosPage() {
       setSelectedAnnotationId(annotationId);
       setTool("select");
       setDetailTab("annotations");
-      navigate(`/proyecto/${projectId}/planos/${selectedPlanId}?annotation=${annotationId}`, { replace: true });
+      updateParams({ annotation: annotationId, tab: null }, { replace: false });
       toast.success("Anotación agregada");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "No fue posible guardar la anotación");
@@ -600,30 +630,6 @@ export default function PlanosPage() {
       toast.error(error instanceof Error ? error.message : "No fue posible cambiar el estado");
     }
   };
-  const handleAddComment = async () => {
-    if (commentSubmitLockRef.current || !selectedPlanId || !commentText.trim()) return;
-    commentSubmitLockRef.current = true;
-    setCommentSubmitting(true);
-    try {
-      await addComment({ plano_id: selectedPlanId, anotacion_id: detailTab === "annotations" && selectedAnnotation ? selectedAnnotation._id : undefined, comentario: commentText, mentions: commentMentions });
-      setCommentText("");
-      setCommentMentions([]);
-      toast.success("Comentario agregado");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No fue posible agregar el comentario");
-    } finally {
-      commentSubmitLockRef.current = false;
-      setCommentSubmitting(false);
-    }
-  };
-  const handleRemoveComment = async (commentId: Id<"plano_comentarios">) => {
-    try {
-      await removeComment({ comentario_id: commentId });
-      toast.success("Comentario eliminado");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No fue posible eliminar el comentario");
-    }
-  };
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -635,7 +641,7 @@ export default function PlanosPage() {
       } else {
         await removeAnnotation({ anotacion_id: deleteTarget.id });
         setSelectedAnnotationId(undefined);
-        navigate(`/proyecto/${projectId}/planos/${selectedPlanId}`, { replace: true });
+        updateParams({ annotation: null }, { replace: true });
         toast.success("Anotación eliminada");
       }
       setDeleteTarget(undefined);
@@ -649,8 +655,18 @@ export default function PlanosPage() {
   if (!projectId || project === null) {
     return <div className="flex min-h-screen items-center justify-center bg-card text-sm text-muted-foreground">Proyecto no encontrado o sin acceso.</div>;
   }
-  if (project === undefined || plans === undefined || planFolders === undefined || currentUser === undefined || (selectedPlanId && !planDetail)) {
+  if (project === undefined || plans === undefined || planFolders === undefined || currentUser === undefined || (selectedPlanId && planDetail === undefined)) {
     return <div className="flex min-h-screen items-center justify-center bg-card"><Loader2 className="h-8 w-8 animate-spin text-subtle-foreground" /></div>;
+  }
+  if (planoId && (!hasValidPlanId || planDetail === null)) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-card px-4 text-center">
+        <p className="text-sm text-muted-foreground">No se encontró el plano o no tienes acceso.</p>
+        <Button type="button" variant="outline" onClick={() => navigate(appRoutes.planos(projectId), { replace: true })}>
+          Volver a la biblioteca de planos
+        </Button>
+      </div>
+    );
   }
 
   const restorePlanActionFocus = (event: Event) => {
@@ -735,6 +751,87 @@ export default function PlanosPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {selectedPlanId && planDetail && (
+        <DocumentHistoryDialog
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          title={`Revisiones · ${planDetail.titulo}`}
+          subtitle="Consulta versiones anteriores del plano o sube una nueva revisión."
+          currentFile={{
+            name: planDetail.nombre_archivo,
+            url: planDetail.url,
+            mimeType: planDetail.type,
+            revision: planDetail.revision,
+            size: planDetail.size,
+            updatedAt: planDetail.updated_at || planDetail.created_at,
+          }}
+          versions={
+            planRevisions
+              ? (planRevisions.map((entry) => ({
+                  id: entry._id,
+                  name: entry.nombre_archivo,
+                  url: entry.url,
+                  mimeType: entry.type,
+                  size: entry.size,
+                  revision: entry.revision,
+                  note: entry.nota,
+                  replacedAt: entry.replaced_at,
+                  replacedByName: entry.replaced_by_name,
+                })) as DocumentVersionEntry[])
+              : undefined
+          }
+          canReplace={canManagePlan}
+          showRevisionFields
+          defaultRevision={planDetail.revision || ""}
+          validationRule={
+            planDetail.carpeta_id
+              ? {
+                  ...PLAN_UPLOAD_RULE,
+                  accept: "application/pdf,.pdf",
+                  allowedExtensions: ["pdf"],
+                  allowedMimeTypes: ["application/pdf", "application/x-pdf"],
+                  invalidTypeMessage: "Las carpetas de planos solo admiten archivos PDF.",
+                }
+              : PLAN_UPLOAD_RULE
+          }
+          onReplaceFile={async ({ file, revision, nota }) => {
+            if (!projectId) return;
+            const rule = planDetail.carpeta_id
+              ? {
+                  ...PLAN_UPLOAD_RULE,
+                  accept: "application/pdf,.pdf",
+                  allowedExtensions: ["pdf"],
+                  allowedMimeTypes: ["application/pdf", "application/x-pdf"],
+                  invalidTypeMessage: "Las carpetas de planos solo admiten archivos PDF.",
+                }
+              : PLAN_UPLOAD_RULE;
+            const { storageId, contentType } = await uploadFileToConvexStorage(
+              file,
+              () => generateUploadUrl({ proyecto: projectId }),
+              rule,
+            );
+            await replacePlanFile({
+              plano_id: planDetail._id,
+              storage_id: storageId,
+              nombre_archivo: file.name,
+              type: contentType,
+              size: file.size,
+              revision,
+              nota,
+            });
+          }}
+          changeHistoryTabLabel="Cambios y anotaciones"
+          changeHistoryContent={
+            <EntityChangeHistoryPanel
+              entityType="plano"
+              entityId={planDetail._id}
+              compact
+              squareModal
+            />
+          }
+        />
+      )}
     </>
   );
 
@@ -744,7 +841,7 @@ export default function PlanosPage() {
         <div className="border-b border-border px-6 py-6 lg:px-16">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">
-              <button type="button" onClick={() => navigate(`/proyecto/${projectId}/planos`)} className="mb-3 inline-flex items-center gap-2 text-sm" style={{ color: UI_COLORS.textSoft }}>
+              <button type="button" onClick={() => runWithCommentExitGuard(() => navigate(`/proyecto/${projectId}/planos`))} className="mb-3 inline-flex items-center gap-2 text-sm" style={{ color: UI_COLORS.textSoft }}>
                 <ArrowLeft className="h-4 w-4" />Biblioteca de planos
               </button>
               <p className="text-sm text-muted-foreground">{project?.nombre} · Plano</p>
@@ -759,6 +856,17 @@ export default function PlanosPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2 self-start lg:self-auto">
+              <CopyLinkButton
+                path={appRoutes.planos(projectId, {
+                  planoId: selectedPlanId,
+                  annotation: selectedAnnotationId,
+                  tab:
+                    !selectedAnnotationId && detailTab === "comments"
+                      ? "comments"
+                      : undefined,
+                })}
+                size="action"
+              />
               <MentionNotificationCenter projectId={projectId} compact />
               <PlanViewerActions
                 key={planDetail._id}
@@ -767,6 +875,7 @@ export default function PlanosPage() {
                 fileName={planDetail.nombre_archivo}
                 canManage={canManagePlan}
                 busy={editing || deleting}
+                onHistory={(trigger) => { planActionReturnFocusRef.current = trigger; setHistoryOpen(true); }}
                 onEdit={(trigger) => { planActionReturnFocusRef.current = trigger; setEditOpen(true); }}
                 onDelete={(trigger) => { planActionReturnFocusRef.current = trigger; setDeleteTarget({ type: "plan", id: planDetail._id, name: planDetail.titulo }); }}
               />
@@ -827,24 +936,30 @@ export default function PlanosPage() {
 
           <ResponsiveAside title="Anotaciones y comentarios">
             <Tabs value={detailTab} onValueChange={(value) => {
-              setDetailTab(value as "annotations" | "comments");
-              setCommentText("");
-              setCommentMentions([]);
-              navigate(value === "comments" ? `/proyecto/${projectId}/planos/${selectedPlanId}?tab=comments` : `/proyecto/${projectId}/planos/${selectedPlanId}`, { replace: true });
+              runWithCommentExitGuard(() => {
+                const nextTab = value as "annotations" | "comments";
+                setDetailTab(nextTab);
+                if (nextTab === "comments") {
+                  setSelectedAnnotationId(undefined);
+                  updateParams({ tab: "comments", annotation: null }, { replace: true });
+                } else {
+                  updateParams({ tab: null }, { replace: true });
+                }
+              });
             }} className="h-full">
               <TabsList aria-label="Revisión del plano" className="grid h-auto w-full grid-cols-2 overflow-visible rounded-none border-b bg-card p-0" style={{ borderColor: UI_COLORS.itemBorder }}>
-                <TabsTrigger value="annotations" className="min-h-14 gap-1 rounded-none border-b-2 border-transparent bg-card px-1 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"><Focus className="h-4 w-4 shrink-0" />Anotaciones<span className="rounded-sm px-1.5 py-0.5 text-xs" style={{ backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>{planDetail.annotations.length}</span></TabsTrigger>
-                <TabsTrigger value="comments" className="min-h-14 gap-1 rounded-none border-b-2 border-transparent bg-card px-1 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"><MessageSquare className="h-4 w-4 shrink-0" />Comentarios<span className="rounded-sm px-1.5 py-0.5 text-xs" style={{ backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>{generalComments.length}</span></TabsTrigger>
+                <TabsTrigger data-viewer-readonly-allow="true" value="annotations" className="min-h-14 gap-1 rounded-none border-b-2 border-transparent bg-card px-1 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"><Focus className="h-4 w-4 shrink-0" />Anotaciones<span className="rounded-sm px-1.5 py-0.5 text-xs" style={{ backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>{planDetail.annotations.length}</span></TabsTrigger>
+                <TabsTrigger data-viewer-readonly-allow="true" value="comments" className="min-h-14 gap-1 rounded-none border-b-2 border-transparent bg-card px-1 data-[state=active]:border-foreground data-[state=active]:bg-card data-[state=active]:shadow-none"><MessageSquare className="h-4 w-4 shrink-0" />Comentarios<span className="rounded-sm px-1.5 py-0.5 text-xs" style={{ backgroundColor: UI_COLORS.itemBg, color: UI_COLORS.textSoft }}>{generalComments.length}</span></TabsTrigger>
               </TabsList>
               <TabsContent value="annotations" className="m-0">
                 <div className="max-h-[calc(100dvh-12rem)] min-h-0 overflow-y-auto p-4">
                   {selectedAnnotation ? (
                     <div className="space-y-5">
                       <button type="button" onClick={() => {
-                        setSelectedAnnotationId(undefined);
-                        setCommentText("");
-                        setCommentMentions([]);
-                        navigate(`/proyecto/${projectId}/planos/${selectedPlanId}`, { replace: true });
+                        runWithCommentExitGuard(() => {
+                          setSelectedAnnotationId(undefined);
+                          updateParams({ annotation: null }, { replace: true });
+                        });
                       }} className="inline-flex items-center gap-2 text-sm" style={{ color: UI_COLORS.textSoft }}><ArrowLeft className="h-4 w-4" />Todas las anotaciones</button>
                       <div className="border p-4" style={{ borderColor: UI_COLORS.itemBorder, backgroundColor: UI_COLORS.itemBg }}>
                         <div className="flex items-start justify-between gap-3">
@@ -865,8 +980,55 @@ export default function PlanosPage() {
                       </div>
                       <div>
                         <h2 className="mb-3 text-sm font-medium text-foreground">Conversación</h2>
-                        {canWrite && <div className="mb-4"><MentionCommentComposer value={commentText} mentions={commentMentions} mentionableUsers={composerUsers} submitting={commentSubmitting} onChange={(value, mentions) => { setCommentText(value); setCommentMentions(mentions); }} onSubmit={handleAddComment} /></div>}
-                        <CommentList comments={selectedAnnotationComments} currentUserId={currentUser?._id} isAdmin={currentUser?.role === "admin"} onDelete={handleRemoveComment} />
+                        <CommentThread
+                          key={`annotation-${selectedAnnotation._id}`}
+                          destination={`Anotación · Página ${selectedAnnotation.pagina} (${annotationName(selectedAnnotation.tipo)})`}
+                          description="Conversación de esta anotación del plano."
+                          deleteNotice="La anotación y el plano se conservan."
+                          available={Boolean(planDetail)}
+                          online={online}
+                          canCreate={canWrite}
+                          mentionableUsers={composerUsers}
+                          compact
+                          defaultComposer
+                          exitGuard={commentExitGuardRef}
+                          comments={selectedAnnotationComments.map((c) => ({
+                            id: c._id,
+                            text: c.comentario,
+                            author: c.user_name,
+                            createdAt: c.created_at,
+                            revision: c.revision ?? 1,
+                            canManage: c.can_manage ?? (canWrite && (currentUser?.role === "admin" || currentUser?._id === c.user_id)),
+                            mentionedUsers: c.mentioned_users,
+                          }))}
+                          onAdd={(draft, operationId) =>
+                            addComment({
+                              plano_id: selectedPlanId,
+                              anotacion_id: selectedAnnotation._id,
+                              comentario: draft.text,
+                              operationId,
+                              mentions: draft.mentions,
+                            })
+                          }
+                          onEdit={(original, draft, operationId) =>
+                            editComment({
+                              comentario_id: original.id as Id<"plano_comentarios">,
+                              plano_id: selectedPlanId,
+                              comentario: draft.text,
+                              expectedRevision: original.revision,
+                              operationId,
+                              mentions: draft.mentions,
+                            })
+                          }
+                          onDelete={(original, operationId) =>
+                            removeComment({
+                              comentario_id: original.id as Id<"plano_comentarios">,
+                              plano_id: selectedPlanId,
+                              expectedRevision: original.revision,
+                              operationId,
+                            })
+                          }
+                        />
                       </div>
                     </div>
                   ) : (
@@ -887,8 +1049,54 @@ export default function PlanosPage() {
               </TabsContent>
               <TabsContent value="comments" className="m-0">
                 <div className="max-h-[calc(100dvh-12rem)] min-h-0 overflow-y-auto p-4">
-                  {canWrite && <div className="mb-5"><MentionCommentComposer value={commentText} mentions={commentMentions} mentionableUsers={composerUsers} submitting={commentSubmitting} onChange={(value, mentions) => { setCommentText(value); setCommentMentions(mentions); }} onSubmit={handleAddComment} /></div>}
-                  <CommentList comments={generalComments} currentUserId={currentUser?._id} isAdmin={currentUser?.role === "admin"} onDelete={handleRemoveComment} />
+                  <CommentThread
+                    key={`plan-${planDetail._id}`}
+                    destination={`Plano · ${planDetail.titulo}`}
+                    description="Conversación general de este plano."
+                    deleteNotice="El plano y sus anotaciones se conservan."
+                    available={Boolean(planDetail)}
+                    online={online}
+                    canCreate={canWrite}
+                    mentionableUsers={composerUsers}
+                    compact
+                    defaultComposer
+                    exitGuard={commentExitGuardRef}
+                    comments={generalComments.map((c) => ({
+                      id: c._id,
+                      text: c.comentario,
+                      author: c.user_name,
+                      createdAt: c.created_at,
+                      revision: c.revision ?? 1,
+                      canManage: c.can_manage ?? (canWrite && (currentUser?.role === "admin" || currentUser?._id === c.user_id)),
+                      mentionedUsers: c.mentioned_users,
+                    }))}
+                    onAdd={(draft, operationId) =>
+                      addComment({
+                        plano_id: selectedPlanId,
+                        comentario: draft.text,
+                        operationId,
+                        mentions: draft.mentions,
+                      })
+                    }
+                    onEdit={(original, draft, operationId) =>
+                      editComment({
+                        comentario_id: original.id as Id<"plano_comentarios">,
+                        plano_id: selectedPlanId,
+                        comentario: draft.text,
+                        expectedRevision: original.revision,
+                        operationId,
+                        mentions: draft.mentions,
+                      })
+                    }
+                    onDelete={(original, operationId) =>
+                      removeComment({
+                        comentario_id: original.id as Id<"plano_comentarios">,
+                        plano_id: selectedPlanId,
+                        expectedRevision: original.revision,
+                        operationId,
+                      })
+                    }
+                  />
                 </div>
               </TabsContent>
             </Tabs>
@@ -921,7 +1129,7 @@ export default function PlanosPage() {
                   type="button"
                   className="shrink-0 hover:text-foreground"
                   onClick={() => {
-                    setCurrentPlanLocation();
+                    navigatePlanLocation();
                     setSearch("");
                   }}
                 >
@@ -934,7 +1142,7 @@ export default function PlanosPage() {
                       type="button"
                       className="max-w-48 shrink-0 truncate hover:text-foreground"
                       onClick={() => {
-                        setCurrentPlanLocation(currentFolderId);
+                        navigatePlanLocation(currentFolderId);
                         setSearch("");
                       }}
                     >
@@ -949,7 +1157,7 @@ export default function PlanosPage() {
                       type="button"
                       className="max-w-48 truncate hover:text-foreground"
                       onClick={() => {
-                        setCurrentPlanLocation(currentFolderId, currentFolderPath.slice(0, index + 1));
+                        navigatePlanLocation(currentFolderId, currentFolderPath.slice(0, index + 1));
                         setSearch("");
                       }}
                     >

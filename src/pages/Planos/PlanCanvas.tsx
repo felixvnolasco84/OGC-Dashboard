@@ -1,18 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
-import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { Loader2 } from "lucide-react";
+import PdfAndImageViewer from "@/components/documents/PdfAndImageViewer";
 import { cn } from "@/lib/utils";
 import type { AnnotationDraft, AnnotationTool, PlanoAnnotation } from "./planosTypes";
 
-GlobalWorkerOptions.workerSrc = pdfWorker;
-
 const COLORS = {
   annotation: "#EFA3E7",
-  border: "hsl(var(--border))",
-  muted: "hsl(var(--disabled-foreground))",
-  surface: "hsl(var(--card))",
 };
 const ANNOTATION_STROKE_WIDTH = 3;
 
@@ -109,79 +101,12 @@ export default function PlanCanvas({
   onDraft,
   onSelectAnnotation,
 }: PlanCanvasProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<SVGSVGElement>(null);
-  const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy>();
-  const [loading, setLoading] = useState(mimeType === "application/pdf");
-  const [error, setError] = useState<string>();
   const [pointerDraft, setPointerDraft] = useState<PointerDraft>();
-  const isPdf = mimeType === "application/pdf";
 
   useEffect(() => {
-    setError(undefined);
     setPointerDraft(undefined);
-    if (!isPdf) {
-      setPdfDocument(undefined);
-      setLoading(true);
-      onPageCountChange(1);
-      return;
-    }
-    let active = true;
-    const loadingTask = getDocument({ url });
-    setLoading(true);
-    void loadingTask.promise
-      .then((document) => {
-        if (!active) {
-          void loadingTask.destroy();
-          return;
-        }
-        setPdfDocument(document);
-        onPageCountChange(document.numPages);
-      })
-      .catch(() => {
-        if (active) setError("No fue posible abrir este PDF.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-      setPdfDocument(undefined);
-      void loadingTask.destroy();
-    };
-  }, [isPdf, onPageCountChange, url]);
-
-  useEffect(() => {
-    if (!isPdf || !pdfDocument || !canvasRef.current || page < 1 || page > pdfDocument.numPages) return;
-    let active = true;
-    let renderTask: RenderTask | undefined;
-    setLoading(true);
-    setError(undefined);
-    void pdfDocument
-      .getPage(page)
-      .then((pdfPage) => {
-        if (!active || !canvasRef.current) return;
-        const viewport = pdfPage.getViewport({ scale: 1.75 });
-        const canvas = canvasRef.current;
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        renderTask = pdfPage.render({ canvas, viewport });
-        return renderTask.promise;
-      })
-      .then(() => {
-        if (active) setLoading(false);
-      })
-      .catch((renderError: unknown) => {
-        if (!active) return;
-        if (renderError instanceof Error && renderError.name === "RenderingCancelledException") return;
-        setError("No fue posible renderizar esta página.");
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-      renderTask?.cancel();
-    };
-  }, [isPdf, page, pdfDocument]);
+  }, [url, mimeType]);
 
   const visibleAnnotations = useMemo(
     () => annotations.filter((annotation) => annotation.pagina === page),
@@ -258,25 +183,14 @@ export default function PlanCanvas({
       : undefined;
 
   return (
-    <div className="relative mx-auto" style={{ width: `${zoom * 100}%`, minWidth: zoom > 1 ? "48rem" : undefined }}>
-      <div className="relative overflow-hidden border bg-card" style={{ borderColor: COLORS.border }}>
-        {isPdf ? (
-          <canvas
-            ref={canvasRef}
-            className={cn("block h-auto w-full bg-card", loading && "min-h-64")}
-            aria-label={`Página ${page} del plano`}
-          />
-        ) : (
-          <img
-            src={url}
-            alt="Plano arquitectónico"
-            className="block h-auto w-full select-none bg-card"
-            draggable={false}
-            onLoad={() => setLoading(false)}
-            onError={() => setError("No fue posible abrir esta imagen.")}
-          />
-        )}
-
+    <PdfAndImageViewer
+      url={url}
+      mimeType={mimeType}
+      page={page}
+      zoom={zoom}
+      onPageCountChange={onPageCountChange}
+      ariaLabel={mimeType === "application/pdf" ? `Página ${page} del plano` : "Plano arquitectónico"}
+      overlay={(
         <svg
           ref={overlayRef}
           viewBox="0 0 1000 1000"
@@ -375,18 +289,7 @@ export default function PlanCanvas({
             />
           )}
         </svg>
-
-        {loading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-card/80">
-            <Loader2 className="h-8 w-8 animate-spin" style={{ color: COLORS.muted }} />
-          </div>
-        )}
-        {error && (
-          <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm" style={{ backgroundColor: COLORS.surface, color: COLORS.muted }}>
-            {error}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    />
   );
 }

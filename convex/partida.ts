@@ -7,12 +7,14 @@ import { query, mutation as rawMutation } from "./_generated/server";
 import { mutation } from "./functions";
 import { v } from "convex/values";
 import { assertCanWrite } from "./permissions";
+import { diffFields, recordEntityHistory } from "./changeHistory";
 import { calculatePresupuestoMetrics } from "./presupuestoRules";
 import { repairProjectPaymentTotals } from "./budgetMaintenance";
 import { analyzePartidaDeletion, executePartidaDeletion } from "./partidaDeletion";
 import { assertBudgetParent } from "./partidaReferences";
 import { budgetTotals, budgetRollupPatch } from "./budgetRollupRules";
 import { loadPartidaEditContext, analyzePartidaEdit, executePartidaEdit, partidaEditIdentity, partidaEditArgs } from "./partidaEdit";
+import { mapReadBatches } from "./queryReads";
 
 type PartidaTotals = {
   presupuesto_original: number;
@@ -130,7 +132,7 @@ async function recalculatePartidaRollup(
 
   const nivel2Items: Doc<"partidas">[] = await ctx.db
     .query("partidas")
-    .withIndex("by_proyecto_nivel_partida", (q: any) =>
+    .withIndex("by_proyecto_nivel_partida_familia", (q: any) =>
       q.eq("proyecto", args.proyecto).eq("nivel", 2).eq("partida_nombre", args.partidaNombre)
     )
     .collect() as Doc<"partidas">[];
@@ -159,14 +161,14 @@ async function syncNivel1PartidaAmounts(
 
   const nivel2Items: Doc<"partidas">[] = await ctx.db
     .query("partidas")
-    .withIndex("by_proyecto_nivel_partida", (q: any) =>
+    .withIndex("by_proyecto_nivel_partida_familia", (q: any) =>
       q.eq("proyecto", args.proyecto).eq("nivel", 2).eq("partida_nombre", args.partidaNombre)
     )
     .collect();
 
   const nivel3Items: Doc<"partidas">[] = await ctx.db
     .query("partidas")
-    .withIndex("by_proyecto_nivel_partida", (q: any) =>
+    .withIndex("by_proyecto_nivel_partida_familia", (q: any) =>
       q.eq("proyecto", args.proyecto).eq("nivel", 3).eq("partida_nombre", args.partidaNombre)
     )
     .collect();
@@ -208,7 +210,7 @@ async function syncNivel1PartidaAmounts(
 
   const updatedNivel2Items: Doc<"partidas">[] = await ctx.db
     .query("partidas")
-    .withIndex("by_proyecto_nivel_partida", (q: any) =>
+    .withIndex("by_proyecto_nivel_partida_familia", (q: any) =>
       q.eq("proyecto", args.proyecto).eq("nivel", 2).eq("partida_nombre", args.partidaNombre)
     )
     .collect();
@@ -266,7 +268,7 @@ export const list = query({
     proyectoId: v.id("desarrollos"),
   },
   handler: async (ctx, args) => {
-    return await ctx.db.query("partidas").withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyectoId)).order("asc").paginate(args.paginationOpts);
+    return await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyectoId)).order("asc").paginate(args.paginationOpts);
   },
 });
 
@@ -300,9 +302,9 @@ export const getByFamily = query({
   handler: async (ctx, args) => {
     const tasks = await ctx.db
       .query("partidas")
-      .filter((q) => q.eq(q.field("familia"), args.family))
+      .withIndex("by_familia", (q) => q.eq("familia", args.family))
       .order("desc")
-      .take(100)
+      .take(100);
 
     return tasks;
   },
@@ -315,7 +317,7 @@ export const getByProject = query({
   handler: async (ctx, args) => {
     return await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+      .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
       .collect();
   },
 });
@@ -330,7 +332,7 @@ export const getByProjects = query({
     for (const projectId of Array.from(new Set(args.projectIds))) {
       result[projectId] = await ctx.db
         .query("partidas")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", projectId))
+        .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", projectId))
         .collect();
     }
 
@@ -346,7 +348,7 @@ export const getByProjectPaginated = query({
   handler: async (ctx, args) => {
     return await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+      .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
       .order("asc")
       .paginate(args.paginationOpts);
   },
@@ -363,7 +365,7 @@ export const getProjectMetrics = query({
     } else {
       partidas = await ctx.db
         .query("partidas")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+        .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
         .collect();
     }
 
@@ -398,7 +400,7 @@ export const getGroupedByPartida = query({
     } else {
       partidas = await ctx.db
         .query("partidas")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+        .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
         .collect();
     }
 
@@ -445,7 +447,7 @@ export const getGroupedByFamilia = query({
     } else {
       partidas = await ctx.db
         .query("partidas")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+        .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
         .collect();
     }
 
@@ -499,7 +501,7 @@ const createBudgetPartidaRecordArgs = v.object({
     proyecto: v.optional(v.id("desarrollos")),
   });
 export async function createBudgetPartidaRecord(ctx: MutationCtx, args: Infer<typeof createBudgetPartidaRecordArgs>) {
-    await assertCanWrite(ctx);
+    const actor = await assertCanWrite(ctx);
 
     // Validate hierarchy: nivel 2/3 require partida_nombre referencing an existing nivel 1
     if (args.nivel === 2 || args.nivel === 3) {
@@ -536,6 +538,25 @@ export async function createBudgetPartidaRecord(ctx: MutationCtx, args: Infer<ty
       if (createdPartida) {
         await recalculateBudgetAfterPartidaChange(ctx, createdPartida);
       }
+      await recordEntityHistory(ctx, {
+        entity_type: "partida",
+        entity_id: String(partidaId),
+        entity_label: args.sub_partida || args.familia || args.nombre,
+        proyecto: args.proyecto,
+        action: "created",
+        changes: diffFields(
+          {},
+          {
+            presupuesto_original: args.presupuesto_original,
+            presupuesto_aprobado: args.presupuesto_aprobado,
+            unidad: args.unidad,
+            cantidad: args.cantidad,
+            precio_unitario: args.precio_unitario,
+          },
+          ["presupuesto_original", "presupuesto_aprobado", "unidad", "cantidad", "precio_unitario"],
+        ),
+        actor,
+      });
     }
 
     return partidaId;
@@ -600,7 +621,7 @@ export const getByAdministracion = query({
   handler: async (ctx, args) => {
     const tasks = await ctx.db
       .query("partidas")
-      .filter((q) => q.eq(q.field("proyecto"), args.proyecto))
+      .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyecto))
       .order("desc")
       .take(100);
     return tasks;
@@ -616,25 +637,47 @@ export const getByDiferentFilters = query({
     family: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    let queryBuilder = ctx.db
-      .query("partidas")
-      .filter((q) => q.eq(q.field("proyecto"), args.proyecto));
+    let tasks: Doc<"partidas">[];
+    if (!args.partida && !args.family && !args.sub_partida) {
+      tasks = await ctx.db
+        .query("partidas")
+        .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyecto))
+        .order("desc")
+        .take(100);
+    } else {
+      const partidaName = args.partida;
+      const familyName = args.family;
+      const subPartidaName = args.sub_partida;
+      const queryBuilder = partidaName && familyName
+        ? ctx.db
+            .query("partidas")
+            .withIndex("by_nombre_familia_proyecto", (q) =>
+              q.eq("nombre", partidaName).eq("familia", familyName).eq("proyecto", args.proyecto)
+            )
+        : partidaName
+          ? ctx.db
+              .query("partidas")
+              .withIndex("by_nombre_proyecto", (q) =>
+                q.eq("nombre", partidaName).eq("proyecto", args.proyecto)
+              )
+          : subPartidaName
+            ? ctx.db
+                .query("partidas")
+                .withIndex("by_sub_partida", (q) => q.eq("sub_partida", subPartidaName))
+            : ctx.db
+                .query("partidas")
+                .withIndex("by_familia", (q) => q.eq("familia", familyName!));
 
-    if (args.partida) {
-      queryBuilder = queryBuilder.filter((q) => q.eq(q.field("nombre"), args.partida));
+      const candidates = await queryBuilder.order("desc").collect();
+      tasks = candidates
+        .filter((item) =>
+          item.proyecto === args.proyecto &&
+          (!partidaName || item.nombre === partidaName) &&
+          (!familyName || item.familia === familyName) &&
+          (!subPartidaName || item.sub_partida === subPartidaName)
+        )
+        .slice(0, 100);
     }
-
-    if (args.family) {
-      queryBuilder = queryBuilder.filter((q) => q.eq(q.field("familia"), args.family));
-    }
-
-    if (args.sub_partida) {
-      queryBuilder = queryBuilder.filter((q) => q.eq(q.field("sub_partida"), args.sub_partida));
-    }
-
-    const tasks = await queryBuilder
-      .order("desc")
-      .take(100);
 
     // Group data by partida -> familia -> sub_partida
     const groupedData: {
@@ -683,7 +726,7 @@ export const getBySubPartida = query({
   handler: async (ctx, args) => {
     const tasks = await ctx.db
       .query("partidas")
-      .filter((q) => q.eq(q.field("sub_partida"), args.sub_partida))
+      .withIndex("by_sub_partida", (q) => q.eq("sub_partida", args.sub_partida))
       .order("desc")
       .take(100);
     return tasks;
@@ -714,31 +757,38 @@ export const getById = query({
       .withIndex("by_partida_id", (q) => q.eq("partida_id", args.id))
       .collect();
 
-    // Enrich pagos with transaction data
-    const pagosWithTransactionData = await Promise.all(
-      pagos.map(async (pago) => {
-        const transaction = await ctx.db.get(pago.transaccion_id);
-        return {
-          ...pago,
-          // Transaction fields
-          fecha: transaction?.fecha,
-          tipo_pago: transaction?.tipo_pago,
-          moneda: transaction?.moneda,
-          tipo_cambio: transaction?.tipo_cambio,
-          status: transaction?.status,
-          banco: transaction?.banco,
-          tarjeta: transaction?.tarjeta,
-          numero_cuenta: transaction?.numero_cuenta,
-          numero_transferencia: transaction?.numero_transferencia,
-          codigo_referencia: transaction?.codigo_referencia,
-          factura: transaction?.factura,
-          comprobante: transaction?.comprobante,
-          categoria: transaction?.categoria,
-          // Keep transaction reference
-          transaction,
-        };
-      })
+    const transactionIds = Array.from(new Set(pagos.map((pago) => pago.transaccion_id)));
+    const transactions = await mapReadBatches(
+      transactionIds,
+      (id): Promise<Doc<"transacciones"> | null> => ctx.db.get(id)
     );
+    const transactionById = new Map(
+      transactions.flatMap((transaction) => (transaction ? [[String(transaction._id), transaction] as const] : []))
+    );
+
+    // Enrich pagos with transaction data
+    const pagosWithTransactionData = pagos.map((pago) => {
+      const transaction = transactionById.get(String(pago.transaccion_id)) ?? null;
+      return {
+        ...pago,
+        // Transaction fields
+        fecha: transaction?.fecha,
+        tipo_pago: transaction?.tipo_pago,
+        moneda: transaction?.moneda,
+        tipo_cambio: transaction?.tipo_cambio,
+        status: transaction?.status,
+        banco: transaction?.banco,
+        tarjeta: transaction?.tarjeta,
+        numero_cuenta: transaction?.numero_cuenta,
+        numero_transferencia: transaction?.numero_transferencia,
+        codigo_referencia: transaction?.codigo_referencia,
+        factura: transaction?.factura,
+        comprobante: transaction?.comprobante,
+        categoria: transaction?.categoria,
+        // Keep transaction reference
+        transaction,
+      };
+    });
 
     return {
       ...partida,
@@ -806,8 +856,9 @@ export const getDistinctFamiliasByPartida = query({
   handler: async (ctx, args) => {
     const partidas = await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
-      .filter((q) => q.eq(q.field("nombre"), args.partidaNombre))
+      .withIndex("by_nombre_proyecto", (q) =>
+        q.eq("nombre", args.partidaNombre).eq("proyecto", args.projectId)
+      )
       .collect();
 
     // Get unique familias
@@ -826,12 +877,11 @@ export const getDistinctSubPartidasByFamilia = query({
   handler: async (ctx, args) => {
     const partidas = await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
-      .filter((q) =>
-        q.and(
-          q.eq(q.field("nombre"), args.partidaNombre),
-          q.eq(q.field("familia"), args.familia)
-        )
+      .withIndex("by_nombre_familia_proyecto", (q) =>
+        q
+          .eq("nombre", args.partidaNombre)
+          .eq("familia", args.familia)
+          .eq("proyecto", args.projectId)
       )
       .collect();
 
@@ -865,7 +915,7 @@ export const syncPorGastarForAllPartidas = mutation({
       if (args.projectId) {
         partidas = await ctx.db
           .query("partidas")
-          .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+          .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
           .collect();
         console.log(`Found ${partidas.length} partidas for project ${args.projectId}`);
       } else {
@@ -929,64 +979,27 @@ export const syncGastadoForAllPartidas = mutation({
     await assertCanWrite(ctx);
     await assertBudgetReady(ctx, args.projectId);
 
-    console.log("🔄 Starting gastado sync for all partidas...");
+    const targetProjectIds = args.projectId
+      ? [args.projectId]
+      : (await ctx.db.query("desarrollos").collect()).map((project) => project._id);
 
-    try {
-      // Get all partidas (filtered by project if provided)
-      let partidas;
-      if (args.projectId) {
-        partidas = await ctx.db
-          .query("partidas")
-          .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
-          .collect();
-        console.log(`Found ${partidas.length} partidas for project ${args.projectId}`);
-      } else {
-        partidas = await ctx.db.query("partidas").collect();
-        console.log(`Found ${partidas.length} total partidas`);
-      }
+    let total = 0;
+    let updated = 0;
 
-      let updatedCount = 0;
-      let skippedCount = 0;
-
-      // Update each partida with calculated gastado
-      for (const partida of partidas) {
-        await assertBudgetReady(ctx, partida.proyecto);
-        // Get all pagos for this partida
-        const pagos = await ctx.db
-          .query("pagos")
-          .filter((q) => q.eq(q.field("partida_id"), partida._id))
-          .collect();
-
-        // Calculate total gastado by summing all pago amounts
-        const gastado = pagos.reduce((sum, pago) => sum + (pago.monto || 0), 0);
-
-        // Only update if gastado is different or doesn't exist
-        if (partida.pagado !== gastado) {
-          await ctx.db.patch(partida._id, { pagado: gastado });
-          updatedCount++;
-
-          // Log every 50 updates to track progress
-          if (updatedCount % 50 === 0) {
-            console.log(`✅ Updated ${updatedCount} partidas...`);
-          }
-        } else {
-          skippedCount++;
-        }
-      }
-
-      const summary = {
-        total: partidas.length,
-        updated: updatedCount,
-        skipped: skippedCount,
-        projectId: args.projectId || "all projects"
-      };
-
-      console.log("✅ Sync completed:", summary);
-      return summary;
-    } catch (error) {
-      console.error("❌ Error syncing gastado:", error);
-      throw error;
+    for (const projectId of targetProjectIds) {
+      await assertBudgetReady(ctx, projectId);
+      const result = await repairProjectPaymentTotals(ctx, projectId, false);
+      const totalForProject = result.totalPartidas ?? result.partidasUpdated;
+      total += totalForProject;
+      updated += result.partidasUpdated;
     }
+
+    return {
+      total,
+      updated,
+      skipped: Math.max(0, total - updated),
+      projectId: args.projectId || "all projects",
+    };
   },
 });
 
@@ -1020,7 +1033,7 @@ export const syncProjectData = mutation({
       // Get all partidas for this project
       let allPartidas = await ctx.db
         .query("partidas")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+        .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
         .collect();
       console.log(`Found ${allPartidas.length} partidas`);
 
@@ -1049,7 +1062,7 @@ export const syncProjectData = mutation({
       if (budgetRollupsUpdated > 0) {
         allPartidas = await ctx.db
           .query("partidas")
-          .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+          .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
           .collect();
       }
       console.log(`✅ Updated budget rollups for ${budgetRollupsUpdated} partidas`);
@@ -1065,7 +1078,7 @@ export const syncProjectData = mutation({
       const updatedPagadoCount = paymentSync.partidasUpdated;
       allPartidas = await ctx.db
         .query("partidas")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
+        .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
         .collect();
 
       const updatedProject = await ctx.db.get(args.projectId);
@@ -1117,12 +1130,11 @@ export const updatePorGastarByFilters = mutation({
     // Find all partidas matching the filters
     const matchingPartidas = await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
-      .filter((q) => 
-        q.and(
-          q.eq(q.field("nombre"), args.nombre),
-          q.eq(q.field("familia"), args.familia)
-        )
+      .withIndex("by_nombre_familia_proyecto", (q) =>
+        q
+          .eq("nombre", args.nombre)
+          .eq("familia", args.familia)
+          .eq("proyecto", args.proyecto)
       )
       .collect();
 

@@ -1,10 +1,11 @@
 import { v } from "convex/values";
 import { query, mutation as rawMutation } from "./_generated/server";
-import { mutation, updateIngresosTotalsInternal } from "./functions";
+import { mutation, applyIngresosTotalsDelta } from "./functions";
 import { writableIncomeAttempt, assertIncomeOriginal } from "./incomeImportHistory";
 import { incomeCurrencyTotals, INCOME_IMPORT_TIMEOUT, INCOME_IMPORT_MAX_ROWS } from "./incomeImportRules";
 import type { IncomeImportResult } from "./incomeImportValidators";
 import { assertIncomeManager, assertIncomeProjectAccess } from "./permissions";
+import { diffFields, recordEntityHistory } from "./changeHistory";
 
 // ============================================
 // QUERIES
@@ -19,7 +20,7 @@ export const getByProyecto = query({
       .query("ingresos")
       .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
       .collect();
-    
+
     // Sort by fecha (most recent first)
     return ingresos.sort((a, b) => {
       // Parse DD/MM/YYYY format
@@ -52,12 +53,12 @@ export const getTotalsByProyecto = query({
       .query("ingresos_totals")
       .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
       .first();
-    
-    return totals || { 
-      proyecto: args.proyecto_id, 
-      total_ingresos: 0, 
-      total_count: 0, 
-      last_updated: Date.now() 
+
+    return totals || {
+      proyecto: args.proyecto_id,
+      total_ingresos: 0,
+      total_count: 0,
+      last_updated: Date.now(),
     };
   },
 });
@@ -81,7 +82,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await assertIncomeManager(ctx);
     await assertIncomeProjectAccess(ctx, args.proyecto);
-    
+
     const ingresoId = await ctx.db.insert("ingresos", {
       proyecto: args.proyecto,
       monto: args.monto,
@@ -94,7 +95,27 @@ export const create = mutation({
       added_by_name: user.name,
       created_at: Date.now(),
     });
-    
+
+    await recordEntityHistory(ctx, {
+      entity_type: "ingreso",
+      entity_id: String(ingresoId),
+      entity_label: args.descripcion || "Ingreso",
+      proyecto: args.proyecto,
+      action: "created",
+      changes: diffFields(
+        {},
+        {
+          monto: args.monto,
+          moneda: args.moneda,
+          fecha: args.fecha,
+          descripcion: args.descripcion,
+          documento_nombre: args.documento_nombre,
+        },
+        ["monto", "moneda", "fecha", "descripcion", "documento_nombre"],
+      ),
+      actor: user,
+    });
+
     return ingresoId;
   },
 });
@@ -115,6 +136,7 @@ export const bulkCreate = rawMutation({
     const amounts = incomeCurrencyTotals(pending);
     if (amounts.some(amount => !Number.isFinite(amount.monto))) throw new Error("El importe acumulado supera el rango permitido.");
     const now = Date.now();
+    let batchMonto = 0;
     for (const item of pending) {
       if (item.proyecto !== attempt.proyecto || !Number.isFinite(item.monto) || item.monto <= 0 || !item.fecha) throw new Error("Una fila guardada no es válida. No se importaron ingresos.");
       const id = await ctx.db.insert("ingresos", {
@@ -122,14 +144,30 @@ export const bulkCreate = rawMutation({
         monto: item.monto, fecha: item.fecha, descripcion: item.descripcion || undefined, moneda: item.moneda,
         added_by_id: user._id, added_by_name: user.name, created_at: now,
       });
+      await recordEntityHistory(ctx, {
+        entity_type: "ingreso",
+        entity_id: String(id),
+        entity_label: item.descripcion || "Ingreso importado",
+        proyecto: attempt.proyecto,
+        action: "created",
+        reason: "Importación masiva de ingresos",
+        changes: diffFields(
+          {},
+          { monto: item.monto, moneda: item.moneda, fecha: item.fecha, descripcion: item.descripcion },
+          ["monto", "moneda", "fecha", "descripcion"],
+        ),
+        actor: user,
+      });
       await ctx.db.patch(item._id, { ingreso_id: id, outcome: "created" });
+      batchMonto += item.monto;
     }
-    await updateIngresosTotalsInternal(ctx, attempt.proyecto);
+    await applyIngresosTotalsDelta(ctx, attempt.proyecto, batchMonto, pending.length);
     const result: IncomeImportResult = { created: pending.length, rejected: attempt.rejected_rows, response_rows: items.length, amounts };
     await ctx.db.patch(attempt._id, { status: "completed", completed_at: now, result, error: undefined });
     return result;
   },
 });
+
 // Update an existing ingreso
 export const update = mutation({
   args: {
@@ -142,12 +180,12 @@ export const update = mutation({
     documento_nombre: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await assertIncomeManager(ctx);
+    const user = await assertIncomeManager(ctx);
     const ingreso = await ctx.db.get(args.id);
     if (!ingreso) throw new Error("Ingreso no encontrado.");
     await assertIncomeProjectAccess(ctx, ingreso.proyecto);
     const { id, ...updates } = args;
-    
+
     // Filter out undefined values and add updated_at
     const filteredUpdates: Record<string, unknown> = { updated_at: Date.now() };
     for (const [key, value] of Object.entries(updates)) {
@@ -155,8 +193,25 @@ export const update = mutation({
         filteredUpdates[key] = value;
       }
     }
-    
+
     await ctx.db.patch(id, filteredUpdates);
+    const after = await ctx.db.get(id);
+    if (after) {
+      const changes = diffFields(
+        ingreso,
+        after,
+        ["monto", "fecha", "descripcion", "moneda", "documento_nombre"],
+      );
+      await recordEntityHistory(ctx, {
+        entity_type: "ingreso",
+        entity_id: String(id),
+        entity_label: after.descripcion || ingreso.descripcion || "Ingreso",
+        proyecto: ingreso.proyecto,
+        action: "updated",
+        changes,
+        actor: user,
+      });
+    }
     return id;
   },
 });
@@ -165,10 +220,23 @@ export const update = mutation({
 export const remove = mutation({
   args: { id: v.id("ingresos") },
   handler: async (ctx, args) => {
-    await assertIncomeManager(ctx);
+    const user = await assertIncomeManager(ctx);
     const ingreso = await ctx.db.get(args.id);
     if (!ingreso) throw new Error("Ingreso no encontrado.");
     await assertIncomeProjectAccess(ctx, ingreso.proyecto);
+    await recordEntityHistory(ctx, {
+      entity_type: "ingreso",
+      entity_id: String(args.id),
+      entity_label: ingreso.descripcion || "Ingreso",
+      proyecto: ingreso.proyecto,
+      action: "deleted",
+      changes: diffFields(
+        ingreso,
+        {},
+        ["monto", "moneda", "fecha", "descripcion"],
+      ),
+      actor: user,
+    });
     await ctx.db.delete(args.id);
     return args.id;
   },

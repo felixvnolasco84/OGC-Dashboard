@@ -25,7 +25,7 @@ function pagination(cursor: string | null, numItems: number, maximumRowsRead: nu
 
 function scopedDocuments(ctx: QueryCtx, scope: Scope) {
   return "proyecto_id" in scope
-    ? ctx.db.query("documentos").withIndex("by_proyecto", q => q.eq("proyecto", scope.proyecto_id))
+    ? ctx.db.query("documentos").withIndex("by_proyecto_uploaded", q => q.eq("proyecto", scope.proyecto_id))
     : ctx.db.query("documentos").withIndex("by_sales_proyecto", q => q.eq("sales_proyecto", scope.sales_proyecto_id));
 }
 
@@ -38,7 +38,7 @@ function inScope(doc: Doc<"documentos">, scope: Scope) {
 function transactionsForScope(ctx: QueryCtx, scope: Scope) {
   return "proyecto_id" in scope
     ? ctx.db.query("transacciones").withIndex("by_proyecto", q => q.eq("proyecto", scope.proyecto_id)).collect()
-    : ctx.db.query("sales_transacciones").withIndex("by_sales_proyecto", q => q.eq("sales_proyecto", scope.sales_proyecto_id)).collect();
+    : ctx.db.query("sales_transacciones").withIndex("by_sales_proyecto_status", q => q.eq("sales_proyecto", scope.sales_proyecto_id)).collect();
 }
 
 async function assertSyncAccess(ctx: QueryCtx, scope: Scope) {

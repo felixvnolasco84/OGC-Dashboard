@@ -1,0 +1,7 @@
+Hola, buenas tardes, Ro. Espero que te encuentres muy bien.
+
+Agregué enlaces directos para compartir registros de la plataforma. Por ejemplo, puedes copiar el enlace de una tarea, una requisición, un plano o una transacción y enviárselo a alguien con acceso. Al abrirlo, la persona llega directamente al detalle.
+
+También quedaron enlazadas vistas específicas, como el avance de una actividad del Programa de Obra, una carpeta de Documentos o el libro de movimientos de P&L. En la galería de Bitácora, las fotos que ya están en línea también se pueden compartir por enlace.
+
+Te adjunto un ejemplo de una tarea abierta directamente desde su enlace y del botón «Copiar enlace».

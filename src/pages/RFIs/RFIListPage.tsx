@@ -1,10 +1,19 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useParams } from "react-router";
+import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { parseEnumParam } from "@/lib/deepLinks";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -14,17 +23,27 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
+  Calendar as CalendarIcon,
   CheckCircle2,
   CircleAlert,
   CircleMinus,
   FileText,
+  Filter,
+  LayoutGrid,
   Loader2,
   Plus,
   Search,
+  Table2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { TableColumnPicker } from "@/components/Tables/TableColumnPicker";
+import { ActiveFilterChips, type ActiveFilterChip } from "@/components/Tables/ActiveFilterChips";
+import { ViewModeToggle } from "@/components/Tables/ViewModeToggle";
+import { useOptionalTableColumns } from "@/hooks/use-optional-table-columns";
 import {
   formatRfiCompactDate,
   formatRfiDueDistance,
@@ -35,14 +54,40 @@ import {
 import { useRfiUserDirectory } from "./useRfiUserDirectory";
 import { RfiAssigneePicker } from "./RfiAssigneePicker";
 import { RfiDatePicker } from "./RfiDatePicker";
+import { RFI_EXTRA_COLUMNS, RfiCompactTableView } from "./RfiCompactTableView";
+import { RfiCalendarView } from "./RfiCalendarView";
 import RFIDetailPage from "./RFIDetailPage";
 import RFINewPage from "./RFINewPage";
 import styles from "./rfi-list.module.css";
 
-type RfiTab = "all" | "open" | "mine" | "overdue" | "drafts" | "closed";
+type RfiTab = "all" | "unread" | "open" | "mine" | "overdue" | "drafts" | "closed";
+type RfiSortField = "code" | "due_date" | "created_at";
+type RfiSortDirection = "asc" | "desc";
+type RfiViewMode = "cards" | "table" | "calendar";
+type RfiImpactFilter = "all" | "cost" | "schedule" | "any";
+
+const RFI_TABS: readonly RfiTab[] = ["all", "unread", "open", "mine", "overdue", "drafts", "closed"];
+const SORT_VALUES: readonly RfiSortField[] = ["code", "due_date", "created_at"];
+const DIR_VALUES: readonly RfiSortDirection[] = ["asc", "desc"];
+const VIEW_VALUES: readonly RfiViewMode[] = ["cards", "table", "calendar"];
+const IMPACT_VALUES: readonly RfiImpactFilter[] = ["all", "cost", "schedule", "any"];
+
+const VIEW_OPTIONS = [
+  { id: "cards" as const, label: "Tarjetas", icon: LayoutGrid },
+  { id: "table" as const, label: "Tabla", icon: Table2 },
+  { id: "calendar" as const, label: "Calendario", icon: CalendarIcon },
+];
+
+const IMPACT_LABELS: Record<RfiImpactFilter, string> = {
+  all: "Cualquier impacto",
+  any: "Con impacto (costo o programa)",
+  cost: "Impacto en costo",
+  schedule: "Impacto en programa",
+};
 
 const TAB_LABELS: Array<{ id: RfiTab; label: string }> = [
   { id: "all", label: "Total" },
+  { id: "unread", label: "Sin leer" },
   { id: "open", label: "Abiertas" },
   { id: "mine", label: "Mi responsabilidad" },
   { id: "overdue", label: "Vencidas" },
@@ -57,8 +102,24 @@ const RFI_MOBILE_LABEL = cn("mb-1 block text-xs font-medium text-subtle-foregrou
 
 export default function RFIListPage() {
   const { proyectoId } = useParams<{ proyectoId: string }>();
-  const [activeTab, setActiveTab] = useState<RfiTab>("all");
-  const [search, setSearch] = useState("");
+  const { searchParams, updateParams } = useUrlSearchParamsSync();
+  const activeTab = parseEnumParam(searchParams.get("tab"), RFI_TABS, "all");
+  const urlSearchQuery = searchParams.get("q") || "";
+  const responsableFilter = searchParams.get("responsable") || "all";
+  const partidaFilter = searchParams.get("partida") || "all";
+  const impactoFilter = parseEnumParam(searchParams.get("impacto"), IMPACT_VALUES, "all");
+  const sortField = parseEnumParam(searchParams.get("sort"), SORT_VALUES, "code");
+  const sortDirection = parseEnumParam(searchParams.get("dir"), DIR_VALUES, "desc");
+  const viewMode = parseEnumParam(searchParams.get("view"), VIEW_VALUES, "cards");
+  const [search, setSearch] = useState(urlSearchQuery);
+  const [showFilters, setShowFilters] = useState(
+    () =>
+      Boolean(
+        responsableFilter !== "all" ||
+          partidaFilter !== "all" ||
+          impactoFilter !== "all",
+      ),
+  );
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false);
   const [quickSubject, setQuickSubject] = useState("");
   const [quickQuestion, setQuickQuestion] = useState("");
@@ -71,6 +132,23 @@ export default function RFIListPage() {
   const [sheetMode, setSheetMode] = useState<"detail" | "edit">("detail");
   const [sheetBusy, setSheetBusy] = useState(false);
   const questionInputRef = useRef<HTMLInputElement>(null);
+  const invalidRfiToastRef = useRef<string | null>(null);
+  const extraColumns = useOptionalTableColumns(RFI_EXTRA_COLUMNS, {
+    storageKey: "rfi-compact-table",
+  });
+
+  useEffect(() => {
+    setSearch((current) => (current === urlSearchQuery ? current : urlSearchQuery));
+  }, [urlSearchQuery]);
+
+  const handleTabChange = (nextTab: RfiTab) => {
+    updateParams({ tab: nextTab === "all" ? null : nextTab }, { replace: true });
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    updateParams({ q: value.trim() ? value : null }, { replace: true });
+  };
 
   const projectId = proyectoId as Id<"desarrollos"> | undefined;
   const project = useQuery(
@@ -86,6 +164,28 @@ export default function RFIListPage() {
     projectId ? { proyecto: projectId } : "skip",
   );
   const createRfi = useMutation(api.rfis.create);
+  const requestedRfiId = searchParams.get("rfi");
+
+  useEffect(() => {
+    if (!requestedRfiId) {
+      invalidRfiToastRef.current = null;
+      setSelectedRfiId(null);
+      return;
+    }
+    if (!rfis) return;
+    const match = rfis.find((item) => item._id === requestedRfiId);
+    if (match) {
+      invalidRfiToastRef.current = null;
+      setSelectedRfiId(match._id);
+      return;
+    }
+    setSelectedRfiId(null);
+    if (invalidRfiToastRef.current !== requestedRfiId) {
+      invalidRfiToastRef.current = requestedRfiId;
+      toast.error("No se encontró la RFI o no tienes permiso para verla.");
+    }
+    updateParams({ rfi: null }, { replace: true });
+  }, [requestedRfiId, rfis, updateParams]);
   const { users: projectUsers, usersById } = useRfiUserDirectory(
     formOptions?.users,
   );
@@ -100,10 +200,27 @@ export default function RFIListPage() {
     [formOptions?.partidas],
   );
 
+  const openRfiDetail = (
+    rfiId: Id<"rfis">,
+    mode: "detail" | "edit" = "detail",
+    options?: { replace?: boolean },
+  ) => {
+    setSelectedRfiId(rfiId);
+    setSheetMode(mode);
+    updateParams({ rfi: rfiId }, { replace: options?.replace ?? false });
+  };
+
+  const closeRfiSheet = () => {
+    setSelectedRfiId(null);
+    setSheetMode("detail");
+    updateParams({ rfi: null }, { replace: true });
+  };
+
   const counts = useMemo(() => {
     const items = rfis || [];
     return {
       all: items.length,
+      unread: items.filter((rfi) => rfi.is_unread).length,
       open: items.filter(
         (rfi) =>
           rfi.status === "open" ||
@@ -118,10 +235,12 @@ export default function RFIListPage() {
 
   const filteredRfis = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
-    return (rfis || []).filter((rfi) => {
+    const filtered = (rfis || []).filter((rfi) => {
       const matchesTab =
         activeTab === "all"
           ? true
+          : activeTab === "unread"
+            ? rfi.is_unread
           : activeTab === "open"
             ? rfi.status === "open" ||
               rfi.status === "pending_manager_review"
@@ -154,9 +273,118 @@ export default function RFIListPage() {
         managerName.toLowerCase().includes(normalizedSearch) ||
         assigneeNames.toLowerCase().includes(normalizedSearch);
 
-      return matchesTab && matchesSearch;
+      const matchesResponsable =
+        responsableFilter === "all" ||
+        rfi.manager?._id === responsableFilter ||
+        rfi.assignees.some((person) => person._id === responsableFilter);
+
+      const matchesPartida =
+        partidaFilter === "all" || String(rfi.partida_id ?? "") === partidaFilter;
+
+      const matchesImpacto =
+        impactoFilter === "all" ||
+        (impactoFilter === "cost" && rfi.cost_impact === "yes") ||
+        (impactoFilter === "schedule" && rfi.schedule_impact === "yes") ||
+        (impactoFilter === "any" && (rfi.cost_impact === "yes" || rfi.schedule_impact === "yes"));
+
+      return matchesTab && matchesSearch && matchesResponsable && matchesPartida && matchesImpacto;
     });
-  }, [activeTab, partidasById, rfis, search, usersById]);
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      let comparison = 0;
+      if (sortField === "code") {
+        comparison = a.number - b.number || a.revision_number - b.revision_number;
+      } else if (sortField === "created_at") {
+        comparison = (a.created_at || 0) - (b.created_at || 0);
+      } else {
+        const aDue = a.due_date ? Date.parse(`${a.due_date}T00:00:00`) : Number.POSITIVE_INFINITY;
+        const bDue = b.due_date ? Date.parse(`${b.due_date}T00:00:00`) : Number.POSITIVE_INFINITY;
+        if (aDue === bDue) {
+          comparison = a.number - b.number || a.revision_number - b.revision_number;
+        } else if (!Number.isFinite(aDue)) {
+          return 1;
+        } else if (!Number.isFinite(bDue)) {
+          return -1;
+        } else {
+          comparison = aDue - bDue;
+        }
+      }
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
+
+    return sorted;
+  }, [
+    activeTab,
+    impactoFilter,
+    partidaFilter,
+    partidasById,
+    responsableFilter,
+    rfis,
+    search,
+    sortDirection,
+    sortField,
+    usersById,
+  ]);
+
+  const clearAllFilters = () => {
+    setSearch("");
+    updateParams(
+      {
+        tab: null,
+        q: null,
+        responsable: null,
+        partida: null,
+        impacto: null,
+        sort: null,
+        dir: null,
+      },
+      { replace: true },
+    );
+  };
+
+  const activeFilterChips = useMemo<ActiveFilterChip[]>(() => {
+    const chips: ActiveFilterChip[] = [];
+    if (activeTab !== "all") {
+      const label = TAB_LABELS.find((t) => t.id === activeTab)?.label || activeTab;
+      chips.push({
+        id: "tab",
+        label: `Vista: ${label}`,
+        onRemove: () => updateParams({ tab: null }, { replace: true }),
+      });
+    }
+    if (search.trim()) {
+      chips.push({
+        id: "search",
+        label: `Búsqueda: ${search.trim()}`,
+        onRemove: () => handleSearchChange(""),
+      });
+    }
+    if (responsableFilter !== "all") {
+      const userLabel = usersById.get(responsableFilter)?.name || "Responsable";
+      chips.push({
+        id: "responsable",
+        label: `Responsable: ${userLabel}`,
+        onRemove: () => updateParams({ responsable: null }, { replace: true }),
+      });
+    }
+    if (partidaFilter !== "all") {
+      const partidaLabel = partidasById.get(partidaFilter)?.nombre || "Partida";
+      chips.push({
+        id: "partida",
+        label: `Partida: ${partidaLabel}`,
+        onRemove: () => updateParams({ partida: null }, { replace: true }),
+      });
+    }
+    if (impactoFilter !== "all") {
+      chips.push({
+        id: "impacto",
+        label: IMPACT_LABELS[impactoFilter],
+        onRemove: () => updateParams({ impacto: null }, { replace: true }),
+      });
+    }
+    return chips;
+  }, [activeTab, search, responsableFilter, usersById, partidaFilter, partidasById, impactoFilter, updateParams]);
 
   const resetQuickCreate = () => {
     setQuickSubject("");
@@ -205,8 +433,7 @@ export default function RFIListPage() {
       });
       toast.success("Borrador creado. Completa los detalles de la RFI.");
       resetQuickCreate();
-      setSelectedRfiId(rfiId);
-      setSheetMode("edit");
+      openRfiDetail(rfiId, "edit");
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -272,7 +499,8 @@ export default function RFIListPage() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              data-viewer-readonly-allow="true"
+              onClick={() => handleTabChange(tab.id)}
               aria-pressed={activeTab === tab.id}
               className={cn(
                 "flex min-h-11 min-w-0 items-center justify-between gap-1 border-b-2 border-transparent px-1 py-2 text-left text-sm text-muted-foreground",
@@ -288,33 +516,177 @@ export default function RFIListPage() {
           ))}
         </nav>
 
-        <div className="rounded-sm border border-border bg-card p-4">
-          <label htmlFor="rfi-list-search" className="relative block">
-            <span className="sr-only">Buscar RFI</span>
-            <Search
-              className="absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-subtle-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              id="rfi-list-search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar RFI"
-              className="h-9 rounded-sm border-border bg-card pl-14 text-base font-normal text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-ring"
-            />
-          </label>
+        <div data-viewer-readonly-allow="true" className="space-y-3 rounded-sm border border-border bg-card p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <label htmlFor="rfi-list-search" className="relative block min-w-0 flex-1">
+              <span className="sr-only">Buscar RFI</span>
+              <Search
+                className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                id="rfi-list-search"
+                value={search}
+                onChange={(event) => handleSearchChange(event.target.value)}
+                placeholder="Buscar RFI por código, asunto, pregunta o responsable"
+                className="h-11 rounded-none border-border bg-card pl-10 text-sm font-normal text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-ring"
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant={showFilters ? "default" : "outline"}
+                size="sm"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters((prev) => !prev)}
+                className="h-11 rounded-none px-3 text-sm"
+              >
+                <Filter className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                Filtros
+              </Button>
+              <Select
+                value={sortField}
+                onValueChange={(value) =>
+                  updateParams({ sort: value === "code" ? null : value }, { replace: true })
+                }
+              >
+                <SelectTrigger aria-label="Ordenar RFIs" className="h-11 w-44 rounded-none">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="code">Orden: Código</SelectItem>
+                  <SelectItem value="due_date">Orden: Vencimiento</SelectItem>
+                  <SelectItem value="created_at">Orden: Fecha solicitud</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={sortDirection === "asc" ? "Orden ascendente" : "Orden descendente"}
+                onClick={() =>
+                  updateParams(
+                    { dir: sortDirection === "asc" ? null : "asc" },
+                    { replace: true },
+                  )
+                }
+                className="h-11 w-11 rounded-none"
+              >
+                {sortDirection === "asc" ? (
+                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+              {viewMode === "table" && (
+                <TableColumnPicker
+                  columns={RFI_EXTRA_COLUMNS}
+                  isVisible={extraColumns.isVisible}
+                  onToggle={extraColumns.toggle}
+                  onReset={extraColumns.reset}
+                  hasOverrides={extraColumns.hasOverrides}
+                  className="h-11 text-sm"
+                />
+              )}
+              <ViewModeToggle
+                value={viewMode}
+                onChange={(nextView) =>
+                  updateParams({ view: nextView === "cards" ? null : nextView }, { replace: true })
+                }
+                options={VIEW_OPTIONS}
+                ariaLabel="Vista de RFIs"
+                className="h-11"
+              />
+            </div>
+          </div>
+
+          {showFilters && (
+            <div className="grid grid-cols-1 gap-3 border-t border-border pt-3 sm:grid-cols-3">
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor="rfi-filter-responsable" className="text-xs font-medium text-muted-foreground">
+                  Responsable
+                </label>
+                <Select
+                  value={responsableFilter}
+                  onValueChange={(value) =>
+                    updateParams({ responsable: value === "all" ? null : value }, { replace: true })
+                  }
+                >
+                  <SelectTrigger id="rfi-filter-responsable" className="h-10 rounded-none">
+                    <SelectValue placeholder="Todos" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos los responsables</SelectItem>
+                    {projectUsers.map((person) => (
+                      <SelectItem key={person._id} value={person._id}>
+                        {person.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor="rfi-filter-partida" className="text-xs font-medium text-muted-foreground">
+                  Partida
+                </label>
+                <Select
+                  value={partidaFilter}
+                  onValueChange={(value) =>
+                    updateParams({ partida: value === "all" ? null : value }, { replace: true })
+                  }
+                >
+                  <SelectTrigger id="rfi-filter-partida" className="h-10 rounded-none">
+                    <SelectValue placeholder="Todas" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas las partidas</SelectItem>
+                    {(formOptions.partidas || []).map((partida) => (
+                      <SelectItem key={partida._id} value={partida._id}>
+                        {partida.nombre}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <label htmlFor="rfi-filter-impacto" className="text-xs font-medium text-muted-foreground">
+                  Impacto
+                </label>
+                <Select
+                  value={impactoFilter}
+                  onValueChange={(value) =>
+                    updateParams({ impacto: value === "all" ? null : value }, { replace: true })
+                  }
+                >
+                  <SelectTrigger id="rfi-filter-impacto" className="h-10 rounded-none">
+                    <SelectValue placeholder="Todos" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos</SelectItem>
+                    <SelectItem value="any">Con impacto (costo o programa)</SelectItem>
+                    <SelectItem value="cost">Impacto en costo</SelectItem>
+                    <SelectItem value="schedule">Impacto en programa</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+
+          <ActiveFilterChips chips={activeFilterChips} onClearAll={clearAllFilters} />
         </div>
 
         <section aria-label="Tabla de RFIs" className="bg-card">
-          <div className={cn("items-center gap-5 px-8 pb-2 text-base text-muted-foreground", styles.grid, styles.columnHeaders)}>
-            <span>RFI</span>
-            <span>Solicita</span>
-            <span>Responsable</span>
-            <span>Adjunto</span>
-            <span>Vencimiento</span>
-            <span>Status</span>
-            <span />
-          </div>
+          {viewMode === "cards" && (
+            <>
+              <div className={cn("items-center gap-5 px-8 pb-2 text-base text-muted-foreground", styles.grid, styles.columnHeaders)}>
+                <span>RFI</span>
+                <span>Solicita</span>
+                <span>Responsable</span>
+                <span>Adjunto</span>
+                <span>Vencimiento</span>
+                <span>Status</span>
+                <span />
+              </div>
 
           {isQuickCreateOpen && (
             <div className="py-1">
@@ -458,18 +830,24 @@ export default function RFIListPage() {
                 <div key={rfi._id} className="group py-1">
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedRfiId(rfi._id);
-                      setSheetMode("detail");
-                    }}
+                    data-viewer-readonly-allow="true"
+                    onClick={() => openRfiDetail(rfi._id, "detail")}
+                    data-unread={rfi.is_unread ? "true" : undefined}
                     className={cn(
                       "grid min-h-[112px] w-full items-center gap-5 rounded-[4px] border border-border bg-card px-4 py-4 text-left transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20",
+                      rfi.is_unread && "border-info-border bg-info-muted/30",
                       styles.grid, styles.row,
                     )}
                   >
                     <div className={RFI_MAIN_CELL}>
                       <span className={RFI_MOBILE_LABEL}>RFI</span>
-                      <p className="truncate text-sm text-muted-foreground">
+                      <p className="flex items-center gap-2 truncate text-sm text-muted-foreground">
+                        {rfi.is_unread && (
+                          <span className="flex shrink-0 items-center gap-1.5 text-xs text-info">
+                            <span className="h-2 w-2 rounded-full bg-info" aria-hidden="true" />
+                            Sin leer
+                          </span>
+                        )}
                         {rfi.code}
                       </p>
                       <p className={cn("mt-1 text-base font-medium text-foreground", styles.subject)}>
@@ -538,8 +916,28 @@ export default function RFIListPage() {
               );
             })}
           </div>
+            </>
+          )}
 
-          {filteredRfis.length === 0 && !isQuickCreateOpen && (
+          {viewMode === "table" && filteredRfis.length > 0 && (
+            <RfiCompactTableView
+              rfis={filteredRfis}
+              projectName={project.nombre}
+              usersById={usersById}
+              partidasById={partidasById}
+              isColumnVisible={extraColumns.isVisible}
+              onOpenRfi={(rfiId) => openRfiDetail(rfiId, "detail")}
+            />
+          )}
+
+          {viewMode === "calendar" && (
+            <RfiCalendarView
+              rfis={filteredRfis}
+              onOpenRfi={(rfiId) => openRfiDetail(rfiId, "detail")}
+            />
+          )}
+
+          {filteredRfis.length === 0 && !isQuickCreateOpen && viewMode !== "calendar" && (
             <div className="flex min-h-32 items-center justify-center px-6 text-sm text-muted-foreground">
               No hay RFIs con los filtros actuales.
             </div>
@@ -563,7 +961,9 @@ export default function RFIListPage() {
       <Sheet
         open={Boolean(selectedRfiId)}
         onOpenChange={(open) => {
-          if (!open && !sheetBusy) setSelectedRfiId(null);
+          if (!open && !sheetBusy) {
+            closeRfiSheet();
+          }
         }}
       >
         <SheetContent
@@ -589,10 +989,7 @@ export default function RFIListPage() {
               rfiIdOverride={selectedRfiId}
               onBusyChange={setSheetBusy}
               onEdit={() => setSheetMode("edit")}
-              onDeleted={() => {
-                setSelectedRfiId(null);
-                setSheetMode("detail");
-              }}
+              onDeleted={closeRfiSheet}
             />
           ) : selectedRfiId ? (
             <RFINewPage

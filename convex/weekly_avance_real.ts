@@ -10,7 +10,7 @@ export const getByProyecto = query({
   handler: async (ctx, args) => {
     const avanceRecords = await ctx.db
       .query("weekly_avance_real")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_week", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     return avanceRecords;
@@ -154,7 +154,7 @@ export const deleteAllForProyecto = mutation({
 
     const records = await ctx.db
       .query("weekly_avance_real")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto))
+      .withIndex("by_proyecto_week", (q) => q.eq("proyecto", args.proyecto))
       .collect();
 
     await Promise.all(records.map((record) => ctx.db.delete(record._id)));
