@@ -36,6 +36,22 @@ const row = (id = "qa-entry", stateProject = projectId): RemoteEntry => ({ _id: 
   revision: 1, sync_version: 1, updated_at: Date.now(), uploaded_at: Date.now(), categoria: "Estructura", partida_id: "qa-partida", familias_tags: ["Concreto"], responsable: "Usuario de prueba", fecha: "09/10/2026", avance_dia: "Revisión de avance con datos simulados.", comentarios: "Registro utilizado únicamente para validar la interfaz.", status: "Sin problemas", documentos: [{ _id: `${id}-file`, client_id: `${id}-file`, kind: "document", nombre: "Evidencia de prueba.pdf", url: undefined }],
   fotos: editing ? [{ _id: `${id}-photo`, client_id: `${id}-photo`, kind: "photo", nombre: "obra.png", descripcion: "", url: pixel }] : [] });
 let serverRows = [row()];
+if (editing && params.has("dates")) {
+  serverRows = [7, 9, 10].map((day) => {
+    const entry = row(`qa-entry-${day}`);
+    const date = `${String(day).padStart(2, "0")}/12/2026`;
+    return {
+      ...entry,
+      fecha: date,
+      fotos: day === 10 ? [] : entry.fotos?.map(photo => ({
+        ...photo,
+        nombre: `obra-${day}.png`,
+        descripcion: `Fotografía del ${day} de diciembre`,
+        url: day === 7 ? pixel : `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="red"/></svg>')}`,
+      })),
+    };
+  });
+}
 let serverVersion = 1;
 const watches = new Map<string, { result: unknown; listeners: Set<() => void>; refresh: () => Promise<void> }>();
 const networkQuality = Object.assign(new EventTarget(), { effectiveType: "4g", downlink: 10, rtt: 50 });
@@ -55,6 +71,8 @@ const mock = {
       if (["first", "updating", "scope", "expiry"].includes(scenario) && args.proyecto === projectId && owner === "qa-user") await gate;
       return { ...bootstrap(args.proyecto, owner), latestVersion: serverVersion };
     }
+    if (name.endsWith("getPhotoComments")) return [];
+    if (name.endsWith("getPhotoCommentContext")) return { available: true, canCreate: false };
     if (adaptive) return { page: serverRows.filter(entry => name.endsWith("pullChanges") ? entry.sync_version > (args.afterVersion ?? 0) : !entry.deleted_at).map(entry => ({ ...entry, departamento: "Estructura" })), isDone: true, continueCursor: "", latestVersion: serverVersion };
     return { page: scenario === "empty" || scenario === "viewer" ? [] : [row(args.proyecto === projectId ? "qa-entry" : "qa-entry-b", args.proyecto)], isDone: true, continueCursor: "", latestVersion: 1 };
   },
@@ -169,7 +187,7 @@ async function main() {
   localStorage.removeItem("ogc:bitacora:last-user");
   if ((editing && !await bitacoraDb.entries.count()) || ["updating", "offline", "expired", "backend", "conflicts", "viewer", "scope", "expiry"].includes(scenario)) {
     await cacheBootstrap({ clerkId: currentUser, projectId, bootstrap: bootstrap(projectId) });
-    if (scenario !== "viewer") await mergeRemoteEntries(currentUser, projectId, [row()]);
+    if (scenario !== "viewer") await mergeRemoteEntries(currentUser, projectId, editing ? serverRows : [row()]);
     await bitacoraDb.syncMetadata.put({ key: `${currentUser}:${projectId}`, userId: currentUser, projectId, version: 1, prepared: true, lastSyncAt: Date.now() - 3_600_000, status: "idle" });
     if (scenario === "expired") await bitacoraDb.offlineProfiles.update(currentUser, { expiresAt: Date.now() - 1 });
     if (scenario === "conflicts") {

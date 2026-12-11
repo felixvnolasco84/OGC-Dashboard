@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -36,7 +36,7 @@ interface Props {
   online?: boolean;
   canWriteComments?: boolean;
   onPhotoViewed?: (photo: BitacoraAttachmentView) => Promise<unknown>;
-  onActivePhotoChange?: (photo: BitacoraAttachmentView | undefined) => void;
+  onActivePhotoChange?: (photo: BitacoraAttachmentView) => void;
 }
 
 function photoSource(photo: BitacoraAttachmentView) {
@@ -88,31 +88,29 @@ export default function BitacoraGalleryModal({
   onPhotoViewed,
   onActivePhotoChange,
 }: Props) {
-  const [selectedPhoto, setSelectedPhoto] = useState(photos[initialIndex]);
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const initialPhoto = photos[Math.min(initialIndex, Math.max(photos.length - 1, 0))];
+  const [selectedPhotoId, setSelectedPhotoId] = useState(initialPhoto?.client_id);
+  const [commentsOpen, setCommentsOpen] = useState(initialCommentsOpen);
   const requestedDownloads = useRef(new Set<string>());
   const descriptionRef = useRef<HTMLDivElement>(null);
-  const initialSelection = useRef({ photos, initialIndex, initialCommentsOpen });
-  initialSelection.current = { photos, initialIndex, initialCommentsOpen };
-  const onActivePhotoChangeRef = useRef(onActivePhotoChange);
-  onActivePhotoChangeRef.current = onActivePhotoChange;
-  const current = photos.find((photo) => photo.client_id === selectedPhoto?.client_id) ?? selectedPhoto;
+  const initialSelection = useRef({ photoId: initialPhoto?.client_id, commentsOpen: initialCommentsOpen });
+  initialSelection.current = { photoId: initialPhoto?.client_id, commentsOpen: initialCommentsOpen };
+  const current = photos.find((photo) => photo.client_id === selectedPhotoId) ?? initialPhoto;
   const index = Math.max(0, photos.findIndex((photo) => photo.client_id === current?.client_id));
   const commentExitGuard = useRef<((action: () => void) => void) | null>(null);
   const requestExit = (action: () => void) => commentExitGuard.current ? commentExitGuard.current(action) : action();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
     requestedDownloads.current.clear();
-    const selection = initialSelection.current;
-    setCommentsOpen(Boolean(selection.initialCommentsOpen));
-    setSelectedPhoto(selection.photos[Math.min(selection.initialIndex, Math.max(selection.photos.length - 1, 0))]);
+    setCommentsOpen(initialSelection.current.commentsOpen);
+    setSelectedPhotoId(initialSelection.current.photoId);
   }, [isOpen, initialIndex]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    onActivePhotoChangeRef.current?.(current);
-  }, [current, isOpen]);
+  const selectPhoto = useCallback((photo: BitacoraAttachmentView) => {
+    setSelectedPhotoId(photo.client_id);
+    onActivePhotoChange?.(photo);
+  }, [onActivePhotoChange]);
 
   useEffect(() => {
     if (descriptionRef.current) descriptionRef.current.scrollTop = 0;
@@ -129,15 +127,15 @@ export default function BitacoraGalleryModal({
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (commentsOpen || (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable="true"], [role="alertdialog"]'))) return;
-      if (event.key === "ArrowLeft" && photos.length > 1) setSelectedPhoto(photos[(index - 1 + photos.length) % photos.length]);
-      if (event.key === "ArrowRight" && photos.length > 1) setSelectedPhoto(photos[(index + 1) % photos.length]);
+      if (event.key === "ArrowLeft" && photos.length > 1) selectPhoto(photos[(index - 1 + photos.length) % photos.length]);
+      if (event.key === "ArrowRight" && photos.length > 1) selectPhoto(photos[(index + 1) % photos.length]);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, photos, commentsOpen, index]);
+  }, [isOpen, photos, commentsOpen, index, selectPhoto]);
 
-  const previous = () => requestExit(() => setSelectedPhoto(photos[(index - 1 + photos.length) % photos.length]));
-  const next = () => requestExit(() => setSelectedPhoto(photos[(index + 1) % photos.length]));
+  const previous = () => requestExit(() => selectPhoto(photos[(index - 1 + photos.length) % photos.length]));
+  const next = () => requestExit(() => selectPhoto(photos[(index + 1) % photos.length]));
   const canComment = Boolean(online && current?.server_id);
 
   return (
@@ -204,7 +202,7 @@ export default function BitacoraGalleryModal({
             {photos.map((photo, photoIndex) => {
               const source = thumbnailSource(photo, online);
               return (
-                <Button key={photo.client_id} type="button" onClick={() => photo.client_id !== current?.client_id && requestExit(() => setSelectedPhoto(photo))} variant="mediaDark" size="filmstrip" aria-label={`Ver fotografía ${photoIndex + 1}`} aria-current={photo.client_id === current?.client_id ? "true" : undefined}>
+                <Button key={photo.client_id} type="button" onClick={() => photo.client_id !== current?.client_id && requestExit(() => selectPhoto(photo))} variant="mediaDark" size="filmstrip" aria-label={`Ver fotografía ${photoIndex + 1}`} aria-current={photo.client_id === current?.client_id ? "true" : undefined}>
                   {source ? <img src={source} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center bg-on-color/10"><ImageOff className="h-5 w-5" /></span>}
                 </Button>
               );

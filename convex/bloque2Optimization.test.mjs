@@ -6,6 +6,48 @@ import { api } from "./_generated/api";
 const modules = import.meta.glob(["./**/*.ts", "./_generated/*.js"]);
 
 describe("Bloque 2: indexed queries, N+1 batching, syncGastado, and pagination", () => {
+  it("preserves the original row order in construction and sales budgets", async () => {
+    const t = convexTest(schema, modules);
+    const { project, salesProject } = await t.run(async (ctx) => {
+      const projectFields = { nombre: "Presupuesto", descripcion: "", image: "" };
+      const project = await ctx.db.insert("desarrollos", projectFields);
+      const salesProject = await ctx.db.insert("sales_projects", projectFields);
+      const amounts = {
+        unidad: "", cantidad: 1, precio_unitario: 100,
+        presupuesto_original: 100, presupuesto_aprobado: 100, pagado: 0,
+        sub_partida: "", archivo_origen: "",
+      };
+      const rows = [
+        { nivel: 1, nombre: "ZANJAS", familia: "" },
+        { nivel: 2, nombre: "ZANJAS", partida_nombre: "ZANJAS", familia: "EXCAVACIÓN" },
+        { nivel: 1, nombre: "ACABADOS", familia: "" },
+      ];
+      for (const row of rows) {
+        await ctx.db.insert("partidas", { ...amounts, ...row, proyecto: project });
+        await ctx.db.insert("sales_partidas", { ...amounts, ...row, sales_proyecto: salesProject });
+      }
+      return { project, salesProject };
+    });
+    const rowLabels = (rows) => rows.map(({ nombre, familia }) => familia || nombre);
+
+    const first = await t.query(api.partida.getByProjectPaginated, {
+      projectId: project,
+      paginationOpts: { numItems: 2, cursor: null },
+    });
+    expect(rowLabels(first.page)).toEqual(["ZANJAS", "EXCAVACIÓN"]);
+    expect(first.isDone).toBe(false);
+
+    const second = await t.query(api.partida.getByProjectPaginated, {
+      projectId: project,
+      paginationOpts: { numItems: 2, cursor: first.continueCursor },
+    });
+    expect(rowLabels(second.page)).toEqual(["ACABADOS"]);
+    expect(second.isDone).toBe(true);
+
+    const sales = await t.query(api.sales_partidas.getBySalesProject, { salesProjectId: salesProject });
+    expect(rowLabels(sales)).toEqual(["ZANJAS", "EXCAVACIÓN", "ACABADOS"]);
+  });
+
   it("syncGastadoForAllPartidas excludes unpaid transactions and updates rollup hierarchy", async () => {
     const t = convexTest(schema, modules);
     const { project, root, family, leaf } = await t.run(async (ctx) => {

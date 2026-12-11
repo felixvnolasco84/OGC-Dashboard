@@ -265,7 +265,7 @@ export default function BitacoraPage() {
     const requestedPhotoId = searchParams.get("photo");
     if (!requestedPhotoId) {
       invalidPhotoToastRef.current = null;
-      if (gallery.isOpen) {
+      if (gallery.isOpen && activeGalleryPhotoRef.current !== null) {
         activeGalleryPhotoRef.current = null;
         setGallery((current) => ({ ...current, isOpen: false, initialCommentsOpen: false }));
       }
@@ -379,9 +379,7 @@ export default function BitacoraPage() {
     const resolvedIndex = Math.max(selectedIndex, 0);
     const activePhotoServerId = photos[resolvedIndex]?.server_id ?? null;
     activeGalleryPhotoRef.current = activePhotoServerId;
-    if (activePhotoServerId) {
-      updateParams({ photo: activePhotoServerId }, { replace: false });
-    }
+    updateParams({ photo: activePhotoServerId }, { replace: !activePhotoServerId });
     setGallery({
       isOpen: true,
       photos,
@@ -399,8 +397,8 @@ export default function BitacoraPage() {
   };
 
   const handleGalleryPhotoChange = useCallback(
-    (photo: BitacoraAttachmentView | undefined) => {
-      const nextServerId = photo?.server_id ?? null;
+    (photo: BitacoraAttachmentView) => {
+      const nextServerId = photo.server_id ?? null;
       if (activeGalleryPhotoRef.current === nextServerId) return;
       activeGalleryPhotoRef.current = nextServerId;
       updateParams({ photo: nextServerId }, { replace: true });
@@ -623,6 +621,7 @@ export default function BitacoraPage() {
       </main>
 
       <BitacoraGalleryModal
+        key={gallery.photos[gallery.initialIndex]?.client_id}
         isOpen={gallery.isOpen}
         onClose={closeGallery}
         photos={gallery.photos}

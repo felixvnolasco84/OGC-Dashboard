@@ -348,7 +348,7 @@ export const getByProjectPaginated = query({
   handler: async (ctx, args) => {
     return await ctx.db
       .query("partidas")
-      .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.projectId))
+      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.projectId))
       .order("asc")
       .paginate(args.paginationOpts);
   },

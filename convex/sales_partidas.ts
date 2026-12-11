@@ -69,7 +69,7 @@ export const getBySalesProject = query({
     handler: async (ctx, args) => {
         return await ctx.db
             .query("sales_partidas")
-            .withIndex("by_sales_proyecto_nivel_nombre", (q) => q.eq("sales_proyecto", args.salesProjectId))
+            .withIndex("by_sales_proyecto", (q) => q.eq("sales_proyecto", args.salesProjectId))
             .collect();
     },
 });

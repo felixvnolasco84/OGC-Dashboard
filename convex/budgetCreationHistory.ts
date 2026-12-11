@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { checkDesarrolloAccess, getCurrentUserOrThrow, getScopedOrganizationId, hasAdminAccess, hasGlobalAdminAccess } from "./permissions";
 import { BUDGET_IDLE_MS, BUDGET_MAX_BYTES, BUDGET_RETENTION_MS, budgetStorageType, budgetFormValidator } from "./budgetImportRules";
+import { storageHashMatches } from "./fileStorageUtils";
 
 export async function readableBudgetAttempt(ctx: QueryCtx | MutationCtx, id: Id<"budget_creation_attempts">) {
   const user = await getCurrentUserOrThrow(ctx);
@@ -26,7 +27,7 @@ export async function writableBudgetAttempt(ctx: QueryCtx | MutationCtx, id: Id<
 }
 export async function assertBudgetOriginal(ctx: QueryCtx | MutationCtx, attempt: Doc<"budget_creation_attempts">) {
   const metadata = attempt.storage_id ? await ctx.db.system.get(attempt.storage_id) : null;
-  if (!metadata || metadata.size !== attempt.size || metadata.sha256.toLowerCase() !== attempt.file_hash) throw new Error("El original no está disponible o no coincide con el Excel confirmado.");
+  if (!metadata || metadata.size !== attempt.size || !storageHashMatches(metadata.sha256, attempt.file_hash)) throw new Error("El original no está disponible o no coincide con el Excel confirmado.");
 }
 export const start = mutation({
   args: { request_id: v.string(), form: budgetFormValidator, file_name: v.string(), file_hash: v.string(), size: v.number(), content_type: v.string() },
@@ -103,7 +104,7 @@ export const attachStored = internalMutation({
     const attempt = await writableBudgetAttempt(ctx, args.attempt_id);
     const metadata = await ctx.db.system.get(args.storage_id);
     if (!metadata || metadata.contentType !== budgetStorageType(attempt._id, args.kind)) throw new Error("Archivo de carga inválido.");
-    if (args.kind === "original" && (metadata.sha256.toLowerCase() !== attempt.file_hash || metadata.size !== attempt.size)) throw new Error("El archivo guardado no coincide con el original.");
+    if (args.kind === "original" && (metadata.size !== attempt.size || !storageHashMatches(metadata.sha256, attempt.file_hash))) throw new Error("El archivo guardado no coincide con el original.");
     const key = args.kind === "original" ? "storage_id" : "manifest_id";
     if (attempt[key] && await ctx.db.system.get(attempt[key]!)) { if (attempt[key] !== args.storage_id) await ctx.storage.delete(args.storage_id); return attempt[key]!; }
     if (attempt.status === "completed") throw new Error("Esta creación ya terminó.");

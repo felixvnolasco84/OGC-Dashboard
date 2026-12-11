@@ -20,7 +20,7 @@ async function store(t, content, type) {
   const file = new Blob([content], { type });
   return t.run(async ctx => {
     const id = await ctx.storage.store(file);
-    // Match real Convex metadata; convex-test 0.0.41 omits MIME and uses base64.
+    // Cover hex metadata as well as the base64 exercised by the HTTP test.
     await ctx.db.patch(id, { contentType: type, sha256: createHash("sha256").update(new Uint8Array(await file.arrayBuffer())).digest("hex") });
     return id;
   });
@@ -64,15 +64,15 @@ describe("initial construction budgets with preserved originals", () => {
   });
   it("uploads and interprets the exact stored bytes once before creating the project", async () => {
     const f = await fixture();
-    // Adapt only the convex-test metadata representation at the storage boundary.
+    // convex-test omits the MIME marker. Keep its base64 checksum intact.
     const attach = historyModule.attachStored._handler;
     vi.spyOn(historyModule.attachStored, "_handler").mockImplementation(async (ctx, args) => {
       const metadata = await ctx.db.system.get(args.storage_id);
-      if (!metadata.contentType) await ctx.db.patch(args.storage_id, { contentType: budgetStorageType(args.attempt_id, args.kind), sha256: Buffer.from(metadata.sha256, "base64").toString("hex") });
+      if (!metadata.contentType) await ctx.db.patch(args.storage_id, { contentType: budgetStorageType(args.attempt_id, args.kind) });
       return attach(ctx, args);
     });
     const response = await f.owner.fetch(`/initial-budget/original?attempt_id=${f.attemptId}`, { method: "POST", headers: { Origin: "http://localhost:4207" }, body: f.bytes });
-    expect(response.status).toBe(200);
+    expect(response.status, await response.text()).toBe(200);
     let processed;
     vi.stubGlobal("fetch", vi.fn(async (_url, init) => {
       const file = init.body.get("file"); processed = new Uint8Array(await file.arrayBuffer()); expect(file.name).toBe(f.args.file_name);
@@ -106,7 +106,10 @@ describe("initial construction budgets with preserved originals", () => {
   it("requires original verification before project creation and rejects mismatching bytes", async () => {
     const f = await fixture();
     await expect(f.begin()).rejects.toThrow(/original/);
-    await expect(f.attach("original", "different")).rejects.toThrow(/no coincide/);
+    const changed = f.bytes.slice();
+    changed[0] ^= 1;
+    await expect(f.attach("original", changed)).rejects.toThrow(/no coincide/);
+    await expect(f.attach("original", f.bytes.subarray(1))).rejects.toThrow(/no coincide/);
     expect((await f.snapshot()).desarrollos).toHaveLength(0);
   });
   it("imports sequential hierarchy, original values, weekly pending transactions and snapshots", async () => {

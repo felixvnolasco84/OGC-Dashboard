@@ -44,6 +44,7 @@ export const coreBudgetTables = {
     archivo_origen: v.string(),
     proyecto: v.optional(v.id("desarrollos")),
   })
+    .index("by_proyecto", ["proyecto"])
     .index("by_nombre_proyecto", { fields: ["nombre", "proyecto"] })
     .index("by_nombre_familia_proyecto", { fields: ["nombre", "familia", "proyecto"] })
     .index("by_nivel_proyecto", { fields: ["nivel", "proyecto"] })
@@ -127,6 +128,7 @@ export const coreBudgetTables = {
     archivo_origen: v.string(),
     sales_proyecto: v.optional(v.id("sales_projects")),
   })
+    .index("by_sales_proyecto", ["sales_proyecto"])
     .index("by_nombre_sales_proyecto", { fields: ["nombre", "sales_proyecto"] })
     .index("by_nombre_familia_sales_proyecto", { fields: ["nombre", "familia", "sales_proyecto"] })
     .index("by_nivel_sales_proyecto", { fields: ["nivel", "sales_proyecto"] })
