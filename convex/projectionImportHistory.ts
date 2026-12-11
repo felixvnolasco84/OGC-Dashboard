@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { assertCanWrite, checkDesarrolloAccess, getCurrentUserOrThrow, hasAdminAccess, hasGlobalAdminAccess } from "./permissions";
 import { projectionFormatValidator, projectionTargetValidator, type ProjectionTarget } from "./projectionImportValidators";
 import { projectionFileError, projectionHash, PROJECTION_TIMEOUT } from "./projectionImportRules";
+import { storageHashMatches } from "./fileStorageUtils";
 
 export const projectionScope = (target: ProjectionTarget) => `${target.kind}:${target.project_id}`;
 export const projectionStorageType = (id: Id<"projection_import_attempts">) => `application/x-ogc-projection-${id}`;
@@ -45,7 +46,7 @@ export async function writableProjectionAttempt(ctx: MutationCtx, id: Id<"projec
 export async function assertProjectionOriginal(ctx: QueryCtx | MutationCtx, attempt: Doc<"projection_import_attempts">) {
   const metadata = attempt.storage_id ? await ctx.db.system.get(attempt.storage_id) : null;
   if (!metadata) throw new Error("Archivo original no disponible. Guarda el Excel antes de importar.");
-  if (metadata.sha256.toLowerCase() !== attempt.file_hash || metadata.size !== attempt.size) throw new Error("El tamaño o SHA-256 del respaldo no coincide con el Excel confirmado.");
+  if (metadata.size !== attempt.size || !storageHashMatches(metadata.sha256, attempt.file_hash)) throw new Error("El tamaño o SHA-256 del respaldo no coincide con el Excel confirmado.");
   return metadata;
 }
 export const getCurrentState = query({
@@ -82,7 +83,7 @@ export const startAttempt = mutation({
       for (const candidate of await ctx.db.query("projection_import_attempts").withIndex("by_scope_hash", q => q.eq("scope", scope).eq("file_hash", args.file_hash)).order("desc").take(50)) {
         if (!candidate.storage_id || candidate.size !== args.size) continue;
         const metadata = await ctx.db.system.get(candidate.storage_id);
-        if (metadata?.sha256.toLowerCase() === args.file_hash && metadata.size === args.size) { storageId = candidate.storage_id; break; }
+        if (metadata && metadata.size === args.size && storageHashMatches(metadata.sha256, args.file_hash)) { storageId = candidate.storage_id; break; }
       }
       const createdAt = Date.now();
       const id = await ctx.db.insert("projection_import_attempts", { target: args.target, scope, format: args.format, request_id: args.request_id,

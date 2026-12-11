@@ -14,7 +14,7 @@ function projection(date, cumulative_total) {
     return { week_date, cumulative_total };
 }
 
-function renderTooltip({ date, data, projections = [], selectedRangoFecha = "Todo el tiempo" }) {
+function renderChart({ data, projections = [], selectedRangoFecha = "Todo el tiempo" }) {
     useQuery.mockImplementation((query, args) => (
         args !== "skip" && getFunctionName(query) === "weekly_projected_totals:getCumulativeTotals"
             ? projections
@@ -26,7 +26,11 @@ function renderTooltip({ date, data, projections = [], selectedRangoFecha = "Tod
         selectedRangoFecha,
     }));
 
-    const options = Chart.mock.lastCall[0].options;
+    return Chart.mock.lastCall?.[0].options;
+}
+
+function renderTooltip({ date, ...chartInput }) {
+    const options = renderChart(chartInput);
     const cutoff = new Date(`${date}T12:00:00`).getTime();
     const focusedPoint = options.data.flatMap(series => series.data)
         .find(point => point.primary.getTime() === cutoff);
@@ -46,6 +50,38 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("ProgressChart cumulative spending comparison", () => {
+    it("shows the full projected schedule before the first payment or projected week", () => {
+        const options = renderChart({ data: [], projections: [
+            projection("2027-01-11", 3_000), projection("2029-01-29", 8_000),
+        ] });
+
+        expect(options?.data).toEqual([{ label: "Gasto Proyectado", data: [
+            { primary: new Date("2027-01-11T12:00:00"), secondary: 3_000 },
+            { primary: new Date("2029-01-29T12:00:00"), secondary: 8_000 },
+        ] }]);
+    });
+
+    it("shows future projections without carrying real spending into the future", () => {
+        const input = {
+            data: [{ date: "2026-10-25", gastoTotal: 1_500 }, { date: "2027-01-11", gastoTotal: 9_000 }],
+            projections: [projection("2026-10-20", 3_000), projection("2027-01-11", 8_000)],
+        };
+        const tooltip = renderTooltip({ ...input, date: "2027-01-11" });
+
+        expect(Chart.mock.lastCall[0].options.data.find(series => series.label === "Gasto Real")?.data)
+            .toEqual([{ primary: new Date("2026-10-25T12:00:00"), secondary: 1_500 }]);
+        expect(tooltipAmount(tooltip, "Proyectado acumulado")).toBe("$8,000");
+        expect(tooltipAmount(tooltip, "Real acumulado")).toBe("Sin datos");
+    });
+
+    it("keeps shorter historical ranges limited to dates through today", () => {
+        const options = renderChart({ data: [], selectedRangoFecha: "Ultimos 7 dias", projections: [
+            projection("2026-10-20", 3_000), projection("2027-01-11", 8_000),
+        ] });
+
+        expect(options?.data[0].data).toEqual([{ primary: new Date("2026-10-20T12:00:00"), secondary: 3_000 }]);
+    });
+
     it("shows the same day's closing real balance and the latest projection through that day", () => {
         const tooltip = renderTooltip({
             date: "2026-10-19",

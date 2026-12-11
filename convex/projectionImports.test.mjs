@@ -39,14 +39,18 @@ async function prepare(f, options = {}) {
   if (started.upload_url && options.attach !== false) {
     const storage_id = await f.test.run(async ctx => {
       const id = await ctx.storage.store(new Blob([bytes], { type: projectionStorageType(started.attempt_id) }));
-      await ctx.db.patch(id, { sha256: hash, contentType: projectionStorageType(started.attempt_id) });
+      // Keep the storage emulator's Base64 checksum unless exercising hex compatibility.
+      await ctx.db.patch(id, {
+        contentType: projectionStorageType(started.attempt_id),
+        ...(options.hexStorageHash ? { sha256: hash } : {}),
+      });
       return id;
     });
     await f.writer.mutation(api.projectionImportHistory.attachFile, { attempt_id: started.attempt_id, storage_id });
   }
   return { ...started, input, raw, review, bytes };
 }
-function reader(prepared, override) {
+function reader(prepared, override, stored = new Response(prepared.bytes)) {
   const fetchMock = vi.fn(async (url, options) => {
     if (String(url).startsWith(PROJECTION_READER)) {
       const file = options.body.get("file");
@@ -55,7 +59,7 @@ function reader(prepared, override) {
       expect(new Uint8Array(await file.arrayBuffer())).toEqual(prepared.bytes);
       return override ? override() : Response.json(prepared.raw);
     }
-    return new Response(prepared.bytes);
+    return stored;
   });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
@@ -103,10 +107,37 @@ it("replaces a supported 5000-cell projection without counting current and histo
 });
 
 describe.each(["expense", "collection"])("audited %s projections", kind => {
+  it("sends the verified bytes from a single-use storage response", async () => {
+    const f = await fixture(kind); const prepared = await prepare(f);
+    const stored = new Response(new ReadableStream({
+      start(controller) { controller.enqueue(prepared.bytes); controller.close(); },
+    }));
+    const readBytes = vi.spyOn(stored, "arrayBuffer");
+    const readBlob = vi.spyOn(stored, "blob").mockRejectedValue(new TypeError("Can't re-read streaming Blob"));
+    reader(prepared, undefined, stored);
+
+    const result = await f.writer.action(api.projectionImports.confirmImport, { attempt_id: prepared.attempt_id });
+
+    expect(result.outcome).toBe("created");
+    expect(readBytes).toHaveBeenCalledOnce();
+    expect(readBlob).not.toHaveBeenCalled();
+  });
+  it("rejects different downloaded bytes of the same size before calling the reader", async () => {
+    const f = await fixture(kind); const prepared = await prepare(f);
+    const changed = prepared.bytes.slice();
+    changed[0] ^= 1;
+    const requests = reader(prepared, undefined, new Response(changed));
+
+    await expect(f.writer.action(api.projectionImports.confirmImport, { attempt_id: prepared.attempt_id }))
+      .rejects.toThrow(/El original descargado no coincide/);
+
+    expect(requests).toHaveBeenCalledOnce();
+    expect(await live(f)).toEqual([]);
+  });
   it("saves exact originals, snapshots and only the current financial data", async () => {
     const f = await fixture(kind); const first = await prepare(f);
     expect((await confirm(f, first)).outcome).toBe("created");
-    const second = await prepare(f, { amount: 250 }); await confirm(f, second);
+    const second = await prepare(f, { amount: 250, hexStorageHash: true }); await confirm(f, second);
     expect((await live(f)).map(row => row.amount)).toEqual([250]);
     expect((await history(f)).page).toHaveLength(2);
     const old = await f.writer.query(api.projectionImportHistory.listAttemptItems, { attempt_id: first.attempt_id, paginationOpts });
@@ -161,8 +192,11 @@ describe.each(["expense", "collection"])("audited %s projections", kind => {
   it.each(["hash", "size", "owner"])("rejects a storage object with wrong %s", async mismatch => {
     const f = await fixture(kind); const pending = await prepare(f, { attach: false });
     const storage_id = await f.test.run(async ctx => {
-      const id = await ctx.storage.store(new Blob([mismatch === "size" ? "longer wrong bytes" : pending.bytes]));
-      await ctx.db.patch(id, { sha256: mismatch === "hash" ? "a".repeat(64) : pending.input.file_hash,
+      const bytes = pending.bytes.slice();
+      if (mismatch === "hash") bytes[0] ^= 1;
+      const id = await ctx.storage.store(new Blob([mismatch === "size" ? "longer wrong bytes" : bytes]));
+      await ctx.db.patch(id, {
+        ...(mismatch === "size" ? { sha256: pending.input.file_hash } : {}),
         contentType: mismatch === "owner" ? "application/octet-stream" : projectionStorageType(pending.attempt_id) });
       return id;
     });

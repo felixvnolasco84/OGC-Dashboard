@@ -57,6 +57,7 @@ export default function ProgressChart({
     const gradientIdPrefix = React.useMemo(() => `progress-chart-${toSafeId(reactId)}`, [reactId]);
     const projectedGradientId = `${gradientIdPrefix}-projected`;
     const realGradientId = `${gradientIdPrefix}-real`;
+    const showFutureProjections = !isSalesProject && selectedRangoFecha === "Todo el tiempo";
 
     // Query weekly projected totals if proyectoId is provided (only for regular projects)
     const projectedData = useQuery(
@@ -82,8 +83,9 @@ export default function ProgressChart({
     // Helper: Get date range based on filter
     const getDateRangeFilter = React.useMemo(() => {
         const now = new Date();
+        now.setHours(12, 0, 0, 0);
         
-        // For "Todo el tiempo", return null for startDate but still limit endDate to today
+        // The actual series and historical ranges end today.
         if (selectedRangoFecha === "Todo el tiempo") {
             return { startDate: null, endDate: now };
         }
@@ -127,7 +129,7 @@ export default function ProgressChart({
         const actualDataMap = new Map<string, number>();
         rawData.forEach((point) => {
             const normalizedDate = parseProjectDate(point.date);
-            if (!normalizedDate) return;
+            if (!normalizedDate || parseDateFromLabel(normalizedDate) > getDateRangeFilter.endDate) return;
             const amount = point.gastoTotal ?? 0;
             const previous = actualDataMap.get(normalizedDate);
             // Transactions arrive in chronological order, with the closing balance last for each day.
@@ -167,11 +169,9 @@ export default function ProgressChart({
 
         const projectedDataMap = new Map<string, number>();
         if (projections.length > 0) {
-            // Filter projected data by date range - always limit to endDate (today) to prevent future projections
             const filteredProjections = projections.filter(({ date }) => {
                 const projDate = parseDateFromLabel(date);
-                // Always filter by endDate to prevent showing future projections
-                if (getDateRangeFilter.endDate && projDate > getDateRangeFilter.endDate) {
+                if (!showFutureProjections && projDate > getDateRangeFilter.endDate) {
                     return false;
                 }
                 // If startDate is set, also filter by it
@@ -230,15 +230,11 @@ export default function ProgressChart({
             });
         });
 
-        // Filter the final data by date range - always limit to endDate to prevent future data
+        // Real data already ends today. Projections follow the selected range above.
         const allData = Array.from(dataMap.values());
 
         const chartData = allData.filter((point) => {
             const pointDate = parseDateFromLabel(point.date);
-            // Always filter by endDate to prevent showing future data
-            if (getDateRangeFilter.endDate && pointDate > getDateRangeFilter.endDate) {
-                return false;
-            }
             // If startDate is set, also filter by it
             if (getDateRangeFilter.startDate && pointDate < getDateRangeFilter.startDate) {
                 return false;
@@ -246,7 +242,7 @@ export default function ProgressChart({
             return true;
         });
         return { chartData, spendingByDate };
-    }, [rawData, projectedData, weeklyAvanceData, selectedPeriodo, getDateRangeFilter, isSalesProject]);
+    }, [rawData, projectedData, weeklyAvanceData, selectedPeriodo, getDateRangeFilter, isSalesProject, showFutureProjections]);
 
     // Transform data for react-charts format
     const transformedDataWithOrder = React.useMemo(() => {
@@ -293,9 +289,13 @@ export default function ProgressChart({
         // Find the overall max date from both series to extend shorter series
         const allDataPoints = [...proyectadoData, ...realData];
         let overallMaxDate: Date | undefined = undefined;
+        let latestHistoricalDate: Date | undefined;
         for (const d of allDataPoints) {
             if (!overallMaxDate || d.primary > overallMaxDate) {
                 overallMaxDate = d.primary;
+            }
+            if (d.primary <= getDateRangeFilter.endDate && (!latestHistoricalDate || d.primary > latestHistoricalDate)) {
+                latestHistoricalDate = d.primary;
             }
         }
 
@@ -313,13 +313,12 @@ export default function ProgressChart({
             }
         }
 
-        // Extend realData to the max date if it ends earlier
-        if (realData.length > 0 && overallMaxDate !== undefined) {
+        // Extend the actual series only across historical points.
+        if (realData.length > 0 && latestHistoricalDate !== undefined) {
             const lastReal = realData[realData.length - 1];
-            const maxDate = overallMaxDate;
-            if (lastReal.primary.getTime() < maxDate.getTime()) {
+            if (lastReal.primary < latestHistoricalDate) {
                 realData.push({
-                    primary: maxDate,
+                    primary: latestHistoricalDate,
                     secondary: lastReal.secondary,
                 });
             }
@@ -387,7 +386,7 @@ export default function ProgressChart({
             series,
             isRealLarger: maxReal > maxProyectado
         };
-    }, [chartData, dateRange.start, dateRange.end]);
+    }, [chartData, dateRange.start, dateRange.end, getDateRangeFilter.endDate]);
 
     // Extract series and color order from transformed data
     const transformedData = transformedDataWithOrder.series;
@@ -608,16 +607,16 @@ export default function ProgressChart({
 
                                         const cutoff = toIsoDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
                                         const seriesData: Array<{ label: string; value: number | null; color: string }> = [];
-                                        let total = 0;
+                                        let total: number | null = 0;
 
                                         if (!isSalesProject) {
                                             const spending = cutoff && spendingByDate.get(cutoff);
                                             if (!spending) return null;
 
-                                            total = spending.real;
+                                            total = date > getDateRangeFilter.endDate ? null : spending.real;
                                             seriesData.push(
                                                 { label: 'Proyectado acumulado', value: spending.projected, color: projectedColor },
-                                                { label: 'Real acumulado', value: spending.real, color: realColor },
+                                                { label: 'Real acumulado', value: total, color: realColor },
                                             );
                                         } else {
                                             for (const label of ['Gasto Proyectado', 'Gasto Real']) {
@@ -667,7 +666,7 @@ export default function ProgressChart({
                                                     }}>
                                                         {dateStr}
                                                     </time>
-                                                    <div style={{
+                                                    {total !== null && <div style={{
                                                         padding: '8px',
                                                         borderRadius: '2px',
                                                         background: 'hsl(var(--muted))',
@@ -675,7 +674,7 @@ export default function ProgressChart({
                                                         width: 'fit-content',
                                                     }}>
                                                         {formatCurrencyCompact(total)}
-                                                    </div>
+                                                    </div>}
                                                 </div>
 
                                                 {/* Series breakdown */}

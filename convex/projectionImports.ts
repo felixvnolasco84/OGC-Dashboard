@@ -106,10 +106,11 @@ export const confirmImport = action({
       if (!url || !attempt.format) throw new Error("Archivo original no disponible.");
       const stored = await fetch(url, { signal: AbortSignal.timeout(90000) });
       if (!stored.ok) throw new Error("No fue posible leer el Excel respaldado.");
-      const original = await stored.blob();
-      if (original.size !== attempt.size || await projectionHash(await original.arrayBuffer()) !== attempt.file_hash) throw new Error("El original descargado no coincide con el Excel confirmado.");
+      // Convex can expose a streaming Blob whose contents can only be read once.
+      const bytes = await stored.arrayBuffer();
+      if (bytes.byteLength !== attempt.size || await projectionHash(bytes) !== attempt.file_hash) throw new Error("El original descargado no coincide con el Excel confirmado.");
       const form = new FormData();
-      form.append("file", new Blob([original], { type: attempt.content_type || "application/octet-stream" }), attempt.file_name);
+      form.append("file", new Blob([bytes], { type: attempt.content_type || "application/octet-stream" }), attempt.file_name);
       const response = await fetch(`${PROJECTION_READER}${attempt.format}`, { method: "POST", body: form, signal: AbortSignal.timeout(90000) });
       if (!response.ok) throw new Error("El lector de Excel no pudo procesar el original. El respaldo se conservó.");
       const review = normalizeProjectionResponse(await response.json(), attempt.format);
