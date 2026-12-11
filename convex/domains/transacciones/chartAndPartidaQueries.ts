@@ -1,5 +1,7 @@
 import { isTransactionDocument } from "../../transactionDocumentRules";
+import { loadProjectPagos } from "../../functions";
 import { mapReadBatches } from "../../queryReads";
+import { parseProjectDate } from "../../reportingUtils";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Doc } from "../../_generated/dataModel";
@@ -286,7 +288,12 @@ export const getFamiliaChartDataDef = queryDef({
     sub_partidas: v.optional(v.array(v.string())), // Filter by specific sub-partida names
   },
   handler: async (ctx, args) => {
-    // Get all partidas for this project
+    const paidTransactions = (await ctx.db
+      .query("transacciones")
+      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
+      .collect()).filter((transaction) => transaction.status === "Pagado");
+    if (paidTransactions.length === 0) return { dataPoints: [], total: 0 };
+
     const partidas = await ctx.db
       .query("partidas")
       .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyecto_id))
@@ -316,60 +323,24 @@ export const getFamiliaChartDataDef = queryDef({
       filteredPartidas = filteredPartidas.filter(p => args.sub_partidas!.includes(p.sub_partida));
     }
 
-    const partidaIds = filteredPartidas.map(p => p._id);
+    if (filteredPartidas.length === 0) return { dataPoints: [], total: 0 };
 
-    if (partidaIds.length === 0) {
-      return { dataPoints: [], total: 0 };
-    }
-
-    // Get all pagos for these partidas
-    const allPagos: Array<{
-      monto: number;
-      transaction: {
-        fecha: string;
-        status: string;
-      };
-    }> = [];
-
-    const paymentGroups = await mapReadBatches(partidaIds, partidaId => ctx.db
-        .query("pagos")
-        .withIndex("by_partida_id", (q) => q.eq("partida_id", partidaId))
-        .collect());
-    const transactionIds = [...new Set(paymentGroups.flatMap(pagos => pagos.map(pago => pago.transaccion_id)))];
-    const transactions = await mapReadBatches(transactionIds, id => ctx.db.get(id));
-    const transactionsById = new Map(transactionIds.map((id, index) => [id, transactions[index]]));
-
-    // Keep the original partida/payment ordering so equal-date chart points
-    // and floating point accumulation remain unchanged.
-    for (const pagos of paymentGroups) {
-      for (const pago of pagos) {
-        const transaction = transactionsById.get(pago.transaccion_id);
-        if (transaction && transaction.status === "Pagado") {
-          allPagos.push({
-            monto: pago.monto,
-            transaction,
-          });
-        }
-      }
-    }
-
-    // Sort by transaction date (handle both DD/MM/YYYY and YYYY-MM-DD formats)
-    const sortedPagos = allPagos.sort((a, b) => {
-      const parseDate = (dateStr: string) => {
-        // Handle "DD/MM/YYYY" format
-        if (dateStr.includes('/')) {
-          const [day, month, year] = dateStr.split('/').map(Number);
-          return new Date(year, month - 1, day).getTime();
-        }
-        // Handle "YYYY-MM-DD" format (ISO)
-        if (dateStr.includes('-')) {
-          const [year, month, day] = dateStr.split('-').map(Number);
-          return new Date(year, month - 1, day).getTime();
-        }
-        return 0;
-      };
-      return parseDate(a.transaction.fecha) - parseDate(b.transaction.fecha);
-    });
+    const partidaOrder = new Map(filteredPartidas.map((partida, index) => [partida._id, index]));
+    const datesByTransaction = new Map(paidTransactions.map((transaction) => [transaction._id, {
+      fecha: transaction.fecha,
+      sortValue: parseProjectDate(transaction.fecha) ?? "",
+    }]));
+    const pagos = await loadProjectPagos(ctx, args.proyecto_id, paidTransactions);
+    const sortedPagos = pagos.flatMap((pago) => {
+      const transaction = datesByTransaction.get(pago.transaccion_id);
+      const order = pago.partida_id === undefined ? undefined : partidaOrder.get(pago.partida_id);
+      return transaction && order !== undefined ? [{ pago, transaction, order }] : [];
+    }).sort((a, b) =>
+      a.transaction.sortValue.localeCompare(b.transaction.sortValue) ||
+      a.order - b.order ||
+      a.pago._creationTime - b.pago._creationTime ||
+      (a.pago._id < b.pago._id ? -1 : Number(a.pago._id > b.pago._id)),
+    );
 
     // Create cumulative data points
     const dataPoints: Array<{
@@ -379,19 +350,18 @@ export const getFamiliaChartDataDef = queryDef({
 
     let cumulativeMonto = 0;
 
-    for (let i = 0; i < sortedPagos.length; i++) {
-      const pago = sortedPagos[i];
+    for (const { pago, transaction } of sortedPagos) {
       cumulativeMonto += pago.monto;
 
       // Preserve the year so the chart cannot merge or interleave different years.
       let day: string, month: string, year: string;
       
-      if (pago.transaction.fecha.includes('/')) {
+      if (transaction.fecha.includes('/')) {
         // Format: "DD/MM/YYYY"
-        [day, month, year] = pago.transaction.fecha.split('/');
+        [day, month, year] = transaction.fecha.split('/');
       } else {
         // Format: "YYYY-MM-DD"
-        [year, month, day] = pago.transaction.fecha.split('-');
+        [year, month, day] = transaction.fecha.split('-');
       }
 
       const dateLabel = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;

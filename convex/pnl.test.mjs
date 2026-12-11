@@ -597,13 +597,13 @@ describe("query read optimizations", () => {
     }
   });
 
-  it("reads each shared chart transaction once and preserves equal-date accumulation", async () => {
+  it("joins legacy chart payments once per paid transaction and preserves equal-date accumulation", async () => {
     const f = database({
       partidas: [{ _id: "a", proyecto: "project", nivel: 1, nombre: "A" }, { _id: "b", proyecto: "project", nivel: 1, nombre: "B" }],
       transacciones: [
-        { _id: "same", fecha: "02/01/2026", status: "Pagado" },
-        { _id: "early", fecha: "2026-01-01", status: "Pagado" },
-        { _id: "pending", fecha: "01/01/2026", status: "Pendiente" },
+        { _id: "same", proyecto: "project", fecha: "02/01/2026", status: "Pagado" },
+        { _id: "early", proyecto: "project", fecha: "2026-01-01", status: "Pagado" },
+        { _id: "pending", proyecto: "project", fecha: "01/01/2026", status: "Pendiente" },
       ],
       // Historical rows deliberately have no proyecto_id/classification fields.
       pagos: [
@@ -614,15 +614,14 @@ describe("query read optimizations", () => {
         { _id: "5", partida_id: "b", transaccion_id: "missing", monto: 30 },
       ],
     });
-    const idsRead = [];
-    const get = f.ctx.db.get;
-    f.ctx.db.get = async id => { idsRead.push(id); return get(id); };
+    const sources = [];
+    const query = f.ctx.db.query;
+    f.ctx.db.query = table => { sources.push(table); return query(table); };
     const result = await getFamiliaChartData._handler(f.ctx, { proyecto_id: "project" });
     expect(result).toEqual({ dataPoints: [
       { date: "2026-01-01", monto: 2 }, { date: "2026-01-02", monto: 2.1 }, { date: "2026-01-02", monto: 2.3000000000000003 },
     ], total: 2.3000000000000003 });
-    expect(idsRead.filter(id => id === "same")).toHaveLength(1);
-    expect(idsRead).toHaveLength(4);
+    expect(sources).toEqual(["transacciones", "partidas", "pagos", "pagos", "pagos"]);
   });
 
   it("preserves filtered historical payments, pending status behavior and empty ranges", async () => {
