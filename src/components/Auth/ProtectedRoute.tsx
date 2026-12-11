@@ -5,11 +5,12 @@ import { api } from "../../../convex/_generated/api";
 import { useConvexAuth } from "convex/react";
 import { Id } from "../../../convex/_generated/dataModel";
 import { useOptionalBitacoraRepository } from "@/lib/bitacora-offline/context";
+import { hasRoleAccess, type RequiredRole } from "@/lib/access-roles";
 
 interface ProtectedRouteProps {
   children: ReactNode;
-  requiredRole?: "admin" | "user" | "viewer" | "contratista" | "finance";
-  allowedRoles?: string[];
+  requiredRole?: RequiredRole;
+  allowedRoles?: readonly string[];
   redirectTo?: string;
 }
 
@@ -69,7 +70,7 @@ export default function ProtectedRoute({
   }
 
   // Redirect if user doesn't have required role
-  if (currentUser && !allowedRoles?.includes(currentUser.role) && !hasRequiredRole(currentUser.role, requiredRole)) {
+  if (currentUser && !hasRoleAccess(currentUser.role, { requiredRole, allowedRoles })) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-card">
         <div className="text-center max-w-md px-4">
@@ -142,23 +143,4 @@ export default function ProtectedRoute({
   }
 
   return <>{children}</>;
-}
-
-// Role hierarchy: admin > user > finance > viewer > contratista
-function hasRequiredRole(
-  userRole: string,
-  requiredRole: "admin" | "user" | "viewer" | "contratista" | "finance"
-): boolean {
-  const roleHierarchy: Record<string, number> = {
-    admin: 5,
-    user: 4,
-    finance: 3,
-    viewer: 2,
-    contratista: 1,
-  };
-
-  const userLevel = roleHierarchy[userRole] || 0;
-  const requiredLevel = roleHierarchy[requiredRole] || 0;
-
-  return userLevel >= requiredLevel;
 }

@@ -64,6 +64,8 @@ import type * as laborImportHistory from "../laborImportHistory.js";
 import type * as laborImportValidators from "../laborImportValidators.js";
 import type * as laborPaymentImports from "../laborPaymentImports.js";
 import type * as laborWorkforceRules from "../laborWorkforceRules.js";
+import type * as mcpHttp from "../mcpHttp.js";
+import type * as mcpQueries from "../mcpQueries.js";
 import type * as meticas_presupuesto from "../meticas_presupuesto.js";
 import type * as migrations from "../migrations.js";
 import type * as notifications from "../notifications.js";
@@ -215,6 +217,8 @@ declare const fullApi: ApiFromModules<{
   laborImportValidators: typeof laborImportValidators;
   laborPaymentImports: typeof laborPaymentImports;
   laborWorkforceRules: typeof laborWorkforceRules;
+  mcpHttp: typeof mcpHttp;
+  mcpQueries: typeof mcpQueries;
   meticas_presupuesto: typeof meticas_presupuesto;
   migrations: typeof migrations;
   notifications: typeof notifications;

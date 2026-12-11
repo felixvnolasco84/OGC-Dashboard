@@ -10,6 +10,7 @@ import { BUDGET_IDLE_MS, BUDGET_READER, budgetStorageType, budgetRowValidator, p
 import type { Id } from "./_generated/dataModel";
 
 const identity = { attempt_id: v.id("budget_creation_attempts") };
+const STEPS_PER_CONTINUATION = 100;
 export const claim = mutation({ args: identity, handler: async (ctx, args) => {
   const attempt = await writableBudgetAttempt(ctx, args.attempt_id);
   if (attempt.status === "completed") return;
@@ -41,7 +42,9 @@ export const applyNext = internalMutation({
   args: { ...identity, row_index: v.number(), payment_index: v.number(), row: budgetRowValidator },
   handler: async (ctx, args) => {
     const attempt = await writableBudgetAttempt(ctx, args.attempt_id);
-    if (attempt.status === "completed" || attempt.row_cursor !== args.row_index || attempt.payment_cursor !== args.payment_index) return;
+    if (attempt.status === "completed" || attempt.row_cursor !== args.row_index || attempt.payment_cursor !== args.payment_index) {
+      return { row_cursor: attempt.row_cursor, payment_cursor: attempt.payment_cursor, completed: attempt.status === "completed" };
+    }
     if (attempt.status !== "processing" || !attempt.proyecto) throw new Error("Reanuda la creación para continuar.");
     await assertBudgetOriginal(ctx, attempt);
     const { payments, raw_json, ...fields } = args.row;
@@ -74,13 +77,14 @@ export const applyNext = internalMutation({
     if (complete && (partidas_created !== attempt.row_count || payments_created !== attempt.payment_count)) throw new Error("El resultado de la creación está incompleto.");
     await ctx.db.patch(attempt._id, { row_cursor, payment_cursor, partidas_created, payments_created, updated_at: Date.now(), status: complete ? "completed" : "processing", error: undefined });
     if (complete) await ctx.db.patch(attempt.proyecto, { initial_budget_status: "completed" });
+    return { row_cursor, payment_cursor, completed: complete };
   },
 });
 
 export const continueCreation = action({ args: identity, handler: async (ctx, args): Promise<{ completed: boolean; proyecto?: Id<"desarrollos"> }> => {
   try {
     await ctx.runMutation(api.budgetCreation.claim, args);
-    let attempt = await ctx.runQuery(api.budgetCreationHistory.get, args);
+    const attempt = await ctx.runQuery(api.budgetCreationHistory.get, args);
     if (!attempt.can_resume) throw new Error("No tienes permiso para reanudar esta creación.");
     if (attempt.status === "completed") return { completed: true, proyecto: attempt.proyecto };
     let manifest: BudgetManifest;
@@ -105,17 +109,17 @@ export const continueCreation = action({ args: identity, handler: async (ctx, ar
         manifest = JSON.parse(await saved.text());
       }
     }
-    await ctx.runMutation(internal.budgetCreation.beginProject, args);
-    // Bounded calls survive form closure; the next request resumes this cursor.
-    for (let index = 0; index < 10; index++) {
-      attempt = await ctx.runQuery(api.budgetCreationHistory.get, args);
-      if (attempt.status === "completed") break;
-      const row = manifest.rows[attempt.row_cursor];
+    const proyecto = attempt.proyecto ?? await ctx.runMutation(internal.budgetCreation.beginProject, args);
+    // Bounded calls survive form closure. Each mutation returns the committed cursor.
+    let progress = { row_cursor: attempt.row_cursor, payment_cursor: attempt.payment_cursor, completed: false };
+    for (let index = 0; index < STEPS_PER_CONTINUATION && !progress.completed; index++) {
+      const row = manifest.rows[progress.row_cursor];
       if (!row) throw new Error("El avance no coincide con la interpretación guardada.");
-      await ctx.runMutation(internal.budgetCreation.applyNext, { ...args, row_index: attempt.row_cursor, payment_index: attempt.payment_cursor, row });
+      progress = await ctx.runMutation(internal.budgetCreation.applyNext, {
+        ...args, row_index: progress.row_cursor, payment_index: progress.payment_cursor, row,
+      });
     }
-    attempt = await ctx.runQuery(api.budgetCreationHistory.get, args);
-    return { completed: attempt.status === "completed", proyecto: attempt.proyecto };
+    return { completed: progress.completed, proyecto };
   } catch (error) {
     const message = error instanceof Error ? error.message : "No se pudo completar la creación.";
     // A delayed failure must not overwrite a completed creation.

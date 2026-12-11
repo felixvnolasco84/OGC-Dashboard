@@ -19,7 +19,7 @@ function Fixture() {
   const [target, setTarget] = useState<Doc<"partidas"> | null>(null);
   return <main className="space-y-4 p-4 sm:p-8" data-viewer-readonly={params.get("role") === "viewer" ? "true" : undefined}>
     <header><h1 className="text-xl font-medium">Presupuesto · Menú de partida</h1><p className="text-sm text-muted-foreground">P27 · Componentes reales con datos ficticios y sin conexión al backend.</p></header>
-    <PresupuestoTable data={rows} status="Exhausted" showPrecioUnitario={false} loadMore={() => {}}
+    <PresupuestoTable data={rows} status="Exhausted" showPrecioUnitario={false}
       onRequestDelete={partida => { recorded.deletes.push(partida._id); setTarget(partida); }} />
     <DeletePartidaDialog target={target} currency="MXN" onClose={() => setTarget(null)} onDeleted={() => {}} />
   </main>;

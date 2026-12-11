@@ -1,45 +1,40 @@
 import { feeBudgetConvert } from "./indirectosBudget";
 import { getBudgetIndirectos, calculateBudgetIndirectos } from "./indirectosBudget";
-import { query } from "./_generated/server";
+import { query, type QueryCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { mutation } from "./functions";
 import { v } from "convex/values";
 import { calculateHonorariosFromRecords } from "./honorariosRules";
 import { calculatePresupuestoMetrics } from "./presupuestoRules";
 import { mapReadBatches } from "./queryReads";
 
-// Query to get metrics for a specific proyecto
+export async function readProjectBudgetMetrics(ctx: QueryCtx, proyectoId: Id<"desarrollos">) {
+  const [metrics, proyecto] = await Promise.all([ctx.db
+    .query("meticas_presupuesto")
+    .withIndex("by_proyecto", (q) => q.eq("proyecto", proyectoId))
+    .first(), ctx.db.get(proyectoId)]);
+
+  if (!metrics) return null;
+
+  // Read current root totals and include the same honorarios as PresupuestoTable, exactly once.
+  const needsFeeRecords = proyecto?.indirectos_porcentaje !== undefined || Boolean(proyecto?.fee_concepts?.length);
+  const partidas = needsFeeRecords
+    ? await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", proyectoId)).collect()
+    : await ctx.db.query("partidas").withIndex("by_nivel_proyecto", q => q.eq("nivel", 1).eq("proyecto", proyectoId)).collect();
+  const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas });
+  const honorariosActual = indirectos.honorariosMontoActual ?? proyecto?.honorarios_monto;
+  return {
+    indirectos_monto: indirectos.automaticos,
+    indirectos_manuales_sustituidos: indirectos.manualesSustituidos,
+    ...metrics,
+    ...calculatePresupuestoMetrics(partidas, honorariosActual, indirectos),
+    honorarios_monto: honorariosActual ?? 0,
+  };
+}
+
 export const getByProyecto = query({
-  args: {
-    proyecto_id: v.id("desarrollos"),
-  },
-  handler: async (ctx, args) => {    
-    const [metrics, proyecto] = await Promise.all([ctx.db
-      .query("meticas_presupuesto")
-      .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
-      .first(), ctx.db.get(args.proyecto_id)]);
-    
-    if (!metrics) {
-      return null;
-    }
-    
-    // Read current root totals instead of serving a stale metrics cache.
-    // This also makes the query reactive to partida changes and includes the
-    // same complete honorarios amount shown by PresupuestoTable, exactly once.
-    const needsFeeRecords = proyecto?.indirectos_porcentaje !== undefined || Boolean(proyecto?.fee_concepts?.length);
-    const partidas = needsFeeRecords
-      ? await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", args.proyecto_id)).collect()
-      : await ctx.db.query("partidas").withIndex("by_nivel_proyecto", q => q.eq("nivel", 1).eq("proyecto", args.proyecto_id)).collect();
-    const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas });
-    const honorariosActual = indirectos.honorariosMontoActual ?? proyecto?.honorarios_monto;
-    const honorarios_monto = honorariosActual ?? 0;
-    return {
-      indirectos_monto: indirectos.automaticos,
-      indirectos_manuales_sustituidos: indirectos.manualesSustituidos,
-      ...metrics,
-      ...calculatePresupuestoMetrics(partidas, honorariosActual, indirectos),
-      honorarios_monto,
-    };
-  },
+  args: { proyecto_id: v.id("desarrollos") },
+  handler: (ctx, { proyecto_id }) => readProjectBudgetMetrics(ctx, proyecto_id),
 });
 
 // Query to get all metrics

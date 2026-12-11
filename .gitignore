@@ -1,5 +1,10 @@
 
 /node_modules
+/integrations/mcp/node_modules/
+/integrations/mcp/.next/
+/integrations/mcp/.vercel/
+/integrations/mcp/*.tsbuildinfo
+/integrations/mcp/next-env.d.ts
 
 .env
 .env.local

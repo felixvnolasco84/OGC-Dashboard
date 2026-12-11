@@ -1,6 +1,8 @@
 import { v, type Infer } from "convex/values";
 
 export const BUDGET_MAX_BYTES = 10 * 1024 * 1024;
+export const BUDGET_MAX_ROWS = 7_000;
+const BUDGET_MAX_MANIFEST_BYTES = 10 * 1024 * 1024;
 export const BUDGET_IDLE_MS = 30 * 60 * 1000;
 export const BUDGET_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const BUDGET_STORAGE_TYPE = "application/x-ogc-initial-budget";
@@ -53,7 +55,9 @@ export function budgetNumber(value: unknown): number {
 export function parseBudgetResponse(response: unknown): BudgetManifest {
   const result = response as { success?: boolean; data?: Record<string, unknown>[] };
   if (!result?.success || !Array.isArray(result.data) || !result.data.length) throw new Error("El lector no devolvió partidas para este Excel.");
-  if (result.data.length > 3000) throw new Error("El presupuesto supera la capacidad de 3,000 registros. El original se conservó; no se creó el proyecto.");
+  if (result.data.length > BUDGET_MAX_ROWS) {
+    throw new Error(`El presupuesto supera la capacidad de ${BUDGET_MAX_ROWS.toLocaleString("en-US")} registros. El original se conservó; no se creó el proyecto.`);
+  }
   let root = "";
   const families = new Set<string>();
   const rows = result.data.map((record, index) => {
@@ -82,7 +86,7 @@ export function parseBudgetResponse(response: unknown): BudgetManifest {
       pagado: budgetNumber(record.pagado), payments, raw_json: JSON.stringify(record) };
   });
   const manifest: BudgetManifest = { version: 1, reader: BUDGET_READER, received_at: Date.now(), rows };
-  if (new TextEncoder().encode(JSON.stringify(manifest)).length > 4 * 1024 * 1024 || rows.some(r => r.raw_json.length > 100000)) {
+  if (new TextEncoder().encode(JSON.stringify(manifest)).length > BUDGET_MAX_MANIFEST_BYTES || rows.some(r => r.raw_json.length > 100000)) {
     throw new Error("La respuesta del lector supera la capacidad de importación. El original se conservó.");
   }
   return manifest;

@@ -16,7 +16,7 @@ El original se verifica por SHA-256 y tamaño antes de llamar al lector existent
 
 `budget_creation_attempts` identifica cada confirmación mediante usuario y `request_id`. La creación del proyecto y su asociación al intento se guardan juntas. Cada partida o pago y su registro en `budget_creation_items` se confirman en la misma mutación que avanza el cursor. Las peticiones concurrentes comparan el cursor dentro de la transacción. Una respuesta perdida no crea otro proyecto ni repite una operación confirmada.
 
-El proceso completo consta de varias mutaciones. Cada llamada a `continueCreation` ejecuta hasta diez operaciones; el navegador continúa por bloques y puede detenerse al cerrar o pausar. La siguiente llamada recupera el cursor persistido. Si falla una etapa, se conservan el original, la interpretación y los pasos confirmados. Un resultado completado no puede convertirse en fallido por una respuesta tardía.
+El proceso completo consta de varias mutaciones. Cada llamada a `continueCreation` ejecuta hasta 100 pasos confirmados individualmente. El navegador continúa por bloques y puede detenerse al cerrar o pausar. La siguiente llamada recupera el cursor persistido. Si falla una etapa, se conservan el original, la interpretación y los pasos confirmados. Un resultado completado no puede convertirse en fallido por una respuesta tardía.
 
 El proyecto muestra **Creación incompleta** hasta concluir. Los accesos de escritura de presupuesto, edición/eliminación de partidas, creación/edición/eliminación de pagos, importación laboral y sincronización de presupuesto verifican esta condición para evitar interferir con la recuperación. Se puede eliminar definitivamente el proyecto.
 
@@ -28,7 +28,7 @@ Crear y reanudar exige administrador y que el usuario autenticado sea el iniciad
 
 ## Capacidad y despliegue
 
-La interpretación admite hasta 3,000 registros, 260 referencias semanales por registro y 4 MiB de manifiesto. Si supera la capacidad o falla la validación antes de crear el proyecto, el intento conserva el original y muestra el error. Los bloques posteriores siguen sujetos a los límites de ejecución de Convex; un error conserva el avance recuperable.
+La interpretación admite hasta 7,000 registros, 260 referencias semanales por registro y 10 MiB de manifiesto. Si supera la capacidad o falla la validación antes de crear el proyecto, el intento conserva el original y muestra el error. Los bloques posteriores siguen sujetos a los límites de ejecución de Convex. Un error conserva el avance recuperable.
 
 Desplegar el backend y el frontend juntos. La antigua mutación `desarrollos.create` rechaza creaciones sin respaldo y pide recargar las pestañas anteriores. Ventas permanece en su flujo existente. No se requieren migraciones de datos históricos ni se reimportan presupuestos de proyectos existentes.
 

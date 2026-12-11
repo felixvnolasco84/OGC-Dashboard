@@ -16,6 +16,7 @@ import { calculateHonorariosFromRecords } from "./honorariosRules";
 import { mapReadBatches } from "./queryReads";
 import { loadProjectPagos } from "./functions";
 import { paginationOptsValidator } from "convex/server";
+import { queryDef } from "./domains/endpointDef";
 
 // Type for enriched payment with transaction and partida data
 type EnrichedPayment = Doc<"pagos"> & {
@@ -381,7 +382,7 @@ export const getLastWeekPaymentsByProject = query({
 
 // Get payments grouped by partida_id for a date range
 // Dates should be in YYYY-MM-DD format. If both are empty, returns all payments (total).
-export const getPaymentsByDateRange = query({
+export const getPaymentsByDateRangeDef = queryDef({
   args: {
     proyecto_id: v.id("desarrollos"),
     start_date: v.optional(v.string()),
@@ -471,6 +472,7 @@ export const getPaymentsByDateRange = query({
     return { paymentsByPartida, total, honorarios, indirectos: indirectos.automaticos, indirectosSustituidosPorPartida: indirectos.sustituidosPorPartida, feeConcepts: indirectos.concepts, feePercentagesByPartida: indirectos.porcentajesPorPartida };
   },
 });
+export const getPaymentsByDateRange = query(getPaymentsByDateRangeDef);
 
 // Update a pago (line item) amount
 export const updatePago = rawMutation({

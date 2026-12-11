@@ -13,6 +13,7 @@ export default defineConfig({
       "convex/budgetCreation.test.mjs",
       "convex/changeHistory.test.mjs",
       "convex/mentions.test.mjs",
+      "convex/mcp.test.mjs",
       "convex/unifiedNotifications.test.mjs",
       "convex/bitacoraEdit.test.mjs",
       "src/components/Charts/FamiliaChart.test.mjs",

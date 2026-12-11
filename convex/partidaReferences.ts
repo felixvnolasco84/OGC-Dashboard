@@ -30,9 +30,12 @@ export async function assertBudgetParent(ctx: Context, projectId: Id<"desarrollo
     q.eq("proyecto", projectId).eq("nivel", 1).eq("nombre", root)).first();
   if (!parent) throw new ConvexError("La partida padre ya no existe en este proyecto. Actualiza el formulario.");
   if (family !== undefined) {
+    const match = await ctx.db.query("partidas").withIndex("by_proyecto_nivel_partida_familia", q =>
+      q.eq("proyecto", projectId).eq("nivel", 2).eq("partida_nombre", root).eq("familia", family)).first();
+    if (match) return parent;
     // Match historical rows that used nombre instead of partida_nombre.
     const families = await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q =>
-      q.eq("proyecto", projectId).eq("nivel", 2)).collect();
+      q.eq("proyecto", projectId).eq("nivel", 2).eq("nombre", root)).collect();
     if (!families.some(p => (p.partida_nombre || p.nombre) === root && p.familia === family)) {
       throw new ConvexError("La familia padre ya no existe en esta partida. Actualiza el formulario.");
     }

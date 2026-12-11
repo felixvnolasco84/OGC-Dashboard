@@ -13,6 +13,7 @@ import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { ClerkProvider, useAuth } from "@clerk/clerk-react";
 import ProtectedRoute from "./components/Auth/ProtectedRoute.tsx";
+import { projectModuleRoles } from "./lib/access-roles";
 import RoleHomePage from "./components/Auth/RoleHomePage.tsx";
 import { inspectOfflinePreparation } from "./lib/bitacora-offline/db.ts";
 import { OfflineAccessBlocked, OfflineBitacoraApp } from "./pages/Bitacora/lazy-offline-app";
@@ -185,7 +186,7 @@ const onlineApplication = (
 
                 {/* Project-specific routes */}
                 <Route path="/proyecto/:proyectoId/presupuesto" element={
-                  <ProtectedRoute requiredRole="viewer">
+                  <ProtectedRoute {...projectModuleRoles.presupuesto}>
                     <PresupuestoPage />
                   </ProtectedRoute>
                 } />
@@ -201,7 +202,7 @@ const onlineApplication = (
                 } />
                 
                 <Route path="/proyecto/:proyectoId/programa" element={
-                  <ProtectedRoute requiredRole="contratista">
+                  <ProtectedRoute {...projectModuleRoles.programa}>
                     <ProgramaObra />
                   </ProtectedRoute>
                 } />
@@ -251,7 +252,7 @@ const onlineApplication = (
                   </ProtectedRoute>
                 } />
                 <Route path="/proyecto/:proyectoId/requisiciones" element={
-                  <ProtectedRoute requiredRole="contratista" allowedRoles={["almacenista"]}>
+                  <ProtectedRoute {...projectModuleRoles.requisiciones}>
                     <ProyectoRequisicionesPage />
                   </ProtectedRoute>
                 } />

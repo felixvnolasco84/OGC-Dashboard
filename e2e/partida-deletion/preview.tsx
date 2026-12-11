@@ -30,7 +30,7 @@ function Fixture() {
     <h1>Presupuesto de prueba</h1>
     <output data-testid="remaining-records">{data.length}</output>
     <output data-testid="filters">{filters}</output>
-    <PresupuestoTable data={data} status="Exhausted" showPrecioUnitario={false} loadMore={() => {}} onRequestDelete={setTarget} />
+    <PresupuestoTable data={data} status="Exhausted" showPrecioUnitario={false} onRequestDelete={setTarget} />
     <DeletePartidaDialog target={target} currency="MXN" onClose={() => setTarget(null)} onDeleted={removed => setFilters(removed.partidas.length ? "" : "OBRA")} />
     <Toaster />
   </main>;

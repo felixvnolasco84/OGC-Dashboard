@@ -14,7 +14,7 @@ function Fixture() {
     <h1 className="text-xl font-medium">Presupuesto · datos de prueba</h1>
     <Button onClick={() => useAddPartidaModal.getState().onOpen({ proyecto: "project" as Id<"desarrollos">, projectName: "Obra de prueba" })}>Nueva partida de prueba</Button>
     <p className="text-sm text-muted-foreground">Vista {scenario === "filtered" ? "del periodo: pagos parciales" : "completa"}. Incluye una familia sin subpartidas y pagos directos a padres.</p>
-    <PresupuestoTable data={readRows()} status="Exhausted" showPrecioUnitario loadMore={() => {}} onRequestDelete={() => {}}
+    <PresupuestoTable data={readRows()} status="Exhausted" showPrecioUnitario onRequestDelete={() => {}}
       {...(scenario === "filtered" ? { filteredPayments: { leaf: 30, sibling: 0, family: 0, root: 10 }, filteredHonorarios: 8, filteredIndirectos: 2, dateFilterLabel: "Periodo de prueba" } : {})} />
     <Toaster />
     <AddPartidaModal />

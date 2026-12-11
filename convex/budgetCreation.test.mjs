@@ -155,12 +155,12 @@ describe("initial construction budgets with preserved originals", () => {
   });
   it("continues a larger creation in bounded calls without losing its position", async () => {
     const f = await fixture(); await f.attach("original", f.bytes);
-    const manifest = parseBudgetResponse({ success: true, data: Array.from({ length: 14 }, (_, index) => ({ ...rows[0], nombre: `PARTIDA ${index}` })) });
-    await f.attach("manifest", JSON.stringify(manifest), { row_count: 14, payment_count: 0 });
+    const manifest = parseBudgetResponse({ success: true, data: Array.from({ length: 104 }, (_, index) => ({ ...rows[0], nombre: `PARTIDA ${index}` })) });
+    await f.attach("manifest", JSON.stringify(manifest), { row_count: 104, payment_count: 0 });
     expect(await f.owner.action(api.budgetCreation.continueCreation, { attempt_id: f.attemptId })).toMatchObject({ completed: false });
-    expect((await f.get()).partidas_created).toBe(10);
+    expect((await f.get()).partidas_created).toBe(100);
     expect(await f.owner.action(api.budgetCreation.continueCreation, { attempt_id: f.attemptId })).toMatchObject({ completed: true });
-    expect((await f.snapshot()).partidas).toHaveLength(14);
+    expect((await f.snapshot()).partidas).toHaveLength(104);
   });
   it("blocks manual budget/payment changes during an incomplete creation", async () => {
     const f = await fixture(); const manifest = await f.prepare(); const projectId = await f.begin();
@@ -266,5 +266,12 @@ describe("initial construction budgets with preserved originals", () => {
     expect(() => budgetNumber("invalid")).toThrow(/interpretar/);
     expect(() => parseBudgetResponse({ success: true, data: [rows[2]] })).toThrow(/padre/);
     expect(() => parseBudgetResponse({ success: true, data: [{ ...rows[0], cantidad: "invalid" }] })).toThrow(/interpretar/);
+  });
+  it("accepts 7,000 records with their audit data and rejects 7,001", () => {
+    const data = Array.from({ length: 7000 }, (_, i) => ({ ...rows[0], nombre: `PARTIDA ${i}`, detalle: "x".repeat(400) }));
+    const manifest = parseBudgetResponse({ success: true, data });
+    expect(manifest.rows).toHaveLength(7000);
+    expect(Buffer.byteLength(JSON.stringify(manifest))).toBeGreaterThan(4 * 1024 * 1024);
+    expect(() => parseBudgetResponse({ success: true, data: [...data, rows[0]] })).toThrow(/7,000 registros/);
   });
 });

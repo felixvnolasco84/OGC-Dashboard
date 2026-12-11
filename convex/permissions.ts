@@ -109,6 +109,10 @@ export function canUserReceiveProjectReport(
   );
 }
 
+export function getUserByClerkId(ctx: QueryCtx | MutationCtx, clerkId: string) {
+  return ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkId", clerkId)).first();
+}
+
 // Get current user or throw error
 export async function getCurrentUserOrThrow(
   ctx: QueryCtx | MutationCtx
@@ -118,10 +122,7 @@ export async function getCurrentUserOrThrow(
     throw new Error("Not authenticated");
   }
 
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
-    .first();
+  const user = await getUserByClerkId(ctx, identity.subject);
 
   if (!user) {
     throw new Error("User not found in database");
@@ -140,10 +141,7 @@ export async function checkDesarrolloAccess(
     return false;
   }
 
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
-    .first();
+  const user = await getUserByClerkId(ctx, identity.subject);
 
   if (!user) {
     return false;
@@ -160,15 +158,11 @@ export async function getUserDesarrollos(ctx: QueryCtx | MutationCtx) {
     return [];
   }
 
-  const user = await ctx.db
-    .query("users")
-    .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
-    .first();
+  const user = await getUserByClerkId(ctx, identity.subject);
+  return user ? getDesarrollosForUser(ctx, user) : [];
+}
 
-  if (!user) {
-    return [];
-  }
-
+export async function getDesarrollosForUser(ctx: QueryCtx | MutationCtx, user: ProjectAccessUser) {
   if (hasAdminAccess(user)) {
     if (hasGlobalAdminAccess(user)) {
       return await ctx.db.query("desarrollos").collect();

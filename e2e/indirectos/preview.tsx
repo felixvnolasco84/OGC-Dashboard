@@ -16,7 +16,7 @@ function Fixture() {
   return <main className="p-4">
     {mode === "budget" ? <>
       <button onClick={() => useEditProyectoModal.getState().onOpen("project" as Id<"desarrollos">)}>Editar proyecto de prueba</button>
-      <PresupuestoTable data={partidas as Doc<"partidas">[]} status="Exhausted" showPrecioUnitario={false} loadMore={() => {}} onRequestDelete={() => {}} />
+      <PresupuestoTable data={partidas as Doc<"partidas">[]} status="Exhausted" showPrecioUnitario={false} onRequestDelete={() => {}} />
       <EditProyectoModal />
     </> : <ProfitAndLossPage />}
     <Toaster />

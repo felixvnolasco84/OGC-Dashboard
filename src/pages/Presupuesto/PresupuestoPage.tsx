@@ -55,6 +55,8 @@ import { parseBooleanParam } from "@/lib/deepLinks";
 import { toast } from "sonner";
 import styles from "./PresupuestoPage.module.css";
 
+const PARTIDAS_PAGE_SIZE = 5000;
+
 type CurrencyMetricProps = {
   amount: number;
   currency: string;
@@ -347,12 +349,17 @@ export default function PresupuestoPage() {
   );
 
 
-  // Fetch all partidas for selected project with pagination
   const { results: allPartidas, status: partidasStatus, loadMore } = usePaginatedQuery(
     api.partida.getByProjectPaginated,
     proyectoId ? { projectId: proyectoId as Id<"desarrollos"> } : "skip",
-    { initialNumItems: 5000 }
+    { initialNumItems: PARTIDAS_PAGE_SIZE }
   );
+
+  useEffect(() => {
+    if (partidasStatus === "CanLoadMore") {
+      loadMore(PARTIDAS_PAGE_SIZE);
+    }
+  }, [partidasStatus, loadMore]);
 
   // Also remove stale filters after another user's deletion. Only a complete
   // result can prove that a name is gone; unloaded pages must not clear it.
@@ -934,7 +941,6 @@ export default function PresupuestoPage() {
           onRequestDelete={setDeleteTarget}
           data={filteredPartidas}
           status={partidasStatus}
-          loadMore={loadMore}
           showPrecioUnitario={showPrecioUnitario}
           filteredPayments={dateFilter !== "total" ? filteredPayments?.paymentsByPartida : undefined}
           proyectoId={proyectoId as Id<"desarrollos">}

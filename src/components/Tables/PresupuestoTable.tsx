@@ -11,7 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { formatCurrency, formatPercentage } from "@/lib/utils";
+import { cn, formatCurrency, formatPercentage } from "@/lib/utils";
 import DropdownMenuComponentPartida from "../DropdownMenu/DropdownMenuComponenPartida";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -73,10 +73,9 @@ interface PresupuestoTableProps {
   filteredIndirectos?: number;
   proyectoId?: Id<"desarrollos">;
   dateFilterLabel?: string;
-  loadMore: (numItems: number) => void;
 }
 
-export default function PresupuestoTable({ data, status, showPrecioUnitario, filteredPayments, filteredHonorarios, filteredIndirectos, proyectoId, dateFilterLabel, loadMore, onRequestDelete }: PresupuestoTableProps) {
+export default function PresupuestoTable({ data, status, showPrecioUnitario, filteredPayments, filteredHonorarios, filteredIndirectos, proyectoId, dateFilterLabel, onRequestDelete }: PresupuestoTableProps) {
   // Get project's default currency based on transaction history
   const projectId = proyectoId || (data.length > 0 ? data[0].proyecto : undefined);
   const currencyInfo = useQuery(
@@ -399,7 +398,15 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                         ) : (
                           <div className="w-4 shrink-0 max-lg:hidden" aria-hidden="true" />
                         )}
-                        <span className={`min-w-0 [overflow-wrap:anywhere] ${item.level > 0 ? 'text-muted-foreground lg:max-w-48' : 'font-normal text-foreground'}`}>
+                        <span
+                          className={cn(
+                            "min-w-0 [overflow-wrap:anywhere]",
+                            item.level > 0 ? "text-muted-foreground" : "font-normal text-foreground",
+                            item.level === 1 && "lg:max-w-48",
+                            item.level === 2 && "line-clamp-2 w-0 flex-1",
+                          )}
+                          title={item.level === 2 ? item.displayName : undefined}
+                        >
                           {item.displayName}
                         </span>
                       </div>
@@ -494,23 +501,9 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
         </Table>
       </div>
 
-      {/* Pagination Controls */}
-      {status === "CanLoadMore" && (
+      {(status === "CanLoadMore" || status === "LoadingMore") && (
         <div className="flex justify-center py-4">
-          <Button
-            variant="outline"
-            onClick={() => loadMore(100)}
-            disabled={status !== "CanLoadMore"}
-            data-viewer-readonly-allow="true"
-          >
-            Cargar más partidas
-          </Button>
-        </div>
-      )}
-
-      {status === "LoadingMore" && (
-        <div className="flex justify-center py-4">
-          <div className="text-center">
+          <div role="status" className="text-center">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto mb-2"></div>
             <p className="text-base text-subtle-foreground">Cargando más partidas...</p>
           </div>

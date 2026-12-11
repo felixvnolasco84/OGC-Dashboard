@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { test } from "node:test";
+import { toClerkAuthInfo, withClerkMcpAuth, type McpAuthOptions } from "@clerk/mcp-tools/next";
+import { POST } from "../app/mcp/route.ts";
+import { GET as getMetadata } from "../app/.well-known/oauth-protected-resource/mcp/route.ts";
+import { oauthOptions } from "../lib/config.ts";
+import { authorizedActor, ogcHandler } from "../lib/tools.ts";
+
+const resource = "https://mcp.example.test/mcp";
+const metadata = "https://mcp.example.test/.well-known/oauth-protected-resource/mcp";
+const actor = "user_pilot";
+const clientId = "oauth_client";
+const secret = "test-only-bridge-secret-with-at-least-32-characters";
+const token = "test-token";
+process.env.MCP_RESOURCE_URL = resource;
+process.env.MCP_CLERK_CLIENT_ID = clientId;
+process.env.OGC_MCP_PILOT_CLERK_ID = actor;
+process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = `pk_test_${Buffer.from("issuer.clerk.accounts.dev$").toString("base64")}`;
+process.env.CLERK_SECRET_KEY = "sk_test_fixture";
+process.env.CONVEX_SITE_URL = "https://test.convex.site";
+process.env.OGC_MCP_BRIDGE_SECRET = secret;
+
+function request(method: string, params?: object, bearer = true) {
+  const headers = new Headers({
+    "Content-Type": "application/json", Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
+  });
+  if (bearer) headers.set("Authorization", `Bearer ${token}`);
+  return new Request(resource, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+}
+
+function clerkAuth(userId = actor, oauthClient = clientId, scopes = ["ogc:read"]) {
+  return { isAuthenticated: true, tokenType: "oauth_token", id: "fixture-id", userId, subject: userId, clientId: oauthClient, scopes, getToken: async () => token };
+}
+
+async function rpcResult(response: Response) {
+  if (!response.headers.get("Content-Type")?.startsWith("text/event-stream")) return response.json();
+  const text = await response.text();
+  const message = text.split(/\r?\n/).find(line => line.startsWith("data: ") && line.length > 6);
+  assert.ok(message);
+  return JSON.parse(message.slice(6));
+}
+
+test("publishes the exact protected resource metadata and requires OAuth", async () => {
+  const response = await getMetadata(new Request(metadata));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.resource, resource);
+  assert.deepEqual(body.scopes_supported, ["ogc:read"]);
+  assert.ok(body.authorization_servers.includes("https://issuer.clerk.accounts.dev"));
+  const anonymous = await POST(request("tools/list", undefined, false));
+  assert.equal(anonymous.status, 401);
+  assert.match(anonymous.headers.get("WWW-Authenticate") ?? "", /oauth-protected-resource\/mcp/);
+  const foreign = request("tools/list", undefined, false);
+  foreign.headers.set("Origin", "https://unknown.example.test");
+  assert.equal((await POST(foreign)).status, 403);
+});
+
+test("checks both the OAuth client and the pilot account from verified Clerk auth", () => {
+  assert.equal(authorizedActor(toClerkAuthInfo(clerkAuth(), token)), actor);
+  assert.equal(authorizedActor(toClerkAuthInfo(clerkAuth("user_other"), token)), null);
+  assert.equal(authorizedActor(toClerkAuthInfo(clerkAuth(actor, "client_other"), token)), null);
+  assert.equal(authorizedActor({ token, scopes: ["ogc:read"], clientId, extra: { userId: actor } }), null);
+});
+
+test("lists five read tools and signs a structured tool request without passing the OAuth token", async t => {
+  const convex = t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    assert.equal(url.href, "https://test.convex.site/integrations/mcp/read");
+    const headers = new Headers(init.headers);
+    assert.equal(headers.has("Authorization"), false);
+    const payload = String(init.body);
+    assert.deepEqual(JSON.parse(payload), { actor, consulta: { obra_id: "test-obra", herramienta: "consultar_presupuesto" } });
+    const expected = createHmac("sha256", secret).update(`${headers.get("X-OGC-MCP-Timestamp")}\n${payload}`).digest("hex");
+    assert.equal(headers.get("X-OGC-MCP-Signature"), expected);
+    return Response.json({ estado: "ok", datos: { gasto_total: 0 }, url: "https://dashboard.example.test" });
+  });
+  const stubClerk = (scopes: string[]) => ({
+    async authenticateRequest(_request: Request, options: { audience: string | string[] }) {
+      assert.equal(options.audience, resource);
+      return { isAuthenticated: true as const, toAuth: () => clerkAuth(actor, clientId, scopes) };
+    },
+  } satisfies NonNullable<McpAuthOptions["clerkClient"]>);
+  const unauthorized = withClerkMcpAuth(ogcHandler, { ...oauthOptions(), clerkClient: stubClerk([]) });
+  assert.equal((await unauthorized(request("tools/list"))).status, 403);
+  const handler = withClerkMcpAuth(ogcHandler, { ...oauthOptions(), clerkClient: stubClerk(["ogc:read"]) });
+  const list = await handler(request("tools/list"));
+  assert.equal(list.status, 200);
+  const tools = (await rpcResult(list)).result.tools;
+  assert.deepEqual(tools.map((tool: { name: string }) => tool.name).sort(), [
+    "consultar_avance", "consultar_presupuesto", "consultar_requisiciones", "listar_obras", "listar_partidas",
+  ]);
+  assert.ok(tools.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint));
+  const invalid = await handler(request("tools/call", { name: "listar_obras", arguments: { limite: 51, actor: "user_other" } }));
+  const invalidBody = await rpcResult(invalid);
+  assert.ok(invalidBody.error || invalidBody.result?.isError);
+  assert.equal(convex.mock.callCount(), 0);
+  const call = await handler(request("tools/call", { name: "consultar_presupuesto", arguments: { obra_id: "test-obra" } }));
+  assert.equal(call.status, 200);
+  assert.equal((await rpcResult(call)).result.structuredContent.datos.gasto_total, 0);
+  assert.equal(convex.mock.callCount(), 1);
+});
