@@ -1,9 +1,8 @@
 import { withClerkMcpAuth } from "@clerk/mcp-tools/next";
 import { createClerkClient } from "@clerk/backend";
-import type { AuthInfo } from "@modelcontextprotocol/server";
 import { randomUUID } from "node:crypto";
 import { oauthOptions } from "../../lib/config.ts";
-import { authorizedActor, ogcHandler } from "../../lib/tools.ts";
+import { ogcHandler } from "../../lib/tools.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,11 +18,7 @@ async function handle(request: Request) {
     if (origin && origin !== "https://claude.ai" && origin !== new URL(options.resourceUrl).origin) {
       return Response.json({ error: "invalid_origin" }, { status: 403, headers: noCache });
     }
-    const authenticated = withClerkMcpAuth(verifiedRequest => {
-      const { auth } = verifiedRequest as Request & { auth?: AuthInfo };
-      if (!authorizedActor(auth)) return Response.json({ error: "access_denied" }, { status: 403 });
-      return ogcHandler(verifiedRequest);
-    }, {
+    const authenticated = withClerkMcpAuth(ogcHandler, {
       ...options,
       clerkClient: () => createClerkClient({
         secretKey: process.env.CLERK_SECRET_KEY,

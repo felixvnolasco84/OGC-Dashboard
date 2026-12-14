@@ -64,6 +64,44 @@ test("checks both the OAuth client and the pilot account from verified Clerk aut
   assert.equal(authorizedActor({ token, scopes: ["ogc:read"], clientId, extra: { userId: actor } }), null);
 });
 
+test("offers only reads to an additional pilot account even with the write OAuth scope", async t => {
+  const secondary = "user_observer";
+  const restoreAccess = process.env.OGC_MCP_READ_CLERK_IDS;
+  process.env.OGC_MCP_READ_CLERK_IDS = ` ${secondary}, user_another `;
+  process.env.MCP_REQUISICIONES_WRITE_OAUTH = "true";
+  t.after(() => {
+    if (restoreAccess === undefined) delete process.env.OGC_MCP_READ_CLERK_IDS;
+    else process.env.OGC_MCP_READ_CLERK_IDS = restoreAccess;
+    delete process.env.MCP_REQUISICIONES_WRITE_OAUTH;
+  });
+  let signedInAs = secondary;
+  const handler = withClerkMcpAuth(ogcHandler, {
+    ...oauthOptions(),
+    clerkClient: () => ({
+      async authenticateRequest() {
+        return { isAuthenticated: true as const, toAuth: () => clerkAuth(signedInAs, clientId, ["ogc:read", "ogc:requisiciones:write"]) };
+      },
+    }),
+  });
+  const convex = t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    assert.equal(url.pathname, "/integrations/mcp/read");
+    assert.deepEqual(JSON.parse(String(init.body)), { actor: secondary, consulta: { herramienta: "listar_obras" } });
+    return Response.json({ estado: "sin_resultados", items: [] });
+  });
+  const list = (await rpcResult(await handler(request("tools/list")))).result.tools;
+  assert.ok(list.some((tool: { name: string }) => tool.name === "listar_obras"));
+  assert.ok(list.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint));
+  assert.ok(list.every((tool: { name: string }) => !["preparar_requisicion", "estado_borrador_requisicion"].includes(tool.name)));
+  const write = await rpcResult(await handler(request("tools/call", { name: "preparar_requisicion", arguments: {} })));
+  assert.ok(write.error || write.result?.isError);
+  assert.equal(convex.mock.callCount(), 0);
+  const read = await rpcResult(await handler(request("tools/call", { name: "listar_obras", arguments: {} })));
+  assert.equal(read.result.structuredContent.estado, "sin_resultados");
+  assert.equal(convex.mock.callCount(), 1);
+  signedInAs = "user_observe";
+  assert.equal((await handler(request("tools/list"))).status, 403);
+});
+
 test("lists read tools and signs a structured tool request without passing the OAuth token", async t => {
   const convex = t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
     assert.equal(url.href, "https://test.convex.site/integrations/mcp/read");

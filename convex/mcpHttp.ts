@@ -3,7 +3,8 @@ import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { mcpRequestValidator } from "./mcpQueries";
 import { writeRequest } from "./mcpRequisitionInputs";
-import { requisitionWriteScope } from "./mcpRequisitions";
+import { enabledFor, requisitionWriteScope } from "./mcpRequisitions";
+import { canReadMcpPilot } from "../integrations/mcp/lib/pilot-access";
 
 const headers = { "Cache-Control": "no-store" };
 const encoder = new TextEncoder();
@@ -62,7 +63,7 @@ async function authenticateBridge(request: Request) {
   } catch {
     return Response.json({ estado: "entrada_invalida" }, { headers, status: 400 });
   }
-  return { args, pilot };
+  return { args };
 }
 
 function responseFor<T extends { estado: string }>(result: T) {
@@ -73,9 +74,9 @@ function responseFor<T extends { estado: string }>(result: T) {
 export const read = httpAction(async (ctx, request) => {
   const bridge = await authenticateBridge(request);
   if (bridge instanceof Response) return bridge;
-  const { args, pilot } = bridge;
+  const { args } = bridge;
   if (!validate(mcpRequestValidator, args)) return Response.json({ estado: "entrada_invalida" }, { headers, status: 400 });
-  if (args.actor !== pilot) return Response.json({ estado: "sin_acceso" }, { headers, status: 403 });
+  if (!canReadMcpPilot(args.actor)) return Response.json({ estado: "sin_acceso" }, { headers, status: 403 });
   try {
     const appUrl = new URL(process.env.OGC_MCP_APP_URL ?? process.env.APP_URL ?? "");
     if (appUrl.protocol !== "https:") return Response.json({ estado: "no_disponible" }, { headers, status: 503 });
@@ -100,11 +101,10 @@ async function hashProof(value: string) {
 export const write = httpAction(async (ctx, request) => {
   const bridge = await authenticateBridge(request);
   if (bridge instanceof Response) return bridge;
-  const { args, pilot } = bridge;
+  const { args } = bridge;
   if (!validate(writeRequest, args)) return Response.json({ estado: "entrada_invalida" }, { headers, status: 400 });
-  if (args.actor !== pilot || !args.clientId || args.clientId !== process.env.MCP_CLERK_CLIENT_ID
-      || !args.scopes.includes("ogc:read") || !args.scopes.includes(requisitionWriteScope)
-      || process.env.OGC_MCP_REQUISICIONES_WRITE_ENABLED !== "true") {
+  if (!enabledFor(args.actor, args.clientId)
+      || !args.scopes.includes("ogc:read") || !args.scopes.includes(requisitionWriteScope)) {
     return Response.json({ estado: "sin_acceso", mensaje: "La captura desde Claude no está habilitada para esta conexión." }, { headers, status: 403 });
   }
   const { actor, clientId, consulta } = args;
