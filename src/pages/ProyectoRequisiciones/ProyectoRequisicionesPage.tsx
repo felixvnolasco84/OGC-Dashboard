@@ -227,6 +227,18 @@ export default function ProyectoRequisicionesPage() {
 
   const requisicionModal = useRequisicionModal();
   const historyModal = useRequisicionHistoryModal();
+  const canCreateRequisicion =
+    currentUser?.role === "admin" ||
+    currentUser?.role === "user" ||
+    currentUser?.role === "contratista";
+
+  useEffect(() => {
+    if (!proyectoId || !currentUser || searchParams.get("nueva") !== "1") return;
+    if (canCreateRequisicion && !searchParams.has("requisicion")) {
+      requisicionModal.onOpen({ projectId: proyectoId as Id<"desarrollos"> }, "create");
+    }
+    updateParams({ nueva: null }, { replace: true });
+  }, [canCreateRequisicion, currentUser, proyectoId, requisicionModal, searchParams, updateParams]);
 
   useEffect(() => {
     const urlReq = searchParams.get("requisicion");
@@ -865,11 +877,6 @@ export default function ProyectoRequisicionesPage() {
       </div>
     );
   }
-
-  const canCreateRequisicion =
-    currentUser?.role === "admin" ||
-    currentUser?.role === "user" ||
-    currentUser?.role === "contratista";
 
   return (
     <div className="min-w-0 bg-card min-h-screen" data-requisiciones-page>

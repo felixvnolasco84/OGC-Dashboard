@@ -9,6 +9,8 @@ const ROUTE_TITLES: Array<{ pattern: RegExp; title: string }> = [
   { pattern: /^\/sign-up/, title: "Crear cuenta" },
   { pattern: /^\/accept-invitation/, title: "Aceptar invitación" },
   { pattern: /^\/proyectos\/?$/, title: "Proyectos" },
+  { pattern: /^\/requisiciones\/seguimiento\/?$/, title: "Seguimiento de requisiciones" },
+  { pattern: /^\/configuracion\/integraciones\/mcp\/?$/, title: "Integraciones MCP" },
   { pattern: /^\/sales-proyectos\/?$/, title: "Proyectos de Ventas" },
   { pattern: /^\/transacciones\/?$/, title: "Transacciones" },
   { pattern: /^\/sales-transacciones\/?$/, title: "Transacciones de Ventas" },

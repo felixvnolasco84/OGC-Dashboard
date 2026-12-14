@@ -2,6 +2,7 @@ import { internalMutation } from "./functions";
 import { internal } from "./_generated/api";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
+import { normalizeRequisitionFolio } from "./requisicionFolio";
 import {
   cleanOptional,
   isGenericProviderName,
@@ -13,6 +14,21 @@ import {
   syncProviderListMetadata,
   updateProviderStatsForTransactionChange,
 } from "./providerStats";
+
+export const backfillRequisitionFolios = internalMutation({
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query("requisiciones").paginate({ cursor: cursor ?? null, numItems: 200 });
+    let updated = 0;
+    for (const record of page.page) {
+      const normalized = normalizeRequisitionFolio(record.folio);
+      if (normalized === record.folio_normalizado) continue;
+      await ctx.db.patch(record._id, { folio_normalizado: normalized });
+      updated++;
+    }
+    return { updated, isDone: page.isDone, continueCursor: page.continueCursor };
+  },
+});
 
 /**
  * Phase 1 of the provider statistics migration. Run page by page until isDone,

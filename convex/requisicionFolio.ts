@@ -1,6 +1,10 @@
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 
+export function normalizeRequisitionFolio(folio?: string) {
+  return folio?.trim().toUpperCase() || undefined;
+}
+
 function projectPrefix(name: string) {
   const words = name.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().match(/[A-Z0-9]+/g) ?? [];
   const significant = words.filter(word => !["DE", "DEL", "LA", "LAS", "EL", "LOS", "Y", "TORRE"].includes(word));

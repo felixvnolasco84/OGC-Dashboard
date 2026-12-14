@@ -26,6 +26,8 @@ export default defineConfig({
       "convex/projectDocumentFolders.test.mjs",
       "src/lib/attachments.test.ts",
       "src/lib/deepLinks.test.ts",
+      "src/lib/sign-in-return.test.ts",
+      "src/pages/ProyectoRequisiciones/requisitionTrackingExport.test.mjs",
       "src/lib/bitacora-offline/**/*.test.ts",
       "convex/paymentAccounts.test.mjs",
       "convex/paymentEdit.test.mjs",

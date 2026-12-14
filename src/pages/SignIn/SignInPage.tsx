@@ -1,7 +1,12 @@
 import { SignIn } from "@clerk/clerk-react";
+import { useSearchParams } from "react-router";
+import { localReturnPath } from "@/lib/sign-in-return";
 // import LOGO from '../../../public/OGC-LOGO.svg';
 
 export default function SignInPage() {
+  const [params] = useSearchParams();
+  const origin = window.location.origin;
+  const destination = localReturnPath(params.get("returnTo"), origin);
   return (
     <div className="min-h-screen bg-gradient-to-br from-background to-muted flex flex-col items-center justify-center p-4">
       {/* Logo */}
@@ -32,7 +37,8 @@ export default function SignInPage() {
             routing="path"
             path="/sign-in"
             signUpUrl="/sign-up"
-            afterSignInUrl="/"
+            fallbackRedirectUrl="/"
+            forceRedirectUrl={destination ? new URL(destination, origin).href : undefined}
           />
         </div>
       </div>

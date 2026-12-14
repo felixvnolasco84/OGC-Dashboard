@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useClerk, useUser } from "@clerk/clerk-react";
-import { Bookmark, Home, LogOut, Upload, Users } from "lucide-react";
+import { Bookmark, ClipboardList, Home, LogOut, Plug, Upload, Users } from "lucide-react";
 import { useNavigate } from "react-router";
 import {
   AlertDialog,
@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenuButton } from "@/components/ui/Sidebar";
 import { bitacoraDb, clearOfflineUser } from "@/lib/bitacora-offline/db";
+import { hasRoleAccess, projectModuleRoles } from "@/lib/access-roles";
+import { trackingPath } from "@/lib/requisition-tracking";
 
 export function SidebarUserCard({ role }: { role?: string }) {
   const { user } = useUser();
@@ -104,6 +106,19 @@ export function SidebarUserCard({ role }: { role?: string }) {
           <Home className="w-4 h-4" />
           Inicio
         </DropdownMenuItem>
+
+        {role && hasRoleAccess(role, projectModuleRoles.requisiciones) && (
+          <>
+            <DropdownMenuItem onClick={() => navigate(trackingPath)} className="gap-2">
+              <ClipboardList className="w-4 h-4" />
+              Seguimiento de requisiciones
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => navigate("/configuracion/integraciones/mcp")} className="gap-2">
+              <Plug className="w-4 h-4" />
+              Integraciones · MCP
+            </DropdownMenuItem>
+          </>
+        )}
 
         {isAdmin && (
           <>

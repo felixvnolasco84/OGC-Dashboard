@@ -1,6 +1,10 @@
 # OGC Dashboard en Claude
 
-El conector remoto publica cinco herramientas de solo lectura en `/mcp`. Convex vuelve a verificar la cuenta del piloto, su rol y su acceso a la obra en cada consulta. Los resultados incluyen la fecha de consulta y enlaces al dashboard.
+El conector remoto publica las consultas de obra, presupuesto, partidas, avance y requisiciones en `/mcp`. También incluye búsqueda en el catálogo de requisiciones y seguimiento de revisión, pago y entrega entre obras. Convex verifica la cuenta del piloto, su rol y su acceso a las obras de cada consulta. El seguimiento abre el reporte protegido en OGC, con descarga en Excel o PDF.
+
+La captura desde Claude se habilita con `ogc:requisiciones:write` y una tarjeta interactiva de MCP Apps. La vista previa vence a los 15 minutos. Pulsar **Crear requisición** asigna el folio y deja la requisición pendiente de revisión en OGC. Si la tarjeta no está disponible, el conector devuelve el enlace al formulario de OGC. La herramienta `verificar_conexion` distingue entre una pausa del entorno y una autorización de captura pendiente. Si Claude interrumpe el consentimiento, vuelve a conectar desde Claude y pide la vista previa de nuevo.
+
+Una vista previa nueva sustituye al borrador equivalente que esté pendiente. **Descartar** invalida el borrador en OGC. Si se interrumpió la respuesta al pulsar **Crear requisición**, usa **Consultar resultado** desde la misma tarjeta. Si ya existe una requisición igual generada en los últimos 15 minutos, la tarjeta muestra el folio y permite preparar otra mediante un clic adicional.
 
 ## Pruebas locales
 
@@ -25,18 +29,25 @@ Desde la raíz del repositorio, valida la ruta y las lecturas sobre datos de pru
 | `CLERK_SECRET_KEY` | Clave privada de la misma instancia, guardada como secreto de Vercel |
 | `CONVEX_SITE_URL` | Origen HTTPS de las HTTP Actions del ambiente, normalmente `https://<despliegue>.convex.site` |
 | `OGC_MCP_BRIDGE_SECRET` | Secreto de firma compartido con Convex |
+| `MCP_REQUISICIONES_WRITE_OAUTH` | `true` para anunciar y registrar las herramientas de captura cuando el scope ya esté configurado en Clerk |
 
 ### Variables del despliegue Convex
 
 | Variable | Valor |
 | --- | --- |
 | `APP_URL` | Origen HTTPS del dashboard que corresponde al despliegue |
+| `OGC_MCP_APP_URL` | Opcional. Origen HTTPS del dashboard de pruebas que usarán los enlaces MCP cuando difiera de `APP_URL` |
 | `OGC_MCP_PILOT_CLERK_ID` | El mismo ID `user_…` configurado en Vercel |
 | `OGC_MCP_BRIDGE_SECRET` | El mismo secreto de firma configurado en Vercel |
 | `OGC_MCP_ENABLED` | Establecer a `true` cuando el entorno esté listo para probar |
+| `MCP_RESOURCE_URL` | Misma URL pública de Vercel. OGC la muestra en Integraciones → MCP |
+| `MCP_CLERK_CLIENT_ID` | Mismo ID público de la aplicación OAuth. Convex lo vuelve a verificar en la captura |
+| `OGC_MCP_REQUISICIONES_WRITE_ENABLED` | `true` para permitir preparar y confirmar requisiciones. Cambiar a `false` pausa la captura y mantiene las lecturas |
 
 ## Conectar y habilitar el piloto
 
 1. Verifica que `/.well-known/oauth-protected-resource/mcp` devuelva el recurso y el permiso correctos y que `/mcp` responda con un desafío OAuth cuando la solicitud no lleve token. En Claude, agrega **OGC Dashboard** como conector remoto, elige **OAuth → Your own OAuth client**, ingresa el ID del cliente y autoriza con la cuenta de prueba. En Claude Team o Enterprise, configura primero el conector desde el espacio de la organización con el rol que permite añadir conectores. [Configuración en Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 2. Pide a Claude listar tus obras, el presupuesto y las partidas de una obra, su avance y las requisiciones pendientes de revisión. Compara los datos con OGC y abre los enlaces. Comprueba dos obras con nombres similares, la página siguiente, un proyecto sin datos, la renovación de la sesión y el rechazo de una cuenta de prueba distinta. Revoca la autorización en Clerk y verifica que el token anterior ya no permita lecturas.
-3. Tras validar el entorno de prueba, repite la configuración en producción con la instancia, URL, secreto y datos del ambiente. Conserva un solo ID de cuenta en `OGC_MCP_PILOT_CLERK_ID` y habilita las lecturas cuando el conector esté listo. Para suspenderlas de inmediato establece `OGC_MCP_ENABLED=false` en Convex. Busca `ogc_mcp_consulta` en Vercel para ver herramienta, resultado y duración de cada llamada.
+3. Para probar la captura, crea el scope `ogc:requisiciones:write` en la instancia Clerk de prueba, anúncialo y permite que la aplicación OAuth dedicada lo solicite. Configura `MCP_RESOURCE_URL` y `MCP_CLERK_CLIENT_ID` en Convex. Despliega Convex primero y ejecuta `migrations:backfillRequisitionFolios` hasta que devuelva `isDone: true`, pasando `continueCursor` como `cursor` de la página siguiente. Despliega el dashboard y luego el servicio MCP del mismo entorno. Activa `MCP_REQUISICIONES_WRITE_OAUTH` en Vercel y habilita `OGC_MCP_REQUISICIONES_WRITE_ENABLED` en Convex para la prueba. Vuelve a autorizar el conector en Claude si solicita el nuevo permiso. [Permisos OAuth por herramienta en Clerk](https://clerk.com/docs/nextjs/guides/ai/mcp/step-up-scopes)
+4. Prepara una requisición en una obra de prueba con destinatarios de prueba. Confírmala desde la tarjeta y abre el folio en OGC. Verifica que quedó pendiente de revisión y que volver a confirmar la misma vista previa devuelve el mismo folio. Prueba una cuenta sin acceso y comprueba que el interruptor de escritura deja disponibles las consultas. Compara una consulta de seguimiento entre obras con sus descargas Excel y PDF.
+5. Conserva un solo ID de cuenta en `OGC_MCP_PILOT_CLERK_ID`. Para suspender el piloto completo establece `OGC_MCP_ENABLED=false` en Convex. Busca `ogc_mcp_consulta` en Vercel para ver herramienta, resultado y duración. Los rechazos de OAuth se registran como `ogc_mcp_peticion` y se pueden localizar con el ID del encabezado `X-OGC-Diagnostic-Id`.

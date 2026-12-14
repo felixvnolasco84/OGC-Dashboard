@@ -2,11 +2,13 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { taskEmailDeliveryStatusValidator } from "../dataHygiene";
 import { storedMentionValidator } from "../mentions";
+import { draftFields } from "../mcpRequisitionInputs";
 
 export const requisitionsAndTasksTables = {
   requisiciones: defineTable({
     proyecto: v.id("desarrollos"),
     folio: v.optional(v.string()),
+    folio_normalizado: v.optional(v.string()),
     tipo: v.string(), // "material" | "equipo"
     solicitante_id: v.id("users"),
     solicitante_nombre: v.string(), // Cached user name
@@ -38,12 +40,37 @@ export const requisitionsAndTasksTables = {
     updated_at: v.optional(v.number()),
   }).index("by_proyecto", { fields: ["proyecto"] })
     .index("by_folio", ["folio"])
+    .index("by_proyecto_folio_normalizado", ["proyecto", "folio_normalizado"])
+    .index("by_proyecto_folio", ["proyecto", "folio"])
     .index("by_proveedor", { fields: ["proveedor_id"] })
     .index("by_solicitante", { fields: ["solicitante_id"] })
     .index("by_status", { fields: ["status"] })
     .index("by_proyecto_status", { fields: ["proyecto", "status"] })
     .index("by_proyecto_status_entrega", { fields: ["proyecto", "status_entrega"] })
-    .index("by_proyecto_status_revision", { fields: ["proyecto", "status_revision"] }),
+    .index("by_proyecto_status_revision", { fields: ["proyecto", "status_revision"] })
+    .index("by_proyecto_created", ["proyecto", "created_at"])
+    .index("by_proyecto_pago_created", ["proyecto", "status", "created_at"])
+    .index("by_proyecto_revision_created", ["proyecto", "status_revision", "created_at"])
+    .index("by_proyecto_entrega_created", ["proyecto", "status_entrega", "created_at"])
+    .index("by_proyecto_solicitante_created", ["proyecto", "solicitante_id", "created_at"]),
+
+  mcp_requisition_drafts: defineTable({
+    actor: v.id("users"),
+    clientId: v.string(),
+    projectId: v.id("desarrollos"),
+    proofHash: v.string(),
+    expiresAt: v.number(),
+    form: v.optional(v.object(draftFields)),
+    preview: v.optional(v.string()),
+    createdRequisition: v.optional(v.id("requisiciones")),
+    folio: v.optional(v.string()),
+    fingerprint: v.optional(v.string()),
+    estado: v.optional(v.union(v.literal("pendiente"), v.literal("sustituido"), v.literal("descartado"),
+      v.literal("confirmado"), v.literal("repeticion"))),
+    confirmadoAt: v.optional(v.number()),
+    previo: v.optional(v.object({ requisicion_id: v.id("requisiciones"), folio: v.string() })),
+  }).index("by_actor", ["actor"])
+    .index("by_fingerprint_estado", ["actor", "clientId", "projectId", "fingerprint", "estado", "confirmadoAt"]),
   
   requisicion_folio_sequences: defineTable({
     proyecto: v.id("desarrollos"),

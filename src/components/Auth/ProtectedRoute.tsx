@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { Navigate, useParams } from "react-router";
+import { Navigate, useLocation, useParams } from "react-router";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useConvexAuth } from "convex/react";
@@ -23,6 +23,7 @@ export default function ProtectedRoute({
   const { isAuthenticated, isLoading } = useConvexAuth();
   const currentUser = useQuery(api.users.getCurrentUser);
   const bitacora = useOptionalBitacoraRepository();
+  const { pathname, search, hash } = useLocation();
 
   // Detect project/sales project routes from URL params
   const { proyectoId, salesProyectoId } = useParams<{
@@ -66,7 +67,8 @@ export default function ProtectedRoute({
 
   // Redirect if not authenticated
   if (!isAuthenticated) {
-    return <Navigate to={redirectTo} replace />;
+    const query = new URLSearchParams({ returnTo: pathname + search + hash });
+    return <Navigate to={redirectTo === "/sign-in" ? `${redirectTo}?${query}` : redirectTo} replace />;
   }
 
   // Redirect if user doesn't have required role

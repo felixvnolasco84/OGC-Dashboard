@@ -51,6 +51,7 @@ test("publishes the exact protected resource metadata and requires OAuth", async
   const anonymous = await POST(request("tools/list", undefined, false));
   assert.equal(anonymous.status, 401);
   assert.match(anonymous.headers.get("WWW-Authenticate") ?? "", /oauth-protected-resource\/mcp/);
+  assert.match(anonymous.headers.get("X-OGC-Diagnostic-Id") ?? "", /^[a-f0-9-]{36}$/);
   const foreign = request("tools/list", undefined, false);
   foreign.headers.set("Origin", "https://unknown.example.test");
   assert.equal((await POST(foreign)).status, 403);
@@ -63,7 +64,7 @@ test("checks both the OAuth client and the pilot account from verified Clerk aut
   assert.equal(authorizedActor({ token, scopes: ["ogc:read"], clientId, extra: { userId: actor } }), null);
 });
 
-test("lists five read tools and signs a structured tool request without passing the OAuth token", async t => {
+test("lists read tools and signs a structured tool request without passing the OAuth token", async t => {
   const convex = t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
     assert.equal(url.href, "https://test.convex.site/integrations/mcp/read");
     const headers = new Headers(init.headers);
@@ -87,7 +88,8 @@ test("lists five read tools and signs a structured tool request without passing 
   assert.equal(list.status, 200);
   const tools = (await rpcResult(list)).result.tools;
   assert.deepEqual(tools.map((tool: { name: string }) => tool.name).sort(), [
-    "consultar_avance", "consultar_presupuesto", "consultar_requisiciones", "listar_obras", "listar_partidas",
+    "buscar_insumos_requisicion", "consultar_avance", "consultar_presupuesto", "consultar_requisiciones",
+    "listar_obras", "listar_partidas", "seguimiento_requisiciones", "verificar_conexion",
   ]);
   assert.ok(tools.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint));
   const invalid = await handler(request("tools/call", { name: "listar_obras", arguments: { limite: 51, actor: "user_other" } }));
@@ -98,4 +100,82 @@ test("lists five read tools and signs a structured tool request without passing 
   assert.equal(call.status, 200);
   assert.equal((await rpcResult(call)).result.structuredContent.datos.gasto_total, 0);
   assert.equal(convex.mock.callCount(), 1);
+});
+
+test("keeps read credentials valid and returns the confirmation key only as app metadata", async t => {
+  process.env.MCP_REQUISICIONES_WRITE_OAUTH = "true";
+  t.after(() => { delete process.env.MCP_REQUISICIONES_WRITE_OAUTH; });
+  const scope = "ogc:requisiciones:write";
+  const key = "a".repeat(64);
+  const metadataResult = await getMetadata(new Request(metadata));
+  assert.deepEqual((await metadataResult.json()).scopes_supported, ["ogc:read", scope]);
+  const convex = t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    assert.equal(url.href, "https://test.convex.site/integrations/mcp/write");
+    assert.equal(new Headers(init.headers).has("Authorization"), false);
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.actor, actor);
+    assert.equal(body.clientId, clientId);
+    assert.deepEqual(body.scopes, ["ogc:read", scope]);
+    assert.equal(body.consulta.herramienta, "preparar_requisicion");
+    return Response.json({ estado: "pendiente_confirmacion", borrador_id: "borrador", clave: key, url: "https://dashboard.example.test" });
+  });
+  const handlerWithScopes = (scopes: string[]) => withClerkMcpAuth(ogcHandler, {
+    ...oauthOptions(),
+    clerkClient: () => ({
+      async authenticateRequest() {
+        return { isAuthenticated: true as const, toAuth: () => clerkAuth(actor, clientId, scopes) };
+      },
+    }),
+  });
+  const args = { name: "preparar_requisicion", arguments: {
+    obra_id: "obra", tipo: "material", items: [{ partida_id: "partida", cantidad: 1, unidad: "pieza", descripcion: "Material" }],
+  } };
+  const readOnly = handlerWithScopes(["ogc:read"]);
+  assert.equal((await readOnly(request("tools/list"))).status, 200);
+  const denied = await readOnly(request("tools/call", args));
+  assert.equal(denied.status, 403);
+  assert.match(denied.headers.get("WWW-Authenticate") ?? "", /ogc:requisiciones:write/);
+  assert.equal(convex.mock.callCount(), 0);
+
+  const withWrite = handlerWithScopes(["ogc:read", scope]);
+  const list = (await rpcResult(await withWrite(request("tools/list")))).result.tools;
+  const confirm = list.find((tool: { name: string }) => tool.name === "confirmar_requisicion");
+  assert.deepEqual(confirm._meta.ui.visibility, ["app"]);
+  for (const name of ["descartar_requisicion", "repetir_requisicion", "estado_borrador_requisicion"]) {
+    assert.deepEqual(list.find((tool: { name: string }) => tool.name === name)._meta.ui.visibility, ["app"]);
+  }
+  const resource = (await rpcResult(await withWrite(request("resources/read", { uri: confirm._meta.ui.resourceUri })))).result.contents[0];
+  assert.equal(resource.mimeType, "text/html;profile=mcp-app");
+  assert.match(resource.text, /Crear requisición/);
+  const result = (await rpcResult(await withWrite(request("tools/call", args)))).result;
+  assert.equal(result.structuredContent.borrador_id, "borrador");
+  assert.equal(result._meta.clave, key);
+  assert.equal(JSON.stringify([result.content, result.structuredContent]).includes(key), false);
+  assert.equal(convex.mock.callCount(), 1);
+});
+
+test("diagnoses the write grant from verified OAuth scopes and authenticates the check as a read", async t => {
+  process.env.MCP_REQUISICIONES_WRITE_OAUTH = "true";
+  t.after(() => { delete process.env.MCP_REQUISICIONES_WRITE_OAUTH; });
+  const scope = "ogc:requisiciones:write";
+  let authorized = false;
+  t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
+    assert.equal(url.pathname, "/integrations/mcp/read");
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      actor, consulta: { herramienta: "verificar_conexion", clientId, captura_anunciada: true, captura_autorizada: authorized },
+    });
+    return Response.json({ estado: "ok", captura: authorized ? "autorizada" : "requiere_autorizacion" });
+  });
+  const handler = withClerkMcpAuth(ogcHandler, {
+    ...oauthOptions(),
+    clerkClient: () => ({
+      async authenticateRequest() {
+        return { isAuthenticated: true as const, toAuth: () => clerkAuth(actor, clientId, authorized ? ["ogc:read", scope] : ["ogc:read"]) };
+      },
+    }),
+  });
+  const check = async () => (await rpcResult(await handler(request("tools/call", { name: "verificar_conexion", arguments: {} })))).result.structuredContent.captura;
+  assert.equal(await check(), "requiere_autorizacion");
+  authorized = true;
+  assert.equal(await check(), "autorizada");
 });

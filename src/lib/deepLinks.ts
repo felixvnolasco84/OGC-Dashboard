@@ -199,6 +199,7 @@ export const appRoutes = {
     proyectoId: string,
     opts?: {
       requisicion?: string;
+      nueva?: boolean;
       tab?: "por_revisar" | "aprobadas" | "pagadas" | "recibidas";
       history?: boolean | string;
       notifications?: boolean;
@@ -206,6 +207,7 @@ export const appRoutes = {
   ): string {
     return buildUrlWithParams(`/proyecto/${proyectoId}/requisiciones`, {
       requisicion: opts?.requisicion || undefined,
+      nueva: opts?.nueva ? "1" : undefined,
       tab: opts?.tab || undefined,
       history:
         typeof opts?.history === "string"

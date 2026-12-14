@@ -1,8 +1,9 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
+import type { MutationCtx } from "../../_generated/server";
 import { canUserAccessDesarrollo, getCurrentUserOrThrow } from "../../permissions";
 import { assertRequisicionBudgetItems } from "../../partidaReferences";
 import { assertRequisicionStateChange } from "../../requisicionStateRules";
-import { reserveRequisicionFolio } from "../../requisicionFolio";
+import { normalizeRequisitionFolio, reserveRequisicionFolio } from "../../requisicionFolio";
 import { assertRequestedRequisicionItems, assertRequisicionType } from "../../requisicionInputRules";
 import {
   canAddRemissionPhotos,
@@ -19,9 +20,7 @@ import {
   resolveRequisicionMentions,
 } from "./helpers";
 
-// Create new requisicion with items
-export const createDef = mutationDef({
-    args: {
+const createArgs = {
         proyecto: v.id("desarrollos"),
         tipo: v.string(),
         solicitante_id: v.id("users"),
@@ -38,13 +37,30 @@ export const createDef = mutationDef({
             unidad: v.string(),
             monto: v.optional(v.number()),
         })),
-    },
+};
+
+export function canCreateRequisicion(role: string) {
+    return ["admin", "user", "contratista"].includes(role);
+}
+
+export const createDef = mutationDef({
+    args: createArgs,
     handler: async (ctx, args) => {
         const actor = await getCurrentUserOrThrow(ctx);
+        return createRequisicionForActor(ctx, actor, args);
+    },
+});
+
+export async function createRequisicionForActor(
+    ctx: MutationCtx,
+    actor: Awaited<ReturnType<typeof getCurrentUserOrThrow>>,
+    args: ObjectType<typeof createArgs>,
+    source?: "mcp",
+) {
         const project = await ctx.db.get(args.proyecto);
         if (!project || !canUserAccessDesarrollo(actor, project)) throw new ConvexError("No tienes acceso al proyecto de la requisición.");
         if (actor._id !== args.solicitante_id) throw new ConvexError("El solicitante no coincide con tu sesión. Recarga la página e inténtalo de nuevo.");
-        if (!["admin", "user", "contratista"].includes(actor.role)) throw new ConvexError("Sin permisos para crear la requisición");
+        if (!canCreateRequisicion(actor.role)) throw new ConvexError("Sin permisos para crear la requisición");
         const { items: requestedItems, ...requisicionData } = args;
         assertRequisicionType(args.tipo);
         assertRequestedRequisicionItems(requestedItems);
@@ -55,6 +71,7 @@ export const createDef = mutationDef({
         const requisicionId = await ctx.db.insert("requisiciones", {
             ...requisicionData,
             folio,
+            folio_normalizado: normalizeRequisitionFolio(folio),
             status: "En proceso",
             status_entrega: "Pendiente",
             status_revision: "Pendiente de revisión",
@@ -91,6 +108,7 @@ export const createDef = mutationDef({
                 familias,
                 total_monto: totalMonto,
                 descripcion: args.descripcion || null,
+                source,
             }),
             changed_by_id: args.solicitante_id,
             changed_by_name: args.solicitante_nombre,
@@ -100,8 +118,7 @@ export const createDef = mutationDef({
         if (created) await recordAutomaticNotification(ctx, { requisicion: created, type: "created", actor, historyId });
         
         return requisicionId;
-    },
-});
+}
 
 // Update requisicion payment status
 export const updateStatusDef = mutationDef({

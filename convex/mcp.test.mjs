@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob(["./**/*.ts", "./_generated/*.js"]);
@@ -9,8 +9,8 @@ const secret = "test-only-mcp-bridge-secret-with-more-than-32-characters";
 const pilot = "user_pilot";
 const route = "/integrations/mcp/read";
 
-function signed(consulta, { actor = pilot, sentAt = Date.now(), sign = secret } = {}) {
-  const body = JSON.stringify({ actor, consulta });
+function signed(consulta, { actor = pilot, sentAt = Date.now(), sign = secret, auth } = {}) {
+  const body = JSON.stringify({ actor, consulta, ...auth });
   const signature = createHmac("sha256", sign).update(`${sentAt}\n${body}`).digest("hex");
   return { method: "POST", body, headers: { "X-OGC-MCP-Timestamp": String(sentAt), "X-OGC-MCP-Signature": signature } };
 }
@@ -29,7 +29,8 @@ async function fixture(role = "admin") {
       presupuesto_original: 100, presupuesto_aprobado: 100, pagado: 0, archivo_origen: "privado", proyecto: first };
     const root = await db.insert("partidas", { ...budget, nombre: "Cimentación" });
     await db.insert("partidas", { ...budget, nombre: "HONORARIOS", pagado: 19 });
-    await db.insert("partidas", { ...budget, nombre: "Afirmado", nivel: 2, familia: "Afirmado", partida_nombre: "Cimentación" });
+    const family = await db.insert("partidas", { ...budget, nombre: "Afirmado", nivel: 2, familia: "Afirmado", partida_nombre: "Cimentación" });
+    const leaf = await db.insert("partidas", { ...budget, nombre: "Cimentación", nivel: 3, familia: "Afirmado", partida_nombre: "Cimentación", sub_partida: "Cemento", unidad: "bulto", precio_unitario: 12.5 });
     await db.insert("meticas_presupuesto", { proyecto: first, presupuesto_original: 0, presupuesto_aprobado: 0, gasto_total: 0, por_gastar: 0 });
     const schedule = await db.insert("programa_obra", { proyecto: first, partida_id: root, orden: 0, peso: 100 });
     await db.insert("programa_obra_detalle", { proyecto: first, programa_obra_id: schedule, nivel: 2, orden: 0,
@@ -38,7 +39,7 @@ async function fixture(role = "admin") {
       status: "En proceso", status_revision: "Pendiente de revisión", descripcion: "Privado", created_at: 0 };
     const ownReq = await db.insert("requisiciones", { ...req, solicitante_id: actor, folio: "AL-REQ-0001" });
     await db.insert("requisiciones", { ...req, solicitante_id: another, folio: "AL-REQ-0002", status_entrega: "Parcial" });
-    return { first, second, hidden, actor, ownReq, root };
+    return { first, second, hidden, actor, another, ownReq, root, family, leaf };
   });
   const call = async (consulta, options) => {
     const response = await t.fetch(route, signed(consulta, options));
@@ -83,6 +84,18 @@ describe("OGC MCP read gateway", () => {
     for (const herramienta of ["consultar_presupuesto", "listar_partidas", "consultar_avance", "consultar_requisiciones"]) {
       expect((await call({ herramienta, obra_id: ids.hidden })).status).toBe(403);
     }
+  });
+
+  it("uses the linked Clerk identity when the dashboard retains a pending invitation", async () => {
+    const { t, ids, call } = await fixture("viewer");
+    await t.run(({ db }) => db.patch(ids.actor, { invitation_status: "pending" }));
+    const query = { herramienta: "listar_obras" };
+    const linked = await call(query);
+    expect(linked.status).toBe(200);
+    expect(linked.body.items.map(item => item.obra_id)).toEqual([ids.first, ids.second]);
+
+    await t.run(({ db }) => db.patch(ids.actor, { clerkId: "pending:pilot@example.test" }));
+    expect((await call(query)).status).toBe(403);
   });
 
   it("matches current budget calculations, preserves zero, and projects only authorized fields", async () => {
@@ -134,5 +147,193 @@ describe("OGC MCP read gateway", () => {
     const result = await call({ herramienta: "listar_partidas", obra_id: ids.first });
     expect(result.status).toBe(200);
     expect(result.body.items.find(row => row.partida_id === ids.root)).toMatchObject({ pagado: 0, saldo: 100 });
+  });
+});
+
+describe("MCP requisition pilot", () => {
+  const writeRoute = "/integrations/mcp/write";
+  const auth = { clientId: "oauth_pilot", scopes: ["ogc:read", "ogc:requisiciones:write"] };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv("MCP_CLERK_CLIENT_ID", auth.clientId);
+    vi.stubEnv("OGC_MCP_REQUISICIONES_WRITE_ENABLED", "true");
+  });
+  afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
+
+  function draft(ids) {
+    return {
+      herramienta: "preparar_requisicion", obra_id: ids.first, tipo: "material",
+      items: [{ partida_id: ids.root, familia_id: ids.family, insumo_id: ids.leaf, cantidad: 3 }],
+    };
+  }
+
+  async function write(t, consulta, options = {}) {
+    const response = await t.fetch(writeRoute, signed(consulta, { auth, ...options }));
+    return { status: response.status, body: await response.json() };
+  }
+
+  it("validates scope and client, hides foreign currency prices, and creates exactly once", async () => {
+    const { t, ids, call } = await fixture("user");
+    await t.run(({ db }) => db.patch(ids.another, { role: "finance" }));
+    const input = draft(ids);
+    expect((await write(t, input, { auth: { ...auth, scopes: ["ogc:read"] } })).status).toBe(403);
+    expect((await write(t, input, { auth: { ...auth, clientId: "other" } })).status).toBe(403);
+    expect((await write(t, { ...input, obra_id: ids.hidden })).status).toBe(403);
+    const catalog = { herramienta: "buscar_insumos_requisicion", obra_id: ids.first, partida_id: ids.root, familia_id: ids.family };
+    expect((await call(catalog)).body.items).toMatchObject([{ nombre: "Cemento", precio_unitario_mxn: null }]);
+    await t.run(({ db }) => db.patch(ids.first, { moneda_principal: "MXN" }));
+    expect((await call(catalog)).body.items).toMatchObject([{ id: ids.leaf, precio_unitario_mxn: 12.5 }]);
+    const prepared = (await write(t, input)).body;
+    expect(prepared).toMatchObject({ estado: "pendiente_confirmacion", vista_previa: { items: [{ monto: 37.5, origen_precio: "catalogo" }] } });
+    expect(await t.run(({ db }) => db.query("requisicion_history").collect())).toHaveLength(0);
+    const confirm = { herramienta: "confirmar_requisicion", borrador_id: prepared.borrador_id, clave: prepared.clave };
+    expect((await write(t, { ...confirm, clave: "0".repeat(64) })).status).toBe(403);
+    const receipts = await Promise.all([write(t, confirm), write(t, confirm)]);
+    expect(receipts[0].body).toMatchObject({ estado: "creada", folio: expect.any(String) });
+    expect(receipts[0]).toEqual(receipts[1]);
+    const created = await t.run(({ db }) => db.get(receipts[0].body.requisicion_id));
+    expect(created).toMatchObject({ status_revision: "Pendiente de revisión", solicitante_id: ids.actor });
+    const history = await t.run(({ db }) => db.query("requisicion_history").collect());
+    expect(history).toHaveLength(1);
+    expect(JSON.parse(history[0].new_value)).toMatchObject({ source: "mcp" });
+    expect(await t.run(({ db }) => db.query("notification_events").collect())).toHaveLength(1);
+    vi.stubEnv("OGC_MCP_REQUISICIONES_WRITE_ENABLED", "false");
+    expect((await write(t, confirm)).status).toBe(403);
+    expect((await call({ herramienta: "listar_obras" })).status).toBe(200);
+  });
+
+  it("requires a new preview for price changes, expiry and current permissions", async () => {
+    const { t, ids, call } = await fixture("user");
+    await t.run(({ db }) => db.patch(ids.first, { moneda_principal: "MXN" }));
+    const prepare = () => write(t, draft(ids));
+    const confirmation = body => ({ herramienta: "confirmar_requisicion", borrador_id: body.borrador_id, clave: body.clave });
+    const first = confirmation((await prepare()).body);
+    await t.run(({ db }) => db.patch(ids.leaf, { precio_unitario: 17 }));
+    expect((await write(t, first)).body.estado).toBe("borrador_actualizado");
+    const second = confirmation((await prepare()).body);
+    vi.setSystemTime(Date.now() + 15 * 60_000 + 1);
+    expect((await write(t, second)).body.estado).toBe("borrador_vencido");
+    const third = confirmation((await prepare()).body);
+    await t.run(({ db }) => db.patch(ids.actor, { allowed_desarrollos: [] }));
+    expect((await write(t, third)).status).toBe(403);
+    await t.run(({ db }) => db.patch(ids.actor, { role: "contratista", allowed_desarrollos: [ids.first] }));
+    const catalog = (await call({
+      herramienta: "buscar_insumos_requisicion", obra_id: ids.first, partida_id: ids.root, familia_id: ids.family,
+    })).body.items;
+    expect(catalog[0]).not.toHaveProperty("precio_unitario_mxn");
+    expect((await prepare()).body.vista_previa.items[0].monto).toBeNull();
+  });
+
+  it("supersedes duplicate drafts, discards server-side and requires a separate action to repeat a folio", async () => {
+    const { t, ids } = await fixture("user");
+    const input = draft(ids);
+    const command = (herramienta, body) => write(t, { herramienta, borrador_id: body.borrador_id, clave: body.clave });
+    const first = (await write(t, input)).body;
+    const next = (await write(t, input)).body;
+    expect((await command("confirmar_requisicion", first)).body.estado).toBe("borrador_sustituido");
+    expect((await command("descartar_requisicion", next)).body.estado).toBe("descartado");
+    expect((await command("confirmar_requisicion", next)).body.estado).toBe("descartado");
+    const pending = (await write(t, input)).body;
+    const confirmed = (await command("confirmar_requisicion", pending)).body;
+    expect((await command("estado_borrador_requisicion", pending)).body).toEqual(confirmed);
+    const duplicate = (await write(t, input)).body;
+    expect(duplicate).toMatchObject({ estado: "repeticion_requerida", folio_previo: confirmed.folio });
+    expect((await command("confirmar_requisicion", duplicate)).body.estado).toBe("repeticion_requerida");
+    expect((await command("repetir_requisicion", duplicate)).body.estado).toBe("pendiente_confirmacion");
+    const another = (await command("confirmar_requisicion", duplicate)).body;
+    expect(another.estado).toBe("creada");
+    expect(another.folio).not.toBe(confirmed.folio);
+    await t.run(({ db }) => db.delete(confirmed.requisicion_id));
+    expect((await command("estado_borrador_requisicion", pending)).body.estado).toBe("requisicion_eliminada");
+  });
+
+  it("accepts a valid 25-line Unicode draft and rejects a request exceeding 64 KiB", async () => {
+    const { t, ids } = await fixture("user");
+    const line = { partida_id: ids.root, familia_id: ids.family, descripcion: "漢".repeat(300), cantidad: 1, unidad: "漢".repeat(40) };
+    const input = { ...draft(ids), descripcion: "漢".repeat(1000), items: Array.from({ length: 25 }, () => line) };
+    expect(Buffer.byteLength(signed(input, { auth }).body)).toBeGreaterThan(24_576);
+    expect((await write(t, input)).body.vista_previa.items).toHaveLength(25);
+    const oversized = await write(t, { ...input, descripcion: "漢".repeat(22_000) });
+    expect(oversized).toMatchObject({ status: 413, body: { estado: "cuerpo_demasiado_grande" } });
+  });
+
+  it("distinguishes a read-only grant, active capture and the server pause", async () => {
+    const { call } = await fixture();
+    const check = {
+      herramienta: "verificar_conexion", clientId: auth.clientId, captura_anunciada: true, captura_autorizada: false,
+    };
+    expect((await call(check)).body).toMatchObject({ consultas: "autorizadas", captura: "requiere_autorizacion" });
+    expect((await call({ ...check, captura_autorizada: true })).body.captura).toBe("autorizada");
+    vi.stubEnv("OGC_MCP_REQUISICIONES_WRITE_ENABLED", "false");
+    expect((await call({ ...check, captura_autorizada: true })).body.captura).toBe("pausada");
+  });
+
+  it("uses the same visibility, states and full totals in Claude and the dashboard export", async () => {
+    const { t, ids, call } = await fixture("contratista");
+    await t.run(async ({ db }) => {
+      const own = await db.get(ids.ownReq);
+      const { _id, _creationTime, ...values } = own;
+      await db.patch(_id, { created_at: Date.parse("2026-12-12T21:00:00Z") });
+      const second = await db.insert("requisiciones", { ...values, proyecto: ids.second, folio: "SEC-REQ-0001", created_at: Date.parse("2026-12-13T04:00:00Z") });
+      const line = { partida_id: ids.root, familia: "OTRO", cantidad: 1, unidad: "pieza" };
+      await db.insert("requisicion_items", { ...line, requisicion_id: _id, monto: 0 });
+      await db.insert("requisicion_items", { ...line, requisicion_id: second });
+    });
+    const filtros = { revision: "Pendiente de revisión", pago: "En proceso", entrega: "Pendiente", desde: "2026-12-12", hasta: "2026-12-12" };
+    const consulta = { herramienta: "seguimiento_requisiciones", ...filtros, limite: 1 };
+    const page = (await call(consulta)).body;
+    expect(page).toMatchObject({ total_requisiciones: 2, items: [{ folio: "SEC-REQ-0001", subtotal_estimado_mxn: null, renglones_por_cotizar: 1 }] });
+    expect(page.por_obra).toHaveLength(2);
+    const next = (await call({ ...consulta, cursor: page.siguiente_cursor })).body;
+    expect(next.items).toMatchObject([{ folio: "AL-REQ-0001", subtotal_estimado_mxn: 0 }]);
+    expect(page.por_obra).toEqual(next.por_obra);
+    const dashboard = await t.withIdentity({ subject: pilot }).query(api.requisitionTracking.report, { filtros, exportar: true });
+    expect(dashboard.por_obra).toEqual(page.por_obra);
+    expect(dashboard.items.map(item => item.folio)).toEqual(["SEC-REQ-0001", "AL-REQ-0001"]);
+    expect((await call({ ...consulta, obras: [ids.hidden] })).status).toBe(403);
+    const snapshot = await t.withIdentity({ subject: pilot }).query(api.requisitionTracking.report, { filtros });
+    expect(dashboard.revision_reporte).toBe(snapshot.revision_reporte);
+    expect(dashboard.fecha_generacion).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    await t.run(({ db }) => db.delete(dashboard.items[0].requisicion_id));
+    expect((await call({ ...consulta, cursor: page.siguiente_cursor })).body.items).toMatchObject([{ folio: "AL-REQ-0001" }]);
+    expect((await call({ ...consulta, cursor: page.siguiente_cursor, entrega: "Parcial" })).status).toBe(400);
+  });
+
+  it("finds a historical folio after normalization without scanning its 2,000 neighbors", async () => {
+    const { t, ids, call } = await fixture("user");
+    await t.run(async ({ db }) => {
+      const own = await db.get(ids.ownReq);
+      const { _id, _creationTime, ...values } = own;
+      await db.patch(_id, { folio: " al-historico " });
+      for (let i = 0; i < 2_001; i++) {
+        await db.insert("requisiciones", { ...values, folio: undefined, status: "Cancelado", created_at: i + 1 });
+      }
+    });
+    const run = { herramienta: "seguimiento_requisiciones", obras: [ids.first] };
+    expect((await call(run)).body.estado).toBe("limite_reporte");
+    const migration = await t.mutation(internal.migrations.backfillRequisitionFolios, {});
+    expect(migration.updated).toBeGreaterThanOrEqual(1);
+    const result = (await call({ ...run, folio: "AL-HISTORICO" })).body;
+    expect(result.items).toMatchObject([{ folio: " al-historico " }]);
+  });
+
+  it("treats cancelled, rejected and partially received requisitions according to the operational filter", async () => {
+    const { t, ids, call } = await fixture("user");
+    const idsByKind = await t.run(async ({ db }) => {
+      const { _id, _creationTime, ...values } = await db.get(ids.ownReq);
+      await db.patch(_id, { status: "Cancelado" });
+      return {
+        approved: await db.insert("requisiciones", { ...values, status_revision: "Parcialmente Aprobada", status_entrega: "Parcial" }),
+        paid: await db.insert("requisiciones", { ...values, status_revision: "Aprobada", status: "Pagado" }),
+        rejected: await db.insert("requisiciones", { ...values, status_revision: "Rechazada" }),
+      };
+    });
+    const pending = async type => (await call({ herramienta: "seguimiento_requisiciones", pendiente_operativo: type })).body.items.map(row => row.requisicion_id);
+    expect(await pending("revision")).not.toContain(ids.ownReq);
+    expect(await pending("pago")).toEqual([idsByKind.approved]);
+    expect(await pending("entrega")).toEqual(expect.arrayContaining([idsByKind.approved, idsByKind.paid]));
+    expect(await pending("entrega")).not.toContain(idsByKind.rejected);
+    expect((await call({ herramienta: "seguimiento_requisiciones", revision: "Pendiente de revisión", pago: "Cancelado" })).body.items)
+      .toMatchObject([{ requisicion_id: ids.ownReq }]);
   });
 });

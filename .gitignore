@@ -26,3 +26,5 @@ output/responsive-test-build/
 output/indirectos-ui-build/
 output/rfi-ui-build/
 output/indirectos-test-temp/
+
+/.vercel/

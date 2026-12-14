@@ -14,6 +14,7 @@ import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { ClerkProvider, useAuth } from "@clerk/clerk-react";
 import ProtectedRoute from "./components/Auth/ProtectedRoute.tsx";
 import { projectModuleRoles } from "./lib/access-roles";
+import { trackingPath } from "./lib/requisition-tracking";
 import RoleHomePage from "./components/Auth/RoleHomePage.tsx";
 import { inspectOfflinePreparation } from "./lib/bitacora-offline/db.ts";
 import { OfflineAccessBlocked, OfflineBitacoraApp } from "./pages/Bitacora/lazy-offline-app";
@@ -60,6 +61,8 @@ const SalesProjectManagementPage = lazyWithPreload(() => import("./pages/SalesPr
 const SalesUserManagementPage = lazyWithPreload(() => import("./pages/SalesUserManagement/SalesUserManagementPage.tsx"));
 const BitacoraPage = lazyWithPreload(() => import("./pages/Bitacora/BitacoraPage.tsx"));
 const ProyectoRequisicionesPage = lazyWithPreload(() => import("./pages/ProyectoRequisiciones/ProyectoRequisicionesPage.tsx"));
+const RequisitionTrackingPage = lazyWithPreload(() => import("./pages/ProyectoRequisiciones/RequisitionTrackingPage.tsx"));
+const McpSettingsPage = lazyWithPreload(() => import("./pages/McpSettingsPage.tsx"));
 const AutorizacionesObraPage = lazyWithPreload(() => import("./pages/AutorizacionesObra/AutorizacionesObraPage.tsx"));
 const TareasPage = lazyWithPreload(() => import("./pages/Tareas/TareasPage.tsx"));
 const ProyectoTareasPage = lazyWithPreload(() => import("./pages/Tareas/ProyectoTareasPage.tsx"));
@@ -254,6 +257,16 @@ const onlineApplication = (
                 <Route path="/proyecto/:proyectoId/requisiciones" element={
                   <ProtectedRoute {...projectModuleRoles.requisiciones}>
                     <ProyectoRequisicionesPage />
+                  </ProtectedRoute>
+                } />
+                <Route path={trackingPath} element={
+                  <ProtectedRoute {...projectModuleRoles.requisiciones}>
+                    <RequisitionTrackingPage />
+                  </ProtectedRoute>
+                } />
+                <Route path="/configuracion/integraciones/mcp" element={
+                  <ProtectedRoute {...projectModuleRoles.requisiciones}>
+                    <McpSettingsPage />
                   </ProtectedRoute>
                 } />
                 <Route path="/proyecto/:proyectoId/rfis/nueva" element={
