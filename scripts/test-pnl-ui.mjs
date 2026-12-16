@@ -106,7 +106,7 @@ try {
     await expect(page.getByText("Avance físico real", { exact: true })).toBeVisible();
     await expect(page.getByText("Gasto Proyectado", { exact: true })).toBeVisible();
     await expect(page.getByText("Gasto Real", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "TOP 5 PARTIDAS CON MAYOR VARIANZA", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "TOP 5 PARTIDAS CON MAYOR VARIANZA", exact: true })).toHaveCount(0);
     const programSection = page.getByRole("region", { name: "Programa general resumido", exact: true });
     await expect(programSection.getByRole("heading", { name: "PROGRAMA GENERAL RESUMIDO", exact: true })).toBeVisible();
     const activeProgramContainer = width === 390

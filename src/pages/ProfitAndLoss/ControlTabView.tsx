@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import ProgressChart from "@/components/Charts/ProgressChart";
-import TopVariancePartidasTable from "@/components/Charts/TopVariancePartidasTable";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ResponsiveCurrency } from "@/components/ui/responsive-currency";
@@ -136,7 +135,7 @@ export function ControlTabView({ summary }: { summary: ControlSummary }) {
   ];
 
   return (
-    <div className={cn("min-w-0", styles.page)}>
+    <div className={cn("min-w-0 pb-6 md:pb-10", styles.page)}>
       <div className="grid min-w-0 gap-6 lg:gap-8">
         {summary.projectCount === 0 && (
           <p className="text-sm text-muted-foreground">
@@ -297,12 +296,6 @@ export function ControlTabView({ summary }: { summary: ControlSummary }) {
             selectedRangoFecha={CHART_RANGO_FECHA}
           />
         </section>
-
-        <TopVariancePartidasTable
-          rows={summary.topVariancePartidas}
-          currency={currency}
-          className="mt-0 min-w-0"
-        />
 
         <ControlProgramSummary
           program={summary.programaGeneral}
