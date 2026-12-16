@@ -6,6 +6,10 @@ La captura desde Claude se habilita con `ogc:requisiciones:write` y una tarjeta 
 
 Una vista previa nueva sustituye al borrador equivalente que esté pendiente. **Descartar** invalida el borrador en OGC. Si se interrumpió la respuesta al pulsar **Crear requisición**, usa **Consultar resultado** desde la misma tarjeta. Si ya existe una requisición igual generada en los últimos 15 minutos, la tarjeta muestra el folio y permite preparar otra mediante un clic adicional.
 
+**Consultar resultado** funciona con acceso de lectura para el titular de la tarjeta, incluso cuando la captura está pausada. OGC comprueba la cuenta, la obra y la clave de la vista previa. El comprobante de una confirmación queda disponible durante 24 horas.
+
+**Seguimiento** pagina por fecha de registro entre las obras autorizadas. Una página puede quedar vacía al aplicar filtros y seguir teniendo un cursor válido. La primera solicitud intenta calcular el resumen completo. En las siguientes puedes pedirlo con `incluir_resumen: true`. `total_requisiciones` y `por_obra` se devuelven como `null` cuando el resumen no está disponible. Acota el filtro por fechas u obras para calcular y exportar un reporte que rebasa los límites de resumen.
+
 ## Pruebas locales
 
 Desde `integrations/mcp`, con Node.js 22.18 o posterior, ejecuta `npm ci`, `npm test`, `npm run typecheck` y `npm run build`. Las pruebas del servicio simulan Clerk y Convex para validar el protocolo, los permisos del cliente y la firma.

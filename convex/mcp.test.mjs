@@ -259,6 +259,31 @@ describe("MCP requisition pilot", () => {
     expect((await prepare()).body.vista_previa.items[0].monto).toBeNull();
   });
 
+  it("recovers a committed folio with read permission after capture is paused", async () => {
+    const { t, ids, call } = await fixture("user");
+    vi.stubEnv("OGC_MCP_READ_CLERK_IDS", "user_other");
+    const draftConfirmed = (await write(t, draft(ids))).body;
+    const confirm = { herramienta: "confirmar_requisicion", borrador_id: draftConfirmed.borrador_id, clave: draftConfirmed.clave };
+    await write(t, confirm);
+    const pending = (await write(t, { ...draft(ids), descripcion: "Una vista pendiente" })).body;
+    const folio = await t.run(async ({ db }) => (await db.get(draftConfirmed.borrador_id)).folio);
+    vi.stubEnv("OGC_MCP_REQUISICIONES_WRITE_ENABLED", "false");
+    const status = { ...confirm, herramienta: "estado_borrador_requisicion", clientId: auth.clientId };
+    expect((await call(status)).body).toMatchObject({ estado: "creada", folio });
+    expect((await call({ ...status, borrador_id: pending.borrador_id, clave: pending.clave })).body.estado).toBe("captura_pausada");
+    expect((await call(status, { actor: "user_other" })).status).toBe(403);
+    expect((await call({ ...status, clientId: "other" })).status).toBe(403);
+    expect((await call({ ...status, clave: "0".repeat(64) })).status).toBe(403);
+    expect((await write(t, confirm)).status).toBe(403);
+    const { clientId, ...legacyStatus } = status;
+    expect((await write(t, legacyStatus, { auth: { clientId, scopes: ["ogc:read"] } })).body.folio).toBe(folio);
+    expect(await t.run(({ db }) => db.query("requisicion_history").collect())).toHaveLength(1);
+    await t.run(({ db }) => db.patch(ids.actor, { role: "viewer" }));
+    expect((await call(status)).body.folio).toBe(folio);
+    await t.run(({ db }) => db.patch(ids.actor, { allowed_desarrollos: [] }));
+    expect((await call(status)).status).toBe(403);
+  });
+
   it("supersedes duplicate drafts, discards server-side and requires a separate action to repeat a folio", async () => {
     const { t, ids } = await fixture("user");
     const input = draft(ids);
@@ -321,7 +346,9 @@ describe("MCP requisition pilot", () => {
     expect(page.por_obra).toHaveLength(2);
     const next = (await call({ ...consulta, cursor: page.siguiente_cursor })).body;
     expect(next.items).toMatchObject([{ folio: "AL-REQ-0001", subtotal_estimado_mxn: 0 }]);
-    expect(page.por_obra).toEqual(next.por_obra);
+    expect(next).toMatchObject({ resumen_estado: "no_solicitado", total_requisiciones: null, por_obra: null });
+    const nextWithSummary = await call({ ...consulta, cursor: page.siguiente_cursor, incluir_resumen: true });
+    expect(nextWithSummary.body.por_obra).toEqual(page.por_obra);
     const dashboard = await t.withIdentity({ subject: pilot }).query(api.requisitionTracking.report, { filtros, exportar: true });
     expect(dashboard.por_obra).toEqual(page.por_obra);
     expect(dashboard.items.map(item => item.folio)).toEqual(["SEC-REQ-0001", "AL-REQ-0001"]);
@@ -334,18 +361,61 @@ describe("MCP requisition pilot", () => {
     expect((await call({ ...consulta, cursor: page.siguiente_cursor, entrega: "Parcial" })).status).toBe(400);
   });
 
+  it("pages across more than 500 matching rows on multiple works without inventing a total", async () => {
+    const { t, ids, call } = await fixture("contratista");
+    const inserted = await t.run(async ({ db }) => {
+      const { _id, _creationTime, ...values } = await db.get(ids.ownReq);
+      const own = [_id];
+      for (let i = 0; i < 520; i++) {
+        own.push(await db.insert("requisiciones", { ...values, proyecto: i % 2 ? ids.first : ids.second, created_at: Math.floor(i / 8) + 1 }));
+      }
+      await db.insert("requisiciones", { ...values, proyecto: ids.hidden, created_at: 100 });
+      return own;
+    });
+    const query = { herramienta: "seguimiento_requisiciones", limite: 50 };
+    const first = (await call(query)).body;
+    expect(first).toMatchObject({ estado: "ok", resumen_estado: "limite_reporte", por_obra: null, total_requisiciones: null });
+    expect(first.items).toHaveLength(50);
+    const dashboard = t.withIdentity({ subject: pilot });
+    expect((await dashboard.query(api.requisitionTracking.page, { filtros: {}, limite: 50 })).items).toHaveLength(50);
+    expect((await dashboard.query(api.requisitionTracking.report, { filtros: {}, exportar: true })).estado).toBe("limite_reporte");
+    const records = first.items.map(row => row.requisicion_id);
+    let cursor = first.siguiente_cursor;
+    for (let i = 0; i < 15 && cursor; i++) {
+      const next = (await call({ ...query, cursor })).body;
+      expect(next).toMatchObject({ resumen_estado: "no_solicitado", total_requisiciones: null });
+      records.push(...next.items.map(row => row.requisicion_id));
+      cursor = next.siguiente_cursor;
+    }
+    expect(cursor).toBeNull();
+    expect(records).toHaveLength(inserted.length);
+    expect(new Set(records)).toEqual(new Set(inserted));
+    const changed = await call({ ...query, obras: [ids.first], cursor: first.siguiente_cursor });
+    expect(changed.status).toBe(400);
+  });
+
   it("finds a historical folio after normalization without scanning its 2,000 neighbors", async () => {
     const { t, ids, call } = await fixture("user");
     await t.run(async ({ db }) => {
       const own = await db.get(ids.ownReq);
       const { _id, _creationTime, ...values } = own;
-      await db.patch(_id, { folio: " al-historico " });
+      await db.patch(_id, { folio: " al-historico ", status_revision: "Aprobada" });
       for (let i = 0; i < 2_001; i++) {
         await db.insert("requisiciones", { ...values, folio: undefined, status: "Cancelado", created_at: i + 1 });
       }
     });
     const run = { herramienta: "seguimiento_requisiciones", obras: [ids.first] };
-    expect((await call(run)).body.estado).toBe("limite_reporte");
+    const broad = (await call(run)).body;
+    expect(broad).toMatchObject({ estado: "ok", resumen_estado: "limite_reporte", total_requisiciones: null });
+    expect(broad.items).toHaveLength(25);
+    expect(broad.siguiente_cursor).toEqual(expect.any(String));
+    const deliveries = { ...run, pendiente_operativo: "entrega", incluir_resumen: false };
+    let page = (await call(deliveries)).body;
+    expect(page).toMatchObject({ estado: "ok", items: [], resumen_estado: "no_solicitado", siguiente_cursor: expect.any(String) });
+    for (let i = 0; i < 5 && page.siguiente_cursor; i++) {
+      page = (await call({ ...deliveries, cursor: page.siguiente_cursor })).body;
+    }
+    expect(page).toMatchObject({ items: [{ folio: " al-historico " }], siguiente_cursor: null });
     const migration = await t.mutation(internal.migrations.backfillRequisitionFolios, {});
     expect(migration.updated).toBeGreaterThanOrEqual(1);
     const result = (await call({ ...run, folio: "AL-HISTORICO" })).body;

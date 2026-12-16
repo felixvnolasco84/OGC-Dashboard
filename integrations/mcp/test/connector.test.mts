@@ -136,7 +136,7 @@ test("offers only reads to an additional pilot account even with the write OAuth
   const list = (await rpcResult(await handler(request("tools/list")))).result.tools;
   assert.ok(list.some((tool: { name: string }) => tool.name === "listar_obras"));
   assert.ok(list.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint));
-  assert.ok(list.every((tool: { name: string }) => !["preparar_requisicion", "estado_borrador_requisicion"].includes(tool.name)));
+  assert.ok(list.every((tool: { name: string }) => !["preparar_requisicion", "confirmar_requisicion"].includes(tool.name)));
   const write = await rpcResult(await handler(request("tools/call", { name: "preparar_requisicion", arguments: {} })));
   assert.ok(write.error || write.result?.isError);
   assert.equal(convex.calls(), 0);
@@ -167,7 +167,7 @@ test("lists read tools and signs a structured tool request without passing the O
   const tools = (await rpcResult(list)).result.tools;
   assert.deepEqual(tools.map((tool: { name: string }) => tool.name).sort(), [
     "buscar_insumos_requisicion", "consultar_avance", "consultar_presupuesto", "consultar_requisiciones",
-    "listar_obras", "listar_partidas", "seguimiento_requisiciones", "verificar_conexion",
+    "estado_borrador_requisicion", "listar_obras", "listar_partidas", "seguimiento_requisiciones", "verificar_conexion",
   ]);
   assert.ok(tools.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint));
   const invalid = await handler(request("tools/call", { name: "listar_obras", arguments: { limite: 51, actor: "user_other" } }));
@@ -259,6 +259,27 @@ test("diagnoses the write grant from verified OAuth scopes and authenticates the
   const list = (await rpcResult(await handler(request("tools/list")))).result.tools;
   assert.ok(list.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint));
   assert.equal(convex.calls(), 0);
+});
+
+test("recovers the app-only receipt over the read bridge with capture paused", async t => {
+  const key = "a".repeat(64);
+  const convex = mockBridge(t, () => connection("pausada"), (body, url) => {
+    assert.equal(url.pathname, "/integrations/mcp/read");
+    assert.deepEqual(body, { actor, consulta: { herramienta: "estado_borrador_requisicion", clientId, borrador_id: "draft", clave: key } });
+    return Response.json({ estado: "creada", folio: "OBRA-REQ-007", url: "https://dashboard.example.test/requisiciones" });
+  });
+  const handler = withClerkMcpAuth(ogcHandler, { ...oauthOptions(), clerkClient: () => ({
+    async authenticateRequest() { return { isAuthenticated: true as const, toAuth: () => clerkAuth() }; },
+  }) });
+  const list = (await rpcResult(await handler(request("tools/list")))).result.tools;
+  assert.ok(list.every((tool: { annotations: { readOnlyHint: boolean } }) => tool.annotations.readOnlyHint));
+  const receipt = list.find((tool: { name: string }) => tool.name === "estado_borrador_requisicion");
+  assert.deepEqual(receipt._meta.ui.visibility, ["app"]);
+  assert.ok((await rpcResult(await handler(request("resources/read", { uri: receipt._meta.ui.resourceUri })))).result.contents.length);
+  const result = (await rpcResult(await handler(request("tools/call", { name: receipt.name, arguments: { borrador_id: "draft", clave: key } })))).result;
+  assert.equal(result.structuredContent.folio, "OBRA-REQ-007");
+  assert.equal(JSON.stringify(result).includes(key), false);
+  assert.equal(convex.calls(), 1);
 });
 
 test("keeps the OAuth session when Convex is unavailable and includes diagnostic IDs in service errors", async t => {

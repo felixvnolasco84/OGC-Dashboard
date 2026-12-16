@@ -2,7 +2,7 @@ import { validate } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import { httpAction, type ActionCtx } from "./_generated/server";
 import { mcpRequestValidator } from "./mcpQueries";
-import { writeRequest } from "./mcpRequisitionInputs";
+import { receiptRequest, writeRequest } from "./mcpRequisitionInputs";
 import { enabledFor, requisitionWriteScope } from "./mcpRequisitions";
 import { canReadMcpPilot } from "../integrations/mcp/lib/pilot-access";
 import { diagnosticHeader, readDiagnosticId, serviceFailure } from "../integrations/mcp/lib/diagnostics";
@@ -102,14 +102,28 @@ export const read = gateway("lectura", async (ctx, request, reply) => {
   const bridge = await authenticateBridge(request, reply);
   if (bridge instanceof Response) return bridge;
   const { args } = bridge;
+  if (validate(receiptRequest, args)) return readReceipt(ctx, args.actor, args.consulta, reply);
   if (!validate(mcpRequestValidator, args)) return reply({ estado: "entrada_invalida" });
   if (!canReadMcpPilot(args.actor)) return reply({ estado: "sin_acceso" });
   const origin = appOrigin();
   if (!origin) return reply(serviceFailure("configuracion_incompleta"), 503);
   try {
-    const result = await ctx.runQuery(internal.mcpQueries.read, {
-      ...args, fechaConsulta: new Date().toISOString(), appOrigin: origin,
-    });
+    const requestArgs = { ...args, fechaConsulta: new Date().toISOString(), appOrigin: origin };
+    if (args.consulta.herramienta === "seguimiento_requisiciones") {
+      const withSummary = args.consulta.incluir_resumen ?? !args.consulta.cursor;
+      const [result, summary] = await Promise.all([
+        ctx.runQuery(internal.mcpQueries.read, requestArgs),
+        withSummary ? ctx.runQuery(internal.mcpQueries.read, { ...requestArgs, soloResumen: true }).catch(() => null) : null,
+      ]);
+      if (result.estado !== "ok" && result.estado !== "sin_resultados") return reply(result);
+      if (summary?.estado === "resumen_completo") {
+        const { total_requisiciones, por_obra } = summary;
+        return reply({ ...result, resumen_estado: "completo", total_requisiciones, por_obra });
+      }
+      return reply({ ...result, resumen_estado: !withSummary ? "no_solicitado" : summary?.estado === "limite_reporte" ? "limite_reporte" : "no_disponible",
+        total_requisiciones: null, por_obra: null });
+    }
+    const result = await ctx.runQuery(internal.mcpQueries.read, requestArgs);
     return reply(result);
   } catch (error) {
     // Convex rejects paginators from a different query or with a malformed cursor.
@@ -125,30 +139,43 @@ async function hashProof(value: string) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+async function readReceipt(ctx: ActionCtx, actor: string, args: { clientId: string; borrador_id: string; clave: string }, reply: Reply) {
+  if (!canReadMcpPilot(actor) || !/^[a-f0-9]{64}$/.test(args.clave)) return reply({ estado: "sin_acceso" });
+  const origin = appOrigin();
+  if (!origin) return reply(serviceFailure("configuracion_incompleta"), 503);
+  return reply(await ctx.runQuery(internal.mcpRequisitions.receipt, {
+    actor, clientId: args.clientId, borrador_id: args.borrador_id, proofHash: await hashProof(args.clave), appOrigin: origin,
+  }));
+}
+
 export const write = gateway("captura", async (ctx, request, reply) => {
   const bridge = await authenticateBridge(request, reply);
   if (bridge instanceof Response) return bridge;
   const { args } = bridge;
   if (!validate(writeRequest, args)) return reply({ estado: "entrada_invalida" });
+  const { actor, clientId, consulta } = args;
+  if (consulta.herramienta === "estado_borrador_requisicion") {
+    if (!args.scopes.includes("ogc:read")) return reply({ estado: "sin_acceso" });
+    return readReceipt(ctx, actor, { ...consulta, clientId }, reply);
+  }
   if (!enabledFor(args.actor, args.clientId)
       || !args.scopes.includes("ogc:read") || !args.scopes.includes(requisitionWriteScope)) {
     return reply({ estado: "sin_acceso", mensaje: "La captura desde Claude no está habilitada para esta conexión." });
   }
-  const { actor, clientId, consulta } = args;
   const origin = appOrigin();
   if (!origin) return reply(serviceFailure("configuracion_incompleta"), 503);
   if (consulta.herramienta === "preparar_requisicion") {
-    const { herramienta, obra_id, ...form } = consulta;
+    const { obra_id, tipo, fecha_entrega, descripcion, items } = consulta;
     const clave = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
     const result = await ctx.runMutation(internal.mcpRequisitions.prepare, {
-      actor, clientId, obra_id, form, proofHash: await hashProof(clave), appOrigin: origin,
+      actor, clientId, obra_id, form: { tipo, fecha_entrega, descripcion, items }, proofHash: await hashProof(clave), appOrigin: origin,
     });
     return reply("borrador_id" in result ? { ...result, clave } : result);
   }
   if (!/^[a-f0-9]{64}$/.test(consulta.clave)) return reply({ estado: "sin_acceso" });
   const commands = {
     confirmar_requisicion: "confirmar", descartar_requisicion: "descartar",
-    repetir_requisicion: "repetir", estado_borrador_requisicion: "estado",
+    repetir_requisicion: "repetir",
   } as const;
   const result = await ctx.runMutation(internal.mcpRequisitions.manageDraft, {
     actor, clientId, command: commands[consulta.herramienta], borrador_id: consulta.borrador_id,
