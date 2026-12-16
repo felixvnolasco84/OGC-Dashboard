@@ -11,7 +11,7 @@ import { DEFAULT_PROGRAM_CALENDAR, programDate, programToday, summarizeProgram }
 import { catalogFields, trackingFilters } from "./mcpRequisitionInputs";
 import { enabledFor, readCatalog } from "./mcpRequisitions";
 import { canCreateRequisicion } from "./domains/requisiciones/lifecycleMutations";
-import { readTracking } from "./requisitionTracking";
+import { readTracking, readTrackingPage } from "./requisitionTracking";
 import { canReadMcpPilot, canWriteMcpPilot } from "../integrations/mcp/lib/pilot-access";
 
 const paging = { limite: v.optional(v.number()), cursor: v.optional(v.string()) };
@@ -27,7 +27,7 @@ export const mcpQueryValidator = v.union(
     folio: v.optional(v.string()), revision: v.optional(v.string()), pago: v.optional(v.string()), entrega: v.optional(v.string()),
   }),
   v.object({ herramienta: v.literal("buscar_insumos_requisicion"), ...catalogFields }),
-  v.object({ herramienta: v.literal("seguimiento_requisiciones"), ...trackingFilters, ...paging }),
+  v.object({ herramienta: v.literal("seguimiento_requisiciones"), ...trackingFilters, ...paging, incluir_resumen: v.optional(v.boolean()) }),
 );
 
 export const mcpRequestValidator = v.object({ actor: v.string(), consulta: mcpQueryValidator });
@@ -117,8 +117,8 @@ async function readProgress(ctx: QueryCtx, proyecto: Id<"desarrollos">, fecha: s
 }
 
 export const read = internalQuery({
-  args: { actor: v.string(), consulta: mcpQueryValidator, fechaConsulta: v.string(), appOrigin: v.string() },
-  handler: async (ctx, { actor, consulta, fechaConsulta, appOrigin }) => {
+  args: { actor: v.string(), consulta: mcpQueryValidator, fechaConsulta: v.string(), appOrigin: v.string(), soloResumen: v.optional(v.boolean()) },
+  handler: async (ctx, { actor, consulta, fechaConsulta, appOrigin, soloResumen }) => {
     if (process.env.OGC_MCP_ENABLED !== "true" || !canReadMcpPilot(actor)) return forbidden;
     const account = await getUserByClerkId(ctx, actor);
     // An invited record without a linked Clerk identity cannot match the verified actor.
@@ -140,11 +140,13 @@ export const read = internalQuery({
       return { ...await readCatalog(ctx, user, consulta, appOrigin), fecha_consulta: fechaConsulta };
     }
     if (consulta.herramienta === "seguimiento_requisiciones") {
-      const { herramienta, limite, cursor, ...filters } = consulta;
-      const result = await readTracking(ctx, user, filters, { limite, cursor, origin: appOrigin });
-      if (!("revision_reporte" in result)) return { ...result, fecha_consulta: fechaConsulta };
-      const { revision_reporte, ...visible } = result;
-      return { ...visible, fecha_consulta: fechaConsulta };
+      const { limite, cursor } = consulta;
+      if (soloResumen) {
+        const result = await readTracking(ctx, user, consulta, { limite: 1, origin: appOrigin });
+        if (!("total_requisiciones" in result)) return result;
+        return { estado: "resumen_completo" as const, total_requisiciones: result.total_requisiciones, por_obra: result.por_obra };
+      }
+      return { ...await readTrackingPage(ctx, user, consulta, { limite, cursor, origin: appOrigin }), fecha_consulta: fechaConsulta };
     }
 
     if (consulta.herramienta === "listar_obras") {
