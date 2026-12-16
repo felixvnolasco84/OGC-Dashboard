@@ -24,8 +24,6 @@ Desde la raíz del repositorio, valida la ruta y las lecturas sobre datos de pru
 | --- | --- |
 | `MCP_RESOURCE_URL` | URL pública exacta que termina en `/mcp` |
 | `MCP_CLERK_CLIENT_ID` | ID de la aplicación OAuth dedicada a Claude |
-| `OGC_MCP_PILOT_CLERK_ID` | ID `user_…` de la cuenta principal del piloto |
-| `OGC_MCP_READ_CLERK_IDS` | IDs `user_…` de cuentas adicionales con acceso de consulta, separados por comas |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clave pública de la instancia Clerk |
 | `CLERK_SECRET_KEY` | Clave privada de la misma instancia, guardada como secreto de Vercel |
 | `CONVEX_SITE_URL` | Origen HTTPS de las HTTP Actions del ambiente, normalmente `https://<despliegue>.convex.site` |
@@ -38,8 +36,8 @@ Desde la raíz del repositorio, valida la ruta y las lecturas sobre datos de pru
 | --- | --- |
 | `APP_URL` | Origen HTTPS del dashboard que corresponde al despliegue |
 | `OGC_MCP_APP_URL` | Opcional. Origen HTTPS del dashboard de pruebas que usarán los enlaces MCP cuando difiera de `APP_URL` |
-| `OGC_MCP_PILOT_CLERK_ID` | El mismo ID `user_…` configurado en Vercel |
-| `OGC_MCP_READ_CLERK_IDS` | La misma lista de cuentas adicionales configurada en Vercel |
+| `OGC_MCP_PILOT_CLERK_ID` | ID `user_…` de la cuenta principal del piloto |
+| `OGC_MCP_READ_CLERK_IDS` | IDs `user_…` de cuentas adicionales con acceso de consulta, separados por comas |
 | `OGC_MCP_BRIDGE_SECRET` | El mismo secreto de firma configurado en Vercel |
 | `OGC_MCP_ENABLED` | Establecer a `true` cuando el entorno esté listo para probar |
 | `MCP_RESOURCE_URL` | Misma URL pública de Vercel. OGC la muestra en Integraciones → MCP |
@@ -52,6 +50,19 @@ Desde la raíz del repositorio, valida la ruta y las lecturas sobre datos de pru
 2. Pide a Claude listar tus obras, el presupuesto y las partidas de una obra, su avance y las requisiciones pendientes de revisión. Compara los datos con OGC y abre los enlaces. Comprueba dos obras con nombres similares, la página siguiente, un proyecto sin datos, la renovación de la sesión y el rechazo de una cuenta de prueba distinta. Revoca la autorización en Clerk y verifica que el token anterior ya no permita lecturas.
 3. Para probar la captura, crea el scope `ogc:requisiciones:write` en la instancia Clerk de prueba, anúncialo y permite que la aplicación OAuth dedicada lo solicite. Configura `MCP_RESOURCE_URL` y `MCP_CLERK_CLIENT_ID` en Convex. Despliega Convex primero y ejecuta `migrations:backfillRequisitionFolios` hasta que devuelva `isDone: true`, pasando `continueCursor` como `cursor` de la página siguiente. Despliega el dashboard y luego el servicio MCP del mismo entorno. Activa `MCP_REQUISICIONES_WRITE_OAUTH` en Vercel y habilita `OGC_MCP_REQUISICIONES_WRITE_ENABLED` en Convex para la prueba. Vuelve a autorizar el conector en Claude si solicita el nuevo permiso. [Permisos OAuth por herramienta en Clerk](https://clerk.com/docs/nextjs/guides/ai/mcp/step-up-scopes)
 4. Prepara una requisición en una obra de prueba con destinatarios de prueba. Confírmala desde la tarjeta y abre el folio en OGC. Verifica que quedó pendiente de revisión y que volver a confirmar la misma vista previa devuelve el mismo folio. Prueba una cuenta sin acceso y comprueba que el interruptor de escritura deja disponibles las consultas. Compara una consulta de seguimiento entre obras con sus descargas Excel y PDF.
-5. Conserva la cuenta principal en `OGC_MCP_PILOT_CLERK_ID`. Para añadir cuentas de consulta, verifica que estén vinculadas a Clerk en OGC y agrega sus IDs en `OGC_MCP_READ_CLERK_IDS` en Convex y Vercel. Las cuentas adicionales consultan las obras y los módulos que tienen autorizados en OGC. La captura queda reservada a la cuenta principal. Para suspender el piloto completo establece `OGC_MCP_ENABLED=false` en Convex. Busca `ogc_mcp_consulta` en Vercel para ver herramienta, resultado y duración. Los rechazos de OAuth se registran como `ogc_mcp_peticion` y se pueden localizar con el ID del encabezado `X-OGC-Diagnostic-Id`.
+5. Conserva la cuenta principal en `OGC_MCP_PILOT_CLERK_ID` de Convex. Para añadir cuentas de consulta, verifica que estén vinculadas a Clerk en OGC y agrega sus IDs a `OGC_MCP_READ_CLERK_IDS` de Convex. Para revocar una cuenta de consulta, retira su ID de esa lista. Claude puede conservar herramientas en caché hasta que se actualice la lista, y Convex comprueba los permisos en cada llamada.
 
 Después de cambiar herramientas o parámetros, abre **Plugins → Tus plugins** en Claude. En las acciones del conector elige **Actualizar lista de herramientas** y valida el cambio en una conversación nueva. Una conversación anterior puede conservar los parámetros que se cargaron al inicio.
+
+## Publicación y recuperación en producción
+
+1. Comprueba cuál es el despliegue de Convex usado por el dashboard publicado y qué despliegue de Vercel sirve el dominio público del conector. Guarda la referencia del despliegue de Vercel para una eventual reversión.
+2. Mantén `MCP_REQUISICIONES_WRITE_OAUTH=true` en **Production** del proyecto Vercel del conector. Convex decide si la captura está disponible mediante `OGC_MCP_REQUISICIONES_WRITE_ENABLED`.
+3. Publica Convex primero y el conector de Vercel después. Desde `integrations/mcp`, ejecuta `npm run check:deployment -- https://ogc-dashboard-mcp-staging.vercel.app/mcp`. Comprueba en Claude la conexión y una consulta de lectura con cada perfil. La cuenta principal debe ver captura si otorgó el consentimiento. La cuenta de consulta debe recibir `sin_permiso` para captura.
+4. Para pausar solo la captura, establece `OGC_MCP_REQUISICIONES_WRITE_ENABLED=false`; para detener toda la integración, establece `OGC_MCP_ENABLED=false` en Convex. Si una publicación falla, restaura primero el despliegue anterior del conector. Conserva sus variables de acceso en Vercel mientras sea una opción de reversión y comprueba que coincidan con Convex antes de restaurarlo.
+
+## Diagnóstico
+
+Busca la referencia que devuelve Claude o `X-OGC-Diagnostic-Id` en Vercel y Convex. Los eventos `ogc_mcp_peticion`, `ogc_mcp_capacidad`, `ogc_mcp_consulta` y `ogc_mcp_convex` separan autenticación, acceso, ejecución y respuesta del backend. Los registros incluyen estado y duración de las consultas, con los datos de obra y las credenciales excluidos.
+
+Si Claude pide terminar la conexión en el navegador, completa la autorización allí y vuelve al chat. Si informa que la sesión expiró, vuelve a conectar desde Claude y pide verificar la conexión con OGC. Un error `no_disponible` incluye un código de servicio y una referencia de soporte. Para una confirmación de requisición con resultado incierto, usa **Consultar resultado** de la tarjeta original y verifica su folio en OGC.

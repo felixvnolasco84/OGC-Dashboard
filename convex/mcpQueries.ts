@@ -125,6 +125,7 @@ export const read = internalQuery({
     if (!account) return forbidden;
     const user = withComputedPermissions(account);
     if (consulta.herramienta === "verificar_conexion") {
+      if (!consulta.clientId || consulta.clientId !== process.env.MCP_CLERK_CLIENT_ID) return forbidden;
       const activa = consulta.captura_anunciada && enabledFor(actor, consulta.clientId);
       const captura = !canWriteMcpPilot(actor) || !canCreateRequisicion(user.role) ? "sin_permiso" : !activa ? "pausada"
         : consulta.captura_autorizada ? "autorizada" : "requiere_autorizacion";

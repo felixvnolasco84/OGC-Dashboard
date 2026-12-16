@@ -286,13 +286,16 @@ export const settings = query({
   args: {},
   handler: async ctx => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity || !canReadMcpPilot(identity.subject)
-        || !await getUserByClerkId(ctx, identity.subject)) return { status: "sin_acceso" } as const;
+    if (!identity || !canReadMcpPilot(identity.subject)) return { status: "sin_acceso" } as const;
+    const account = await getUserByClerkId(ctx, identity.subject);
+    if (!account) return { status: "sin_acceso" } as const;
     const clientId = process.env.MCP_CLERK_CLIENT_ID;
     const url = process.env.MCP_RESOURCE_URL;
     if (!url || !/^https:\/\/[^/?#@]+\/mcp$/.test(url) || !clientId || process.env.OGC_MCP_ENABLED !== "true") {
       return { status: "no_disponible" } as const;
     }
-    return { status: "ok", url, clientId, captura: enabledFor(identity.subject, clientId) } as const;
+    const canCapture = canWriteMcpPilot(identity.subject) && canCreateRequisicion(withComputedPermissions(account).role);
+    const estadoCaptura = !canCapture ? "sin_permiso" : enabledFor(identity.subject, clientId) ? "habilitada" : "pausada";
+    return { status: "ok", url, clientId, captura: estadoCaptura === "habilitada", estadoCaptura } as const;
   },
 });

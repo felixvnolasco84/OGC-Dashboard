@@ -69,8 +69,12 @@ describe("OGC MCP read gateway", () => {
     expect((await call({ ...query, actor: "user_other" })).status).toBe(400);
     expect((await call({ ...query, limite: 51 })).status).toBe(400);
     expect((await call({ herramienta: "crear_requisicion" })).status).toBe(400);
+    const diagnosticId = "74d6a6a2-f955-465b-a2ef-aaa25cdb22c8";
+    const request = signed(query);
+    request.headers["X-OGC-Diagnostic-Id"] = diagnosticId;
+    expect((await t.fetch(route, request)).headers.get("X-OGC-Diagnostic-Id")).toBe(diagnosticId);
     vi.stubEnv("OGC_MCP_ENABLED", "false");
-    expect((await call(query)).status).toBe(503);
+    expect(await call(query)).toMatchObject({ status: 503, body: { codigo: "servicio_pausado" } });
   });
 
   it("searches only visible works, preserves ambiguous matches, and paginates", async () => {
@@ -105,6 +109,7 @@ describe("OGC MCP read gateway", () => {
 
     const connection = { herramienta: "verificar_conexion", clientId, captura_anunciada: true, captura_autorizada: true };
     expect((await call(connection, observer)).body).toMatchObject({ consultas: "autorizadas", captura: "sin_permiso" });
+    expect((await call({ ...connection, clientId: "other_client" }, observer)).status).toBe(403);
     expect((await call(connection)).body.captura).toBe("autorizada");
     expect(await t.withIdentity({ subject: observer.actor }).query(api.mcpRequisitions.settings)).toMatchObject({ status: "ok", captura: false });
 

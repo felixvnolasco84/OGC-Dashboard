@@ -208,7 +208,13 @@ export const requisitionCard = String.raw`<!doctype html>
       const reply = await request("tools/call", { name: tool[command], arguments: current });
       if (draft !== current) return;
       const result = reply?.structuredContent;
-      if (!result || result.estado === "no_disponible") throw new Error("Resultado sin confirmar");
+      if (!result || result.estado === "no_disponible") {
+        const reference = typeof result?.diagnostico === "string" ? " Referencia de soporte: " + result.diagnostico : "";
+        status.textContent = "Consulta el resultado desde esta tarjeta para verificar si OGC asignó un folio." + reference;
+        mode = "estado";
+        updateActions();
+        return;
+      }
       if (result?.estado === "creada") {
         draft = undefined;
         showLink(result.url);

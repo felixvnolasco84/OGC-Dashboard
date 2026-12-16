@@ -1,10 +1,12 @@
 import { isClerkAuthInfo, requireAdditionalScopes } from "@clerk/mcp-tools/next";
 import type { AuthInfo } from "@modelcontextprotocol/server";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
-import { queryOgc, resultSchema } from "./bridge.ts";
+import { queryOgc, resultSchema, type BridgeContext } from "./bridge.ts";
 import { requisitionWriteScope, writeOAuthEnabled } from "./config.ts";
-import { canReadMcpPilot, canWriteMcpPilot } from "./pilot-access.ts";
+import { isServiceCode, serviceFailure } from "./diagnostics.ts";
 import { requisitionCard, requisitionCardUri, uiMimeType } from "./requisition-card.ts";
 
 const paging = {
@@ -114,9 +116,15 @@ const writeDefinitions = {
 
 export function authorizedActor(auth: AuthInfo | undefined) {
   const clientId = process.env.MCP_CLERK_CLIENT_ID;
-  if (!clientId || !isClerkAuthInfo(auth) || auth.clientId !== clientId || !canReadMcpPilot(auth.extra.userId)) return null;
+  if (!clientId || !isClerkAuthInfo(auth) || auth.clientId !== clientId || !auth.scopes.includes("ogc:read")) return null;
   return auth.extra.userId;
 }
+
+const connectionSchema = z.object({
+  estado: z.literal("ok"), consultas: z.literal("autorizadas"),
+  captura: z.enum(["autorizada", "requiere_autorizacion", "pausada", "sin_permiso"]), url: z.string(),
+});
+const requestContext = new AsyncLocalStorage<BridgeContext & { connection: z.infer<typeof connectionSchema> }>();
 
 const createOgcHandler = (capture: boolean) => createMcpHandler(server => {
   const register = (herramienta: string, definition: (typeof definitions)[keyof typeof definitions] | (typeof writeDefinitions)[keyof typeof writeDefinitions], write = false) => {
@@ -127,30 +135,32 @@ const createOgcHandler = (capture: boolean) => createMcpHandler(server => {
       ...(write ? { scopeChallenge: requireAdditionalScopes("ogc:read", requisitionWriteScope) } : {}),
     }, async (args, context) => {
       const started = performance.now();
+      const bridge = requestContext.getStore();
       let result: z.infer<typeof resultSchema>;
       try {
         const auth = context.http?.authInfo;
         const actor = authorizedActor(auth);
-        if (!actor || (write && (!canWriteMcpPilot(actor) || !auth?.clientId || !auth.scopes.includes(requisitionWriteScope)))) {
+        if (!bridge) {
+          result = serviceFailure("servicio_indisponible");
+        } else if (!actor || (write && (bridge.connection.captura !== "autorizada" || !auth?.clientId || !auth.scopes.includes(requisitionWriteScope)))) {
           result = { estado: "sin_acceso", mensaje: write
             ? "Vuelve a autorizar OGC Dashboard en Claude para permitir la captura."
             : "Esta cuenta no está habilitada para el piloto de OGC." };
-        } else if (herramienta === "verificar_conexion" && auth?.clientId) {
-          result = await queryOgc(actor, {
-            herramienta, clientId: auth.clientId, captura_anunciada: capture,
-            captura_autorizada: auth.scopes.includes(requisitionWriteScope),
-          });
+        } else if (herramienta === "verificar_conexion") {
+          result = bridge.connection;
         } else {
           const verified = write && auth?.clientId ? { clientId: auth.clientId, scopes: auth.scopes } : undefined;
-          result = await queryOgc(actor, { ...args, herramienta }, verified);
+          result = await queryOgc(actor, { ...args, herramienta }, bridge, verified);
         }
       } catch {
-        result = { estado: "no_disponible", mensaje: "OGC no pudo completar la consulta. Intenta de nuevo en unos momentos." };
+        result = serviceFailure("servicio_indisponible", bridge?.diagnosticId);
       }
-      console.info(JSON.stringify({ evento: "ogc_mcp_consulta", herramienta, resultado: result.estado, duracion_ms: Math.round(performance.now() - started) }));
+      console.info(JSON.stringify({ evento: "ogc_mcp_consulta", diagnostico: bridge?.diagnosticId, herramienta,
+        resultado: result.estado, codigo: result.codigo, duracion_ms: Math.round(performance.now() - started) }));
       const { clave, ...visible } = result;
       const message = typeof visible.mensaje === "string"
         ? visible.mensaje + (typeof visible.url === "string" ? `\n${visible.url}` : "")
+          + (typeof visible.diagnostico === "string" ? `\nReferencia de soporte: ${visible.diagnostico}` : "")
         : JSON.stringify(visible);
       return {
         structuredContent: visible,
@@ -179,8 +189,24 @@ const createOgcHandler = (capture: boolean) => createMcpHandler(server => {
 const readHandler = createOgcHandler(false);
 const captureHandler = createOgcHandler(true);
 
-export function ogcHandler(request: Request & { auth?: AuthInfo }) {
+export async function ogcHandler(request: Request & { auth?: AuthInfo }, context: BridgeContext = { diagnosticId: randomUUID(), deadline: Date.now() + 10_000 }) {
   const actor = authorizedActor(request.auth);
-  if (!actor) return Response.json({ error: "access_denied" }, { status: 403 });
-  return (writeOAuthEnabled() && canWriteMcpPilot(actor) ? captureHandler : readHandler)(request);
+  const auth = request.auth;
+  if (!actor || !auth?.clientId) return Response.json({ error: "access_denied", codigo: "sin_acceso", diagnostico: context.diagnosticId }, { status: 403 });
+  const capture = writeOAuthEnabled();
+  const started = performance.now();
+  const result = await queryOgc(actor, {
+    herramienta: "verificar_conexion", clientId: auth.clientId, captura_anunciada: capture,
+    captura_autorizada: auth.scopes.includes(requisitionWriteScope),
+  }, context);
+  console.info(JSON.stringify({ evento: "ogc_mcp_capacidad", diagnostico: context.diagnosticId,
+    resultado: result.estado, codigo: result.codigo, duracion_ms: Math.round(performance.now() - started) }));
+  if (result.estado === "sin_acceso") return Response.json({ error: "access_denied", codigo: "sin_acceso", diagnostico: context.diagnosticId }, { status: 403 });
+  const connection = connectionSchema.safeParse(result);
+  if (!connection.success) {
+    const failure = serviceFailure(isServiceCode(result.codigo) ? result.codigo : "servicio_indisponible", context.diagnosticId);
+    return Response.json({ error: "server_unavailable", ...failure }, { status: 503 });
+  }
+  const handler = capture && ["autorizada", "requiere_autorizacion"].includes(connection.data.captura) ? captureHandler : readHandler;
+  return requestContext.run({ ...context, connection: connection.data }, () => handler(request));
 }
