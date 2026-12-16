@@ -7,6 +7,7 @@ import {
   getProfitabilitySummaryDef,
   getByIdDef,
 } from "./domains/desarrollos/pnlQueries";
+import { getControlSummaryDef } from "./domains/desarrollos/controlSummaryQuery";
 import {
   createDef,
   previewFeeImpactDef,
@@ -24,6 +25,7 @@ export const getAll = query(getAllHandler);
 export const getAllWithMetrics = query(getAllWithMetricsHandler);
 export const getPnlSummary = query(getPnlSummaryDef);
 export const getProfitabilitySummary = query(getProfitabilitySummaryDef);
+export const getControlSummary = query(getControlSummaryDef);
 export const getById = query(getByIdDef);
 export const create = mutation(createDef);
 export const previewFeeImpact = query(previewFeeImpactDef);

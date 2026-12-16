@@ -790,7 +790,7 @@ export const pnlQueryArgs = {
     locationKey: v.optional(v.string()),
 };
 
-export const getPnlLocationScope = async (ctx: QueryCtx, locationKey?: string) => {
+export const getPnlLocationProjects = async (ctx: QueryCtx, locationKey?: string) => {
     const accessibleProjects = await getUserDesarrollos(ctx);
     if (
         locationKey &&
@@ -803,6 +803,12 @@ export const getPnlLocationScope = async (ctx: QueryCtx, locationKey?: string) =
     const projects = locationKey
         ? accessibleProjects.filter((project) => matchesProjectLocation(project.ubicacion, locationKey))
         : accessibleProjects;
+
+    return { accessibleProjects, projects };
+};
+
+export const getPnlLocationScope = async (ctx: QueryCtx, locationKey?: string) => {
+    const { accessibleProjects, projects } = await getPnlLocationProjects(ctx, locationKey);
     const accessibleMovements = await getAccessibleOgcMovements(ctx, accessibleProjects);
 
     if (!locationKey) {

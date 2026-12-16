@@ -39,6 +39,7 @@ export default defineConfig({
       "convex/reportingRules.test.mjs",
       "convex/reportProgram.test.mjs",
       "convex/pnl.test.mjs",
+      "convex/controlSummary.test.mjs",
       "convex/projectFeeImpact.test.mjs",
       "convex/presupuesto.test.mjs",
       "convex/paymentHierarchy.test.mjs",

@@ -101,6 +101,13 @@ try {
     await expect(page.getByText("Margen bruto total OGC", { exact: true })).toBeVisible();
     assert.equal(await page.evaluate(() => window.pnlFixtureQueries.length), beforeProfitability);
 
+    await page.getByRole("button", { name: "Control", exact: true }).click();
+    await expect(page.getByText("Presupuesto aprobado", { exact: true })).toBeVisible();
+    await expect(page.getByText("Avance físico real", { exact: true })).toBeVisible();
+    await expect(page.getByText("Gasto Proyectado", { exact: true })).toBeVisible();
+    await expect(page.getByText("Gasto Real", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "TOP 5 PARTIDAS CON MAYOR VARIANZA", exact: true })).toBeVisible();
+
     await page.evaluate(() => window.feeFixtureChange({ reportLoading: "pnl" }));
     await page.getByRole("button", { name: "P&L Mensual", exact: true }).click();
     await expect(page.getByText("Cargando datos...", { exact: true })).toBeVisible();
@@ -231,7 +238,7 @@ try {
     const tools = page.getByRole("button", { name: "Herramientas de P&L", exact: true });
     const location = page.getByRole("combobox", { name: "Filtrar Profit & Loss por ubicación", exact: true });
     await expect(location).toHaveText("Los Cabos");
-    for (const name of ["P&L Mensual", "Work in progress", "Project profitability", "Cargar movimientos"]) {
+    for (const name of ["P&L Mensual", "Work in progress", "Project profitability", "Control", "Cargar movimientos"]) {
       await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

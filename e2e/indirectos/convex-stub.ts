@@ -20,6 +20,43 @@ const monthlyOgcMovements = { "2026-10": { honorarios: 15000, indirectos: 10000,
 const totals = { honorarios: 15000, indirectos: 10000, indirectosLegacyCosto: 0, costosRealesIndirectos: 7000, saldoIndirectos: 3000, ingresosOgc: 25000, costosOgc: 7000, costosEstructuraOgc: 7000, costosEstructuraMasIndirectos: 7000, ebitda: 18000, ebitdaMargin: .72, margen: 18000, margenPercent: .72, estructuraPercent: .28, structureBreakdown, activeProjects: 1, currentMonthMargen: 18000, currentMonthIngresos: 25000, currentMonthCostos: 7000, currentMonthMargenPercent: .72, wip: { presupuesto: 200000, costoReal: 125000, pagado: 150000, saldo: 25000, ejecutadoPercent: .625, backlogPendiente: 75000 } };
 const pnl = { totals, monthlyOgcMovements, structureGroups: [{ key: "indirectos_reales", label: "COSTOS REALES DE INDIRECTOS" }], period: { year: 2026, cutoffMonth: 10, currentMonthKey: "2026-10" } };
 const profitability = { ...pnl, projects: [{ ...project, id: "project", ...totals, wip: { ...totals.wip, avance: .5, valorGanado: 100000, restante: 75000, eac: 250000, varianza: -50000, cpi: .8, ingresosBreakdown: [], runway: 4, averageMonthlyExpense: 100000 } }] };
+const controlSummary = {
+  projectCount: 1,
+  currency: "MXN",
+  budget: {
+    presupuestoAprobado: 255600,
+    gastoTotal: 125000,
+    porGastar: 130600,
+    indirectosMonto: 10000,
+    honorariosMonto: 15000,
+  },
+  earnedValue: {
+    approvedBudget: 255600,
+    physicalProgressPercent: 50,
+    earnedValue: 127800,
+    actualCost: 125000,
+    cpi: 127800 / 125000,
+    eac: 255600 / (127800 / 125000),
+  },
+  progressChartData: [
+    { date: "2026-09-15", gastoTotal: 50000 },
+    { date: "2026-10-15", gastoTotal: 125000 },
+  ],
+  projectedSeries: [
+    { date: "2026-09-15", amount: 60000 },
+    { date: "2026-10-15", amount: 140000 },
+  ],
+  topVariancePartidas: [
+    {
+      id: "obra",
+      partida: "OBRA",
+      presupuesto: 200000,
+      pagado: 100000,
+      varianza: -100000,
+      avance: 50,
+    },
+  ],
+};
 const profitabilityFixes = new URLSearchParams(location.search).get("reportScenario") === "profitabilityFixes";
 const toolsScenario = new URLSearchParams(location.search).get("reportScenario") === "tools";
 const importedCostsScenario = new URLSearchParams(location.search).get("reportScenario") === "importedCosts";
@@ -179,6 +216,11 @@ function queryResult(name: string, args?: unknown): unknown {
     reportQueries.push(name);
     reportQueryArgs.push({ name, args });
     return reportLoading === "profitability" ? undefined : profitabilityFixes ? correctedProfitability : profitability;
+  }
+  if (name === "desarrollos:getControlSummary") {
+    reportQueries.push(name);
+    reportQueryArgs.push({ name, args });
+    return reportLoading === "control" ? undefined : controlSummary;
   }
   if (name === "ogc_movimientos:getAll") {
     ledgerQueries.push(name);

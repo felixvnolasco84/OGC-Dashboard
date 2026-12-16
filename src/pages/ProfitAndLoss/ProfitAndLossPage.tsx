@@ -58,6 +58,8 @@ import {
   MONTH_LABELS,
   PNL_TABS,
   TAX_SETTINGS_STORAGE_KEY,
+  type ControlQueryParams,
+  type ControlSummary,
   type DesarrolloOption,
   type OgcLedgerMovement,
   type PnlQueryParams,
@@ -66,11 +68,12 @@ import {
   type ProfitabilitySummary,
   type TaxSettings,
 } from "./pnlTypes";
+import { ControlTabView } from "./ControlTabView";
 import { ProjectProfitabilityView } from "./ProjectProfitabilityView";
 import { WorkInProgressView } from "./WorkInProgressView";
 import { toast } from "sonner";
 
-const PNL_TAB_IDS = ["pnl", "wip", "profitability"] as const;
+const PNL_TAB_IDS = ["pnl", "wip", "profitability", "control"] as const;
 
 export default function ProfitAndLossPage() {
   const { searchParams, updateParams } = useUrlSearchParamsSync();
@@ -126,6 +129,16 @@ export default function ProfitAndLossPage() {
     }),
     [periodYear, cutoffMonth, usdToMxn, eurToMxn, locationFilter],
   );
+  const controlQueryParams = useMemo<ControlQueryParams>(
+    () => ({
+      usdToMxn,
+      eurToMxn,
+      ...(locationFilter === ALL_PROJECT_LOCATIONS
+        ? {}
+        : { locationKey: locationFilter }),
+    }),
+    [usdToMxn, eurToMxn, locationFilter],
+  );
   const ogcExchangeRates = useMemo(
     () => ({ USD: usdToMxn, EUR: eurToMxn }),
     [usdToMxn, eurToMxn],
@@ -137,12 +150,20 @@ export default function ProfitAndLossPage() {
   ) as PnlSummary | undefined;
   const profitabilitySummary = useQuery(
     api.desarrollos.getProfitabilitySummary,
-    activeTab === "pnl" ? "skip" : pnlQueryParams,
+    activeTab === "wip" || activeTab === "profitability" ? pnlQueryParams : "skip",
   ) as ProfitabilitySummary | undefined;
+  const controlSummary = useQuery(
+    api.desarrollos.getControlSummary,
+    activeTab === "control" ? controlQueryParams : "skip",
+  ) as ControlSummary | undefined;
   const prepareLedger = useBackgroundReady(
     proyectos !== undefined &&
       projectLocations !== undefined &&
-      (activeTab === "pnl" ? pnlSummary !== undefined : profitabilitySummary !== undefined),
+      (activeTab === "pnl"
+        ? pnlSummary !== undefined
+        : activeTab === "control"
+          ? controlSummary !== undefined
+          : profitabilitySummary !== undefined),
   );
   const ogcMovements = useQuery(
     api.ogc_movimientos.getAll,
@@ -416,6 +437,12 @@ export default function ProfitAndLossPage() {
                 />
               </div>
             </>
+          )
+        ) : activeTab === "control" ? (
+          controlSummary === undefined ? (
+            <p className="py-12 text-muted-foreground">Cargando datos...</p>
+          ) : (
+            <ControlTabView summary={controlSummary} />
           )
         ) : profitabilitySummary === undefined ? (
           <p className="py-12 text-muted-foreground">Cargando datos...</p>

@@ -21,9 +21,16 @@ interface ChartDataPoint {
     avanceReal?: number;
 }
 
+interface ProjectedSeriesPoint {
+    date: string;
+    amount: number;
+}
+
 interface ProgressChartProps {
     data: ChartDataPoint[];
     proyectoId?: Id<"desarrollos"> | Id<"sales_projects">;
+    projectedSeries?: ProjectedSeriesPoint[];
+    emptyProjectedMessage?: string;
     height?: number;
     selectedPeriodo?: string; // "Diario", "Semanal", "Mensual"
     selectedRangoFecha?: string; // "Ultimos 7 dias", "Ultimos 30 dias", etc.
@@ -48,6 +55,8 @@ const toSafeId = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "-");
 export default function ProgressChart({
     data,
     proyectoId,
+    projectedSeries,
+    emptyProjectedMessage = "No hay totales semanales proyectados cargados para las obras seleccionadas.",
     height = 320,
     selectedPeriodo = "Diario",
     selectedRangoFecha = "Ultimos 30 dias",
@@ -58,17 +67,22 @@ export default function ProgressChart({
     const projectedGradientId = `${gradientIdPrefix}-projected`;
     const realGradientId = `${gradientIdPrefix}-real`;
     const showFutureProjections = !isSalesProject && selectedRangoFecha === "Todo el tiempo";
+    const usesExternalProjectedSeries = projectedSeries !== undefined;
 
     // Query weekly projected totals if proyectoId is provided (only for regular projects)
     const projectedData = useQuery(
         api.weekly_projected_totals.getCumulativeTotals,
-        proyectoId && !isSalesProject ? { proyecto: proyectoId as Id<"desarrollos"> } : "skip"
+        proyectoId && !isSalesProject && !usesExternalProjectedSeries
+            ? { proyecto: proyectoId as Id<"desarrollos"> }
+            : "skip"
     );
 
     // Query weekly avance real data (only for regular projects)
     const weeklyAvanceData = useQuery(
         api.weekly_avance_real.getByProyecto,
-        proyectoId && !isSalesProject ? { proyecto: proyectoId as Id<"desarrollos"> } : "skip"
+        proyectoId && !isSalesProject && !usesExternalProjectedSeries
+            ? { proyecto: proyectoId as Id<"desarrollos"> }
+            : "skip"
     );
 
     // Query project info for modal
@@ -115,9 +129,10 @@ export default function ProgressChart({
     // Use real data if available, otherwise check for projected data, finally fall back to mock
     const rawData = React.useMemo(() => {
         if (data.length > 0) return data;
+        if (projectedSeries && projectedSeries.length > 0) return [];
         if (projectedData && projectedData.length > 0) return [];
         return [];
-    }, [data, projectedData]);
+    }, [data, projectedData, projectedSeries]);
 
     // Helper to parse date string to Date object
     const parseDateFromLabel = (dateLabel: string | undefined): Date => {
@@ -148,10 +163,15 @@ export default function ProgressChart({
         //     });
         // }
 
-        const projections = (projectedData ?? []).flatMap((projection) => {
-            const date = excelSerialToIsoDate(projection.week_date);
-            return date ? [{ date, amount: projection.cumulative_total }] : [];
-        });
+        const projections = usesExternalProjectedSeries
+            ? (projectedSeries ?? []).flatMap((projection) => {
+                const date = parseProjectDate(projection.date);
+                return date ? [{ date, amount: projection.amount }] : [];
+            })
+            : (projectedData ?? []).flatMap((projection) => {
+                const date = excelSerialToIsoDate(projection.week_date);
+                return date ? [{ date, amount: projection.cumulative_total }] : [];
+            });
 
         // Carry both balances forward before any display filters or chart-only points are applied.
         const spendingByDate = new Map<string, { real: number; projected: number | null }>();
@@ -242,7 +262,7 @@ export default function ProgressChart({
             return true;
         });
         return { chartData, spendingByDate };
-    }, [rawData, projectedData, weeklyAvanceData, selectedPeriodo, getDateRangeFilter, isSalesProject, showFutureProjections]);
+    }, [rawData, projectedData, projectedSeries, usesExternalProjectedSeries, weeklyAvanceData, selectedPeriodo, getDateRangeFilter, isSalesProject, showFutureProjections]);
 
     // Transform data for react-charts format
     const transformedDataWithOrder = React.useMemo(() => {
@@ -502,9 +522,14 @@ export default function ProgressChart({
             )} */}
 
             {/* Info message when no projected data */}
-            {proyectoId && (!projectedData || projectedData.length === 0) && (
+            {proyectoId && !usesExternalProjectedSeries && (!projectedData || projectedData.length === 0) && (
                 <div className="absolute top-12 left-1/2 transform -translate-x-1/2 z-40 px-4 py-2 bg-warning-muted border border-warning-border rounded-md text-xs text-warning">
                     ℹ️ No hay totales semanales proyectados cargados. Carga los datos desde la página de Admin.
+                </div>
+            )}
+            {usesExternalProjectedSeries && projectedSeries.length === 0 && data.length > 0 && (
+                <div className="absolute top-12 left-1/2 transform -translate-x-1/2 z-40 px-4 py-2 bg-warning-muted border border-warning-border rounded-md text-xs text-warning">
+                    ℹ️ {emptyProjectedMessage}
                 </div>
             )}
 

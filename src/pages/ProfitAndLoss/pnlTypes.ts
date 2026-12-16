@@ -1,7 +1,8 @@
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { OgcInvoiceProof } from "@/lib/ogcInvoiceEvidence";
+import type { TopVariancePartida } from "@/components/Charts/TopVariancePartidasTable";
 
-export type PnlTab = "pnl" | "wip" | "profitability";
+export type PnlTab = "pnl" | "wip" | "profitability" | "control";
 export type PnlRowType = "section" | "line" | "subtotal" | "metric";
 
 export type PnlMonth = {
@@ -150,6 +151,41 @@ export type PnlQueryParams = {
   locationKey?: string;
 };
 
+export type ControlQueryParams = {
+  usdToMxn: number;
+  eurToMxn: number;
+  locationKey?: string;
+};
+
+export type ControlSummary = {
+  projectCount: number;
+  currency: string;
+  budget: {
+    presupuestoAprobado: number;
+    gastoTotal: number;
+    porGastar: number;
+    indirectosMonto: number;
+    honorariosMonto: number;
+  };
+  earnedValue: {
+    approvedBudget: number;
+    physicalProgressPercent: number;
+    earnedValue: number;
+    actualCost: number;
+    cpi: number | null;
+    eac: number | null;
+  };
+  progressChartData: Array<{
+    date: string;
+    gastoTotal: number;
+  }>;
+  projectedSeries: Array<{
+    date: string;
+    amount: number;
+  }>;
+  topVariancePartidas: TopVariancePartida[];
+};
+
 export type ProfitabilitySummary = {
   projects: ProfitabilityProject[];
   unassignedOgc?: {
@@ -248,6 +284,7 @@ export const PNL_TABS: Array<{ id: PnlTab; label: string }> = [
   { id: "pnl", label: "P&L Mensual" },
   { id: "wip", label: "Work in progress" },
   { id: "profitability", label: "Project profitability" },
+  { id: "control", label: "Control" },
 ];
 
 export const MONTH_LABELS = [

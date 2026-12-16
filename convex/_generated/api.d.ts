@@ -46,6 +46,7 @@ import type * as domains_assistant_invoiceTools from "../domains/assistant/invoi
 import type * as domains_assistant_promptsAndLlm from "../domains/assistant/promptsAndLlm.js";
 import type * as domains_assistant_queriesAndState from "../domains/assistant/queriesAndState.js";
 import type * as domains_assistant_toolExecutor from "../domains/assistant/toolExecutor.js";
+import type * as domains_desarrollos_controlSummaryQuery from "../domains/desarrollos/controlSummaryQuery.js";
 import type * as domains_desarrollos_mutations from "../domains/desarrollos/mutations.js";
 import type * as domains_desarrollos_pnlHelpers from "../domains/desarrollos/pnlHelpers.js";
 import type * as domains_desarrollos_pnlQueries from "../domains/desarrollos/pnlQueries.js";
@@ -250,6 +251,7 @@ declare const fullApi: ApiFromModules<{
   "domains/assistant/promptsAndLlm": typeof domains_assistant_promptsAndLlm;
   "domains/assistant/queriesAndState": typeof domains_assistant_queriesAndState;
   "domains/assistant/toolExecutor": typeof domains_assistant_toolExecutor;
+  "domains/desarrollos/controlSummaryQuery": typeof domains_desarrollos_controlSummaryQuery;
   "domains/desarrollos/mutations": typeof domains_desarrollos_mutations;
   "domains/desarrollos/pnlHelpers": typeof domains_desarrollos_pnlHelpers;
   "domains/desarrollos/pnlQueries": typeof domains_desarrollos_pnlQueries;
