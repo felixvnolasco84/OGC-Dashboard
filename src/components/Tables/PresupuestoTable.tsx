@@ -321,7 +321,7 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
           <TableHeader variant="budget">
             <TableRow variant="budget">
 
-              <TableHead variant="budget">
+              <TableHead variant="budget" className={styles.conceptColumn}>
                 Partida - Familia - Subpartida
               </TableHead>
               {/* <TableHead
@@ -400,12 +400,10 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                         )}
                         <span
                           className={cn(
-                            "min-w-0 [overflow-wrap:anywhere]",
+                            styles.rowName,
                             item.level > 0 ? "text-muted-foreground" : "font-normal text-foreground",
-                            item.level === 1 && "lg:max-w-48",
-                            item.level === 2 && "line-clamp-2 w-0 flex-1",
                           )}
-                          title={item.level === 2 ? item.displayName : undefined}
+                          title={item.displayName}
                         >
                           {item.displayName}
                         </span>
@@ -430,7 +428,7 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                       {formatCurrency(item.presupuestoOriginal, defaultCurrency)}
                     </TableCell>
                     <TableCell variant="budget">
-                      <div className="flex flex-col gap-1.5 text-left lg:gap-2">
+                      <div className="flex flex-col gap-1.5 text-left lg:gap-1">
                         <span>{formatCurrency(item.presupuestoAprobado, defaultCurrency)}</span>
                         {!approvedDiff.isEqual && (
                           <Badge
@@ -442,7 +440,7 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                       </div>
                     </TableCell>
                     <TableCell variant="budget">
-                      <div className="flex flex-col gap-1.5 text-left lg:gap-2">
+                      <div className="flex flex-col gap-1.5 text-left lg:gap-1">
                         {/* For Honorarios level 0 items, show honorarios_monto from proyecto in pagado column */}
                         {item.level === 0 && (isHonorariosItem(item.nombre) || Boolean(proyecto?.fee_concepts?.find(c => c.concepto === "honorarios")?.partida_id && item.originalDoc?._id === proyecto.fee_concepts.find(c => c.concepto === "honorarios")!.partida_id)) && proyecto?.honorarios_monto !== undefined ? (
                           <>

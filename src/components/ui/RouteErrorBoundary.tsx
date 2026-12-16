@@ -2,6 +2,8 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+const moduleLoadError = /^(failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|unable to preload CSS for)/i;
+
 interface RouteErrorBoundaryProps {
   children: ReactNode;
   resetKey?: string;
@@ -44,6 +46,10 @@ export class RouteErrorBoundary extends Component<
     this.setState({ hasError: false, error: null });
   };
 
+  handleReload = () => {
+    window.location.reload();
+  };
+
   handleGoHome = () => {
     this.setState({ hasError: false, error: null });
     if (this.props.onNavigateHome) {
@@ -55,6 +61,9 @@ export class RouteErrorBoundary extends Component<
 
   render() {
     if (this.state.hasError) {
+      const errorMessage = this.state.error?.message;
+      const needsReload = moduleLoadError.test(errorMessage ?? "");
+
       return (
         <div
           role="alert"
@@ -68,11 +77,13 @@ export class RouteErrorBoundary extends Component<
                   No se pudo mostrar esta vista
                 </h1>
                 <p className="mt-1.5 text-sm text-muted-foreground">
-                  Ocurrió un error inesperado al cargar esta ruta. Puedes reintentar o volver al inicio.
+                  {needsReload
+                    ? "No se pudieron descargar los archivos de esta vista. Recarga la página para volver a intentarlo."
+                    : "Ocurrió un error inesperado al cargar esta ruta. Puedes reintentar o volver al inicio."}
                 </p>
-                {this.state.error?.message && (
+                {errorMessage && (
                   <pre className="mt-3 max-h-32 overflow-auto border border-border bg-card p-3 text-xs text-destructive whitespace-pre-wrap break-words">
-                    {this.state.error.message}
+                    {errorMessage}
                   </pre>
                 )}
               </div>
@@ -81,9 +92,9 @@ export class RouteErrorBoundary extends Component<
               <Button type="button" variant="outline" onClick={this.handleGoHome}>
                 Ir al inicio
               </Button>
-              <Button type="button" onClick={this.handleRetry}>
+              <Button type="button" onClick={needsReload ? this.handleReload : this.handleRetry}>
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                Reintentar
+                {needsReload ? "Recargar página" : "Reintentar"}
               </Button>
             </div>
           </div>

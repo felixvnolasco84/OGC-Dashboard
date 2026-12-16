@@ -30,8 +30,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         globPatterns: ["index.html", "assets/*.{css,woff2}", "OGC-LOGO.svg", "logo.png"],
         manifestTransforms: [offlineAssets.transform],
-        navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//],
+        // Prefer current HTML on navigation. Keep the precached shell for offline startup.
+        navigateFallback: null,
+        directoryIndex: null,
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {
@@ -41,6 +42,12 @@ export default defineConfig({
           {
             urlPattern: /\/api\//,
             handler: "NetworkOnly",
+          },
+          {
+            urlPattern: ({ request, url, sameOrigin }) =>
+              sameOrigin && request.mode === "navigate" && url.pathname !== "/api",
+            handler: "NetworkOnly",
+            options: { precacheFallback: { fallbackURL: "/index.html" } },
           },
           {
             // Hashed optional bundles are immutable. API/auth responses above

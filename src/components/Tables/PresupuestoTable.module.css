@@ -1,5 +1,40 @@
 .rowHeading {
-  padding-inline-start: calc(var(--budget-row-level) * 1.25rem);
+  padding-inline-start: calc(var(--budget-row-level) * 1rem);
+}
+
+.rowHeading > button {
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+.rowName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 1024px) {
+  .table > thead > tr > th,
+  .table > tbody > tr > td {
+    padding: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .table > tbody > tr > td {
+    white-space: nowrap;
+  }
+
+  .conceptColumn {
+    width: 100%;
+    min-width: 16rem;
+  }
+
+  .rowHeading {
+    contain: inline-size;
+  }
 }
 
 @media (max-width: 1023px) {
@@ -42,10 +77,5 @@
     flex-wrap: nowrap;
     padding-inline-start: calc(var(--budget-row-level) * 0.5rem);
     font-size: 1rem;
-  }
-
-  .rowHeading > button {
-    flex-shrink: 0;
-    justify-content: center;
   }
 }
