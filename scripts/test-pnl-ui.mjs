@@ -107,6 +107,23 @@ try {
     await expect(page.getByText("Gasto Proyectado", { exact: true })).toBeVisible();
     await expect(page.getByText("Gasto Real", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "TOP 5 PARTIDAS CON MAYOR VARIANZA", exact: true })).toBeVisible();
+    const programSection = page.getByRole("region", { name: "Programa general resumido", exact: true });
+    await expect(programSection.getByRole("heading", { name: "PROGRAMA GENERAL RESUMIDO", exact: true })).toBeVisible();
+    const activeProgramContainer = width === 390
+      ? programSection.getByLabel("Programa general resumido móvil", { exact: true })
+      : programSection.getByLabel("Cronograma general de obras", { exact: true });
+    await expect(activeProgramContainer.getByText("Obra de prueba", { exact: true }).first()).toBeVisible();
+    await expect(activeProgramContainer.getByText("Obra sin programa", { exact: true }).first()).toBeVisible();
+    await expect(activeProgramContainer.getByText("Sin programa cargado", { exact: true }).first()).toBeVisible();
+    await programSection.getByRole("button", { name: /^Con retraso/ }).click();
+    await expect(activeProgramContainer.getByText("Obra sin programa", { exact: true })).toHaveCount(0);
+    await programSection.getByRole("button", { name: /^Todas/ }).click();
+    await expect(activeProgramContainer.getByText("Obra sin programa", { exact: true }).first()).toBeVisible();
+    const expandControlBtn = width === 390
+      ? activeProgramContainer.getByRole("button", { name: "Expandir partidas de Obra de prueba", exact: true })
+      : activeProgramContainer.getByRole("button", { name: "Expandir Obra de prueba", exact: true });
+    await expandControlBtn.click();
+    await expect(activeProgramContainer.getByText("OBRA", { exact: true }).first()).toBeVisible();
 
     await page.evaluate(() => window.feeFixtureChange({ reportLoading: "pnl" }));
     await page.getByRole("button", { name: "P&L Mensual", exact: true }).click();

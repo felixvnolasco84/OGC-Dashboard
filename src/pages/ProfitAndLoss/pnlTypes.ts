@@ -157,6 +157,58 @@ export type ControlQueryParams = {
   locationKey?: string;
 };
 
+export type ControlProgramStatus =
+  | "no_schedule"
+  | "completed"
+  | "delayed"
+  | "in_progress"
+  | "pending";
+
+export type ControlProgramPartida = {
+  id: string;
+  partida: string;
+  presupuesto: number;
+  pagado: number;
+  fechaInicio: string | null;
+  fechaFin: string | null;
+  extensionFin: string | null;
+  avanceReal: number;
+  financiero: number;
+  isComplete: boolean;
+  isDelayed: boolean;
+  programStatus: ControlProgramStatus;
+};
+
+export type ControlProgramProject = {
+  id: string;
+  nombre: string;
+  status: string;
+  hasSchedule: boolean;
+  fechaInicio: string | null;
+  fechaFin: string | null;
+  extensionFin: string | null;
+  presupuesto: number;
+  pagado: number;
+  avanceReal: number;
+  financiero: number;
+  isComplete: boolean;
+  isDelayed: boolean;
+  delayedPartidasCount: number;
+  totalPartidasCount: number;
+  programStatus: ControlProgramStatus;
+  partidas: ControlProgramPartida[];
+};
+
+export type ControlProgramSummary = {
+  totalProjects: number;
+  projectsWithSchedule: number;
+  projectsWithoutSchedule: number;
+  delayedProjectsCount: number;
+  delayedPartidasCount: number;
+  overallProgressPercent: number;
+  projects: ControlProgramProject[];
+};
+
 export type ControlSummary = {
   projectCount: number;
   currency: string;
@@ -184,6 +236,7 @@ export type ControlSummary = {
     amount: number;
   }>;
   topVariancePartidas: TopVariancePartida[];
+  programaGeneral: ControlProgramSummary;
 };
 
 export type ProfitabilitySummary = {

@@ -21,6 +21,7 @@ function database(input = {}, { documentLimit = Infinity } = {}) {
     weekly_projected_totals: [],
     programa_obra: [],
     programa_obra_detalle: [],
+    programa_obra_activities: [],
     project_locations: [],
     ...input,
     users: [
@@ -254,8 +255,24 @@ describe("getControlSummary", () => {
         },
       ],
       programa_obra: [
-        { _id: "sched-mxn", proyecto: "p-mxn", peso: 100 },
-        { _id: "sched-usd", proyecto: "p-usd", peso: 100 },
+        {
+          _id: "sched-mxn",
+          proyecto: "p-mxn",
+          partida_id: "m-1",
+          fecha_inicio: "01/01/2026",
+          fecha_fin: "01/06/2026",
+          orden: 1,
+          peso: 100,
+        },
+        {
+          _id: "sched-usd",
+          proyecto: "p-usd",
+          partida_id: "u-1",
+          fecha_inicio: "15/02/2026",
+          fecha_fin: "01/09/2026",
+          orden: 1,
+          peso: 100,
+        },
       ],
       programa_obra_detalle: [
         {
@@ -334,6 +351,113 @@ describe("getControlSummary", () => {
     });
   });
 
+  it("builds programaGeneral with date bounds, extensions, delays, archived filtering, and unscheduled projects last", async () => {
+    const f = database({
+      desarrollos: [
+        {
+          _id: "p-no-prog",
+          nombre: "A - Obra Sin Programa",
+          ubicacion: "Los Cabos",
+          status: "Activo",
+          moneda_principal: "MXN",
+        },
+        {
+          _id: "p-delayed",
+          nombre: "B - Obra Retrasada",
+          ubicacion: "Los Cabos",
+          status: "Activo",
+          moneda_principal: "MXN",
+        },
+      ],
+      partidas: [
+        {
+          _id: "part-1",
+          proyecto: "p-delayed",
+          nivel: 1,
+          nombre: "Cimentación",
+          presupuesto_aprobado: 1000,
+          pagado: 500,
+        },
+        {
+          _id: "part-arch",
+          proyecto: "p-delayed",
+          nivel: 1,
+          nombre: "Archivada",
+          presupuesto_aprobado: 500,
+          pagado: 0,
+        },
+      ],
+      programa_obra: [
+        {
+          _id: "sched-1",
+          proyecto: "p-delayed",
+          partida_id: "part-1",
+          fecha_inicio: "01/01/2025",
+          fecha_fin: "01/03/2025",
+          orden: 1,
+          peso: 100,
+        },
+        {
+          _id: "sched-arch",
+          proyecto: "p-delayed",
+          partida_id: "part-arch",
+          fecha_inicio: "01/01/2024",
+          fecha_fin: "01/02/2024",
+          archived: true,
+          peso: 100,
+        },
+      ],
+      programa_obra_detalle: [
+        {
+          _id: "det-1",
+          proyecto: "p-delayed",
+          programa_obra_id: "sched-1",
+          nivel: 2,
+          peso: 100,
+          avance_porcentaje: 40,
+          fecha_inicio: "01/01/2025",
+          fecha_fin: "01/03/2025",
+          tiempo_extra_cantidad: 15,
+          tiempo_extra_unidad: "dias",
+        },
+      ],
+    });
+
+    const result = await getControlSummary._handler(f.ctx, { locationKey: "Los Cabos" });
+    expect(result.programaGeneral.totalProjects).toBe(2);
+    expect(result.programaGeneral.projectsWithSchedule).toBe(1);
+    expect(result.programaGeneral.projectsWithoutSchedule).toBe(1);
+    expect(result.programaGeneral.delayedProjectsCount).toBe(1);
+    expect(result.programaGeneral.delayedPartidasCount).toBe(1);
+    expect(result.programaGeneral.overallProgressPercent).toBeCloseTo(
+      result.earnedValue.physicalProgressPercent,
+      2,
+    );
+
+    expect(result.programaGeneral.projects.map((p) => p.id)).toEqual(["p-delayed", "p-no-prog"]);
+    const [delayedProject, unscheduledProject] = result.programaGeneral.projects;
+    expect(delayedProject).toMatchObject({
+      hasSchedule: true,
+      fechaInicio: "2025-01-01",
+      fechaFin: "2025-03-01",
+      extensionFin: "2025-03-16",
+      avanceReal: 40,
+      isDelayed: true,
+      delayedPartidasCount: 1,
+      totalPartidasCount: 1,
+      programStatus: "delayed",
+    });
+    expect(delayedProject.partidas).toHaveLength(1);
+    expect(delayedProject.partidas[0].partida).toBe("Cimentación");
+    expect(unscheduledProject).toMatchObject({
+      hasSchedule: false,
+      fechaInicio: null,
+      fechaFin: null,
+      programStatus: "no_schedule",
+      partidas: [],
+    });
+  });
+
   it("returns clean zero state when location has no non-canceled projects", async () => {
     const f = database({
       desarrollos: [
@@ -363,6 +487,15 @@ describe("getControlSummary", () => {
       progressChartData: [],
       projectedSeries: [],
       topVariancePartidas: [],
+      programaGeneral: {
+        totalProjects: 0,
+        projectsWithSchedule: 0,
+        projectsWithoutSchedule: 0,
+        delayedProjectsCount: 0,
+        delayedPartidasCount: 0,
+        overallProgressPercent: 0,
+        projects: [],
+      },
     });
   });
 });

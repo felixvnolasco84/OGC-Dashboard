@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ResponsiveCurrency } from "@/components/ui/responsive-currency";
 import { cn } from "@/lib/utils";
 import styles from "../Control/ControlPage.module.css";
+import { ControlProgramSummary } from "./ControlProgramSummary";
 import type { ControlSummary } from "./pnlTypes";
 
 const CHART_PERIODO = "Diario";
@@ -301,6 +302,11 @@ export function ControlTabView({ summary }: { summary: ControlSummary }) {
           rows={summary.topVariancePartidas}
           currency={currency}
           className="mt-0 min-w-0"
+        />
+
+        <ControlProgramSummary
+          program={summary.programaGeneral}
+          currency={currency}
         />
       </div>
     </div>
