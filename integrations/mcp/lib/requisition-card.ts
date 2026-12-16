@@ -91,7 +91,7 @@ export const requisitionCard = String.raw`<!doctype html>
     create.textContent = mode === "estado" ? "Consultar resultado"
       : mode === "repetir" ? "Preparar otra igual" : "Crear requisición";
     create.disabled = !mode || (mode !== "estado" && !active);
-    dismiss.disabled = !active || !mode;
+    dismiss.disabled = !active || !mode || mode === "estado";
   }
 
   function displayExpiry(value) {
@@ -208,7 +208,13 @@ export const requisitionCard = String.raw`<!doctype html>
       const reply = await request("tools/call", { name: tool[command], arguments: current });
       if (draft !== current) return;
       const result = reply?.structuredContent;
-      if (!result || result.estado === "no_disponible") throw new Error("Resultado sin confirmar");
+      if (!result || result.estado === "no_disponible") {
+        const reference = typeof result?.diagnostico === "string" ? " Referencia de soporte: " + result.diagnostico : "";
+        status.textContent = "Consulta el resultado desde esta tarjeta para verificar si OGC asignó un folio." + reference;
+        mode = "estado";
+        updateActions();
+        return;
+      }
       if (result?.estado === "creada") {
         draft = undefined;
         showLink(result.url);
@@ -224,6 +230,9 @@ export const requisitionCard = String.raw`<!doctype html>
       } else if (result.estado === "repeticion_requerida") {
         mode = "repetir";
         status.textContent = result.mensaje;
+      } else if (result.estado === "captura_pausada" || (command === "confirmar" && result.estado === "sin_acceso")) {
+        mode = "estado";
+        status.textContent = result.estado === "captura_pausada" ? result.mensaje : "Consulta el resultado para verificar si OGC asignó un folio.";
       } else {
         status.textContent = result.mensaje || "Pide una nueva vista previa desde Claude.";
         draft = undefined;

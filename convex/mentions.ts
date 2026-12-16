@@ -4,7 +4,7 @@ import {
   query,
   type MutationCtx,
   type QueryCtx,
-} from "./_generated/server";
+} from "./workspaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   canUserAccessDesarrollo,
@@ -32,15 +32,6 @@ export const mentionInputValidator = v.object({
   start: v.number(),
   end: v.number(),
   label: v.string(),
-});
-
-export const storedMentionValidator = v.object({
-  user_id: v.id("users"),
-  name: v.string(),
-  email: v.string(),
-  start: v.optional(v.number()),
-  end: v.optional(v.number()),
-  label: v.optional(v.string()),
 });
 
 export type MentionModule =

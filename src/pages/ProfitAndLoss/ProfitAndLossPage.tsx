@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { useWorkspaceStorageKey } from "@/lib/workspace-context";
 import {
   parseBooleanParam,
   parseEnumParam,
@@ -92,7 +93,8 @@ export default function ProfitAndLossPage() {
   const [isOgcUploadOpen, setIsOgcUploadOpen] = useState(false);
   const [usdToMxn, setUsdToMxn] = useState(DEFAULT_USD_TO_MXN);
   const [eurToMxn, setEurToMxn] = useState(DEFAULT_EUR_TO_MXN);
-  const [taxSettings, setTaxSettings] = useState(readTaxSettings);
+  const taxSettingsKey = useWorkspaceStorageKey(TAX_SETTINGS_STORAGE_KEY);
+  const [taxSettings, setTaxSettings] = useState(() => readTaxSettings(taxSettingsKey));
 
   const proyectos = useQuery(api.desarrollos.getAll) as DesarrolloOption[] | undefined;
   const projectLocations = useQuery(api.project_locations.list);
@@ -212,7 +214,7 @@ export default function ProfitAndLossPage() {
     setTaxSettings(nextSettings);
     try {
       window.localStorage.setItem(
-        TAX_SETTINGS_STORAGE_KEY,
+        taxSettingsKey,
         JSON.stringify(nextSettings),
       );
     } catch {

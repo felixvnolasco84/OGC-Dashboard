@@ -7,8 +7,10 @@ import { requisitionsAndTasksTables } from "./schemas/requisitionsAndTasks";
 import { planosAndProgramaObraTables } from "./schemas/planosAndProgramaObra";
 import { contractorsReportsAndAssistantTables } from "./schemas/contractorsReportsAndAssistant";
 import { changeHistoryTables } from "./schemas/changeHistory";
+import { workspaceTables } from "./schemas/workspaces";
 
 export default defineSchema({
+  ...workspaceTables,
   ...coreBudgetTables,
   ...invoiceTables,
   ...providersAndImportsTables,

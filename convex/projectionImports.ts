@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { api, internal } from "./_generated/api";
-import { action, internalMutation, type MutationCtx } from "./_generated/server";
+import { action, internalMutation, type MutationCtx } from "./workspaceServer";
 import { projectionRowValidator, type ProjectionResult, type ProjectionTarget } from "./projectionImportValidators";
 import { assertProjectionOriginal, projectionLiveData, projectionRevision, projectionScope, writableProjectionAttempt } from "./projectionImportHistory";
 import { normalizeProjectionResponse, projectionFinancialKey, projectionHash, projectionReviewHash, projectionSummary, PROJECTION_MAX_CELLS, PROJECTION_READER, PROJECTION_TIMEOUT } from "./projectionImportRules";

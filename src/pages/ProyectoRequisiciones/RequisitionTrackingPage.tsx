@@ -18,11 +18,13 @@ export default function RequisitionTrackingPage() {
   const filters = parseTrackingParams(params);
   const cursor = params.get("pagina") ?? undefined;
   const projects = useQuery(api.requisitionTracking.projects);
-  const report = useQuery(api.requisitionTracking.report, { filtros: filters, cursor });
+  const page = useQuery(api.requisitionTracking.page, { filtros: filters, cursor });
+  const report = useQuery(api.requisitionTracking.report, { filtros: filters, limite: 1 });
   const convex = useConvex();
   const [downloading, setDownloading] = useState(false);
-  const data = report?.estado === "ok" || report?.estado === "sin_resultados" ? report : undefined;
-  const issue = report && "mensaje" in report ? report.mensaje : undefined;
+  const data = page?.estado === "ok" || page?.estado === "sin_resultados" ? page : undefined;
+  const summary = report?.estado === "ok" || report?.estado === "sin_resultados" ? report : undefined;
+  const issue = page && "mensaje" in page ? page.mensaje : undefined;
   const options = [...(projects ?? [])].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
   function updateFilters(event: FormEvent<HTMLFormElement>) {
@@ -41,7 +43,7 @@ export default function RequisitionTrackingPage() {
         toast.error("mensaje" in snapshot ? snapshot.mensaje : "No hay requisiciones para exportar.");
         return;
       }
-      if (snapshot.revision_reporte !== data?.revision_reporte) {
+      if (snapshot.revision_reporte !== summary?.revision_reporte) {
         toast.info("El reporte cambió. Revisa los resultados actualizados antes de descargar.");
         return;
       }
@@ -62,10 +64,10 @@ export default function RequisitionTrackingPage() {
           <p className="mt-1 text-sm text-muted-foreground">Consulta revisión, pago y entrega en tus obras.</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" disabled={!data?.total_requisiciones || downloading} onClick={() => void download("excel")}>
+          <Button variant="outline" disabled={!summary?.total_requisiciones || downloading} onClick={() => void download("excel")}>
             <Download className="size-4" /> Excel
           </Button>
-          <Button variant="outline" disabled={!data?.total_requisiciones || downloading} onClick={() => void download("pdf")}>
+          <Button variant="outline" disabled={!summary?.total_requisiciones || downloading} onClick={() => void download("pdf")}>
             <Download className="size-4" /> PDF
           </Button>
         </div>
@@ -125,17 +127,20 @@ export default function RequisitionTrackingPage() {
         </div>
       </form>
 
-      {!report && <p role="status" className="text-sm text-muted-foreground">Cargando requisiciones…</p>}
+      {!page && <p role="status" className="text-sm text-muted-foreground">Cargando requisiciones…</p>}
       {issue && <div className="flex flex-wrap items-center gap-3 rounded-md border p-4 text-sm">
         <p role="status">{issue}</p>
         {cursor && <Button variant="outline" onClick={() => setParams(trackingParams(filters))}>Primera página</Button>}
       </div>}
       {data && (
         <section aria-label="Resultados" className="space-y-4">
-          <p aria-live="polite" className="text-sm font-medium">{data.total_requisiciones} requisiciones con estos filtros</p>
-          {data.por_obra.length > 0 && (
+          <p aria-live="polite" className="text-sm font-medium">
+            {summary ? `${summary.total_requisiciones} requisiciones con estos filtros`
+              : report?.estado === "limite_reporte" ? report.mensaje : !report ? "Calculando el total del reporte…" : "El resumen no está disponible."}
+          </p>
+          {summary && summary.por_obra.length > 0 && (
             <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {data.por_obra.map(project => (
+              {summary.por_obra.map(project => (
                 <li className="rounded-lg border bg-card p-3 text-sm" key={project.obra_id}>
                   <p className="font-medium">{project.obra}</p>
                   <p className="mt-1">{money(project.subtotal_estimado_mxn)} <span className="text-muted-foreground">· Estimado (MXN)</span></p>
@@ -144,7 +149,7 @@ export default function RequisitionTrackingPage() {
               ))}
             </ul>
           )}
-          {data.items.length === 0 ? <p className="text-sm text-muted-foreground">No hay coincidencias.</p> : (
+          {data.items.length === 0 ? <p className="text-sm text-muted-foreground">{data.siguiente_cursor ? "Sin coincidencias en esta página." : "No hay más coincidencias."}</p> : (
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full text-left text-sm">
                 <thead className="bg-muted text-muted-foreground">
@@ -162,7 +167,7 @@ export default function RequisitionTrackingPage() {
                       <td className={cell}>{row.pago}</td>
                       <td className={cell}>{row.entrega}</td>
                       <td className={cell}>{money(row.subtotal_estimado_mxn)}</td>
-                      <td className={cell}>{row.renglones_por_cotizar}</td>
+                      <td className={cell}>{row.renglones_por_cotizar ?? "Sin calcular"}</td>
                     </tr>
                   ))}
                 </tbody>

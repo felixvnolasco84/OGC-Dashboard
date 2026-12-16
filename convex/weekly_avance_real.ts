@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./workspaceServer";
 import { assertCanWrite } from "./permissions";
 
 // Get all weekly avance real values for a project

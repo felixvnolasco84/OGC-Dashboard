@@ -1,4 +1,4 @@
-import { internalMutation } from "./_generated/server";
+import { internalMutation } from "./workspaceServer";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import {

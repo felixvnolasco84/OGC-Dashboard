@@ -1,4 +1,4 @@
-import { mutation } from "./_generated/server";
+import { mutation } from "./workspaceServer";
 
 // Generate an upload URL for file storage
 export const generateUploadUrl = mutation(async (ctx) => {

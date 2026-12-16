@@ -2,8 +2,14 @@ import { httpRouter } from "convex/server";
 import { original, preflight } from "./budgetCreationHttp";
 import { claim, events } from "./whatsappHttp";
 import { read as readMcp, write as writeMcp } from "./mcpHttp";
+import { read as readWorkspaceFile, upload } from "./workspaceFiles";
+import { clerkWorkspaceWebhook } from "./workspaceWebhook";
 
 const http = httpRouter();
+http.route({ path: "/clerk/workspaces", method: "POST", handler: clerkWorkspaceWebhook });
+http.route({ path: "/workspace-files/upload", method: "OPTIONS", handler: upload });
+http.route({ path: "/workspace-files/upload", method: "POST", handler: upload });
+http.route({ path: "/workspace-files/read", method: "GET", handler: readWorkspaceFile });
 http.route({ path: "/integrations/mcp/read", method: "POST", handler: readMcp });
 http.route({ path: "/integrations/mcp/write", method: "POST", handler: writeMcp });
 http.route({ path: "/integrations/whatsapp/claim", method: "POST", handler: claim });

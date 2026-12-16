@@ -1,7 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./workspaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertCanWrite, checkDesarrolloAccess, getCurrentUserOrThrow, hasAdminAccess, hasGlobalAdminAccess } from "./permissions";
 import { projectionFormatValidator, projectionTargetValidator, type ProjectionTarget } from "./projectionImportValidators";

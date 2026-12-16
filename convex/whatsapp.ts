@@ -1,7 +1,9 @@
 import { v } from "convex/values";
-import { internalAction, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, mutation, query, type MutationCtx } from "./workspaceServer";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import type { DatabaseReader } from "./_generated/server";
+import { findWorkspace } from "./workspaceContext";
 import { formatWhatsappRequisition, WHATSAPP_STATE_TEMPLATE } from "./whatsappMessageFormat";
 import { reserveRequisicionFolio } from "./requisicionFolio";
 import { mapReadBatches } from "./queryReads";
@@ -12,6 +14,11 @@ import {
   whatsappContactProblem, whatsappReceiptStatus, whatsappResultLabel,
   WHATSAPP_CLAIM_TIMEOUT, WHATSAPP_RECEIPT_TTL, WHATSAPP_RETRY_DELAYS, WHATSAPP_TEMPLATE_NAMES,
 } from "./whatsappRules";
+
+async function senderFor(db: DatabaseReader, workspaceId?: string) {
+  if (!workspaceId) return process.env.WHATSAPP_SENDER_ID;
+  return (await db.query("workspace_channels").withIndex("by_workspace", q => q.eq("workspace_id", workspaceId)).unique())?.whatsapp_sender_id;
+}
 
 async function refreshEvent(ctx: MutationCtx, id: Id<"notification_events">) {
   const event = await ctx.db.get(id);
@@ -41,7 +48,7 @@ export async function recordWhatsappNotification(ctx: MutationCtx, args: {
   let count = 0;
   const actorEmail = args.actor.email.trim().toLowerCase();
   for (const user of args.users) {
-    if ((actorEmail && user.email.trim().toLowerCase() === actorEmail) || !whatsappAudience({
+    if (user.invitation_status === "revoked" || (actorEmail && user.email.trim().toLowerCase() === actorEmail) || !whatsappAudience({
       type: args.type, userId: user._id, actorId: args.actor._id, requesterId: args.requisicion.solicitante_id,
       role: user.role, invitationStatus: user.invitation_status, hasProjectAccess: canUserAccessDesarrollo(user, args.project),
     })) continue;
@@ -98,7 +105,7 @@ export const setProjectEnabled = mutation({
   handler: async (ctx, args) => {
     const actor = await assertAdmin(ctx), project = await ctx.db.get(args.proyecto);
     if (!project || !canUserAccessDesarrollo(actor, project)) throw new Error("Sin acceso al proyecto");
-    if (args.enabled && (!process.env.MAKE_WHATSAPP_WEBHOOK_URL || !process.env.MAKE_WHATSAPP_API_KEY || !process.env.WHATSAPP_CALLBACK_SECRET || !process.env.WHATSAPP_SENDER_ID || !process.env.APP_URL)) throw new Error("Configura primero la conexión de Make, el emisor y APP_URL en el backend");
+    if (args.enabled && (!process.env.MAKE_WHATSAPP_WEBHOOK_URL || !process.env.MAKE_WHATSAPP_API_KEY || !process.env.WHATSAPP_CALLBACK_SECRET || !await senderFor(ctx.db, project.workspace_id) || !process.env.APP_URL)) throw new Error("Configura primero la conexión de Make, el emisor de la empresa y APP_URL en el backend");
     await ctx.db.patch(project._id, { whatsapp_requisiciones_enabled: args.enabled });
   },
 });
@@ -165,6 +172,8 @@ export const claim = internalMutation({
     const recipient = delivery.recipient_user_id ? await ctx.db.get(delivery.recipient_user_id) : null;
     const req = delivery.requisicion_id ? await ctx.db.get(delivery.requisicion_id) : null;
     const actor = event ? await ctx.db.get(event.actor_id) : null;
+    const sender = await senderFor(ctx.db, delivery.workspace_id);
+    const workspace = delivery.workspace_id ? await findWorkspace(ctx.db, delivery.workspace_id) : null;
     const appUrl = process.env.APP_URL || "";
     let reason = !project?.whatsapp_requisiciones_enabled ? "WhatsApp deshabilitado en el proyecto" :
       !recipient || !req || !event || !isWhatsappType(event.type) ? "Requisición o destinatario no disponible" :
@@ -174,7 +183,8 @@ export const claim = internalMutation({
       role: recipient.role, invitationStatus: recipient.invitation_status, hasProjectAccess: canUserAccessDesarrollo(recipient, project),
     }) || (Boolean(actor?.email.trim()) && recipient.email.trim().toLowerCase() === actor?.email.trim().toLowerCase()) || recipient.whatsapp_phone === actor?.whatsapp_phone)) reason = "Destinatario sin acceso vigente o autor del evento";
     if (!/^https:\/\//.test(appUrl)) reason = "APP_URL debe ser una URL pública HTTPS";
-    if (!process.env.WHATSAPP_SENDER_ID) reason = "Emisor de WhatsApp sin configurar";
+    if (!sender || (delivery.workspace_id && workspace?.status !== "active")) reason = "Emisor de WhatsApp sin configurar";
+    if (recipient?.invitation_status === "revoked") reason = "Destinatario sin acceso vigente";
     if (reason || !recipient || !req || !event || !project || !isWhatsappType(event.type)) {
       await ctx.db.patch(delivery._id, { status: "skipped", error: reason || "Evento no disponible" });
       await refreshEvent(ctx, delivery.notification_event_id);
@@ -184,7 +194,8 @@ export const claim = internalMutation({
     const savedFolio = req.folio?.trim();
     const folio = savedFolio || await reserveRequisicionFolio(ctx, project);
     if (!savedFolio) await ctx.db.patch(req._id, { folio });
-    const url = requisitionDetailUrl(appUrl, project._id, req._id);
+    const detailUrl = requisitionDetailUrl(appUrl, project._id, req._id);
+    const url = workspace ? `${detailUrl}&empresa=${encodeURIComponent(workspace.clerk_org_id!)}` : detailUrl;
     const items = await ctx.db.query("requisicion_items").withIndex("by_requisicion", q => q.eq("requisicion_id", req._id)).collect();
     const partidaIds = Array.from(new Set(items.map(item => item.partida_id)));
     const partidaDocs = await mapReadBatches(partidaIds, (id): Promise<Doc<"partidas"> | null> => ctx.db.get(id));
@@ -197,7 +208,7 @@ export const claim = internalMutation({
     }
     return {
       send: true as const, delivery_id: delivery._id, attempt_token: args.attempt_token,
-      phone: recipient.whatsapp_phone!, sender_id: process.env.WHATSAPP_SENDER_ID || "",
+      phone: recipient.whatsapp_phone!, sender_id: sender!,
       template: WHATSAPP_TEMPLATE_NAMES[event.type], language: "es_MX",
       // Positional template parameters: reference, project, responsible, result.
       parameters: [folio, project.nombre.slice(0, 150), event.actor_name.slice(0, 100), event.whatsapp_result || getRequisicionNotificationConfig(event.type).label],
@@ -238,7 +249,10 @@ async function applyReceipt(ctx: MutationCtx, delivery: Doc<"notification_delive
 export const receiveEvent = internalMutation({
   args: { event: callbackValidator },
   handler: async (ctx, { event: input }) => {
-    if (!process.env.WHATSAPP_SENDER_ID || input.sender_id !== process.env.WHATSAPP_SENDER_ID) throw new Error("Emisor no autorizado");
+    const channel = input.sender_id === process.env.WHATSAPP_SENDER_ID ? null : await ctx.db.query("workspace_channels")
+      .withIndex("by_whatsapp_sender", q => q.eq("whatsapp_sender_id", input.sender_id)).unique();
+    const workspaceId = channel?.workspace_id;
+    if (!workspaceId && (!process.env.WHATSAPP_SENDER_ID || input.sender_id !== process.env.WHATSAPP_SENDER_ID)) throw new Error("Emisor no autorizado");
     if (input.kind === "inbound" || input.kind === "status") {
       if (!Number.isFinite(input.occurred_at) || input.occurred_at > Date.now() + 300_000 || input.occurred_at < Date.now() - WHATSAPP_RECEIPT_TTL) throw new Error("Fecha de evento inválida");
       const phone = normalizeWhatsappPhone(input.phone);
@@ -246,26 +260,28 @@ export const receiveEvent = internalMutation({
         if (input.text.trim().toUpperCase() !== "BAJA") return;
         const users = await ctx.db.query("users").withIndex("by_whatsapp_phone", q => q.eq("whatsapp_phone", phone)).collect();
         for (const user of users) {
-          if (input.occurred_at < (user.whatsapp_consent_at ?? 0)) continue;
+          if (user.workspace_id !== workspaceId || input.occurred_at < (user.whatsapp_consent_at ?? 0)) continue;
           await ctx.db.patch(user._id, { whatsapp_enabled: false, whatsapp_opted_out_at: Math.max(input.occurred_at, user.whatsapp_opted_out_at ?? 0) });
         }
         return;
       }
       if (!input.provider_message_id || input.provider_message_id.length > 256) throw new Error("Identificador de mensaje inválido");
-      const delivery = await ctx.db.query("notification_deliveries").withIndex("by_provider_message", q => q.eq("provider_message_id", input.provider_message_id)).first();
+      const delivery = await ctx.db.query("notification_deliveries").withIndex("by_provider_message", q => q.eq("provider_message_id", input.provider_message_id))
+        .filter(q => q.eq(q.field("workspace_id"), workspaceId)).first();
       if (delivery) {
         if (delivery.channel !== "whatsapp" || delivery.recipient_phone !== phone) throw new Error("El destinatario no coincide");
         await applyReceipt(ctx, delivery, input);
         await refreshEvent(ctx, delivery.notification_event_id);
       } else {
-        const existing = await ctx.db.query("whatsapp_receipts").withIndex("by_message", q => q.eq("provider_message_id", input.provider_message_id)).collect();
+        const existing = await ctx.db.query("whatsapp_receipts").withIndex("by_message", q => q.eq("provider_message_id", input.provider_message_id))
+          .filter(q => q.eq(q.field("workspace_id"), workspaceId)).collect();
         if (existing.some(r => r.phone !== phone)) throw new Error("El destinatario no coincide");
-        if (!existing.some(r => r.status === input.status)) await ctx.db.insert("whatsapp_receipts", { provider_message_id: input.provider_message_id, phone, status: input.status, occurred_at: input.occurred_at, error: input.error?.slice(0, 500), expires_at: Date.now() + WHATSAPP_RECEIPT_TTL });
+        if (!existing.some(r => r.status === input.status)) await ctx.db.insert("whatsapp_receipts", { workspace_id: workspaceId, provider_message_id: input.provider_message_id, phone, status: input.status, occurred_at: input.occurred_at, error: input.error?.slice(0, 500), expires_at: Date.now() + WHATSAPP_RECEIPT_TTL });
       }
       return;
     }
     const delivery = await ctx.db.get(input.delivery_id);
-    if (!delivery || delivery.channel !== "whatsapp" || !input.attempt_token || input.attempt_token !== delivery.attempt_token) throw new Error("Intento de entrega no autorizado");
+    if (!delivery || delivery.workspace_id !== workspaceId || delivery.channel !== "whatsapp" || !input.attempt_token || input.attempt_token !== delivery.attempt_token) throw new Error("Intento de entrega no autorizado");
     if (input.kind === "accepted") {
       if (!input.provider_message_id || input.provider_message_id.length > 256) throw new Error("Identificador de mensaje inválido");
       if (delivery.provider_message_id) {
@@ -273,9 +289,11 @@ export const receiveEvent = internalMutation({
         return;
       }
       if (!["sending", "unknown"].includes(delivery.status)) throw new Error("La entrega no espera un resultado");
-      const duplicate = await ctx.db.query("notification_deliveries").withIndex("by_provider_message", q => q.eq("provider_message_id", input.provider_message_id)).first();
+      const duplicate = await ctx.db.query("notification_deliveries").withIndex("by_provider_message", q => q.eq("provider_message_id", input.provider_message_id))
+        .filter(q => q.eq(q.field("workspace_id"), workspaceId)).first();
       if (duplicate) throw new Error("Identificador de mensaje ya utilizado");
-      const receipts = await ctx.db.query("whatsapp_receipts").withIndex("by_message", q => q.eq("provider_message_id", input.provider_message_id)).collect();
+      const receipts = await ctx.db.query("whatsapp_receipts").withIndex("by_message", q => q.eq("provider_message_id", input.provider_message_id))
+        .filter(q => q.eq(q.field("workspace_id"), workspaceId)).collect();
       if (receipts.some(r => r.phone !== delivery.recipient_phone)) throw new Error("El destinatario no coincide");
       await ctx.db.patch(delivery._id, { status: "accepted", provider_message_id: input.provider_message_id, accepted_at: Date.now(), error: undefined });
       for (const receipt of receipts) {

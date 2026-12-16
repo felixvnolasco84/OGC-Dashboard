@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "./workspaceServer";
 import { assertSalesProjectAccess } from "./documentos";
 import {
   canUserAccessDesarrollo,

@@ -186,6 +186,7 @@ export const generateRun = internalAction({
         const snapshotStorageId = await ctx.storage.store(
           new Blob([snapshotJson], { type: "application/json" }),
         );
+        await ctx.runMutation(internal.workspaceFiles.registerReportFiles, { runId: args.run_id, storageIds: [storageId, snapshotStorageId] });
         const snapshotHash = createHash("sha256").update(snapshotJson).digest("hex");
         const artifactId = await ctx.runMutation(internal.reportes.upsertArtifact, {
           run_id: args.run_id,
@@ -331,6 +332,7 @@ export const retryInsightsForRun = internalAction({
           await ctx.storage.store(
             new Blob([artifact.snapshot_json], { type: "application/json" }),
           );
+        await ctx.runMutation(internal.workspaceFiles.registerReportFiles, { runId: args.run_id, storageIds: [storageId, snapshotStorageId] });
         await ctx.runMutation(internal.reportes.upsertArtifact, {
           run_id: args.run_id,
           profile,

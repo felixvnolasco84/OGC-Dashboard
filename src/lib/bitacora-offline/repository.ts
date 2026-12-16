@@ -467,6 +467,7 @@ export function resolveBudgetCatalog(partidas: readonly { partidaId: string; nam
 export async function cacheBootstrap(args: {
   clerkId: string;
   projectId: string;
+  workspaceId?: string;
   bootstrap: {
     verifiedAt: number;
     expiresAt: number;
@@ -489,6 +490,7 @@ export async function cacheBootstrap(args: {
     email: String(bootstrap.user.email ?? ""),
     role: String(bootstrap.user.role ?? "viewer"),
     organizationId: bootstrap.user.organization_id ? String(bootstrap.user.organization_id) : undefined,
+    workspaceId: args.workspaceId,
     projectIds: allowed,
     verifiedAt: bootstrap.verifiedAt,
     expiresAt: bootstrap.expiresAt,
@@ -496,9 +498,10 @@ export async function cacheBootstrap(args: {
 
   await bitacoraDb.transaction(
     "rw",
-    [bitacoraDb.offlineProfiles, bitacoraDb.projects, bitacoraDb.partidas, bitacoraDb.assignableUsers, bitacoraDb.syncMetadata],
+    [bitacoraDb.offlineProfiles, bitacoraDb.projectProfiles, bitacoraDb.projects, bitacoraDb.partidas, bitacoraDb.assignableUsers, bitacoraDb.syncMetadata],
     async () => {
-      await bitacoraDb.offlineProfiles.put(profile);
+      if (args.workspaceId) await bitacoraDb.projectProfiles.put({ ...profile, key: projectScopeKey(clerkId, projectId) });
+      else await bitacoraDb.offlineProfiles.put(profile);
       await bitacoraDb.projects.put({
         key: projectScopeKey(clerkId, projectId),
         userId: clerkId,

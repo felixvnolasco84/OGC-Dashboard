@@ -1,5 +1,5 @@
 import { feeBudgetConvert, calculateBudgetIndirectos } from "./indirectosBudget";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./workspaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { calculateHierarchyPaymentTotals } from "./paymentHierarchyRules";

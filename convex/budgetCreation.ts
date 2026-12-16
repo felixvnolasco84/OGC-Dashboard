@@ -1,6 +1,6 @@
 import { v, ConvexError } from "convex/values";
 import { api, internal } from "./_generated/api";
-import { action, mutation, internalMutation as rawInternalMutation } from "./_generated/server";
+import { action, mutation, internalMutation as rawInternalMutation } from "./workspaceServer";
 import { internalMutation } from "./functions";
 import { createBudgetProjectRecord } from "./desarrollos";
 import { createBudgetPartidaRecord } from "./partida";
@@ -101,6 +101,7 @@ export const continueCreation = action({ args: identity, handler: async (ctx, ar
       if (!response.ok) throw new Error(`El lector de Excel respondió con error ${response.status}.`);
       manifest = parseBudgetResponse(await response.json());
       const storage_id = await ctx.storage.store(new Blob([JSON.stringify(manifest)], { type: budgetStorageType(attempt._id, "manifest") }));
+      await ctx.runMutation(internal.workspaceFiles.registerBudgetFile, { attemptId: attempt._id, storageId: storage_id });
       const canonical = await ctx.runMutation(internal.budgetCreationHistory.attachStored, { ...args, storage_id, kind: "manifest", row_count: manifest.rows.length,
         payment_count: manifest.rows.reduce((sum, row) => sum + row.payments.length, 0) });
       if (canonical !== storage_id) {

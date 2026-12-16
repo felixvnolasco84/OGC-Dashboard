@@ -1,4 +1,4 @@
-import { defineTable } from "convex/server";
+import { defineWorkspaceTable as defineTable } from "./workspaces";
 import { v } from "convex/values";
 
 export const entityHistoryTypeValidator = v.union(

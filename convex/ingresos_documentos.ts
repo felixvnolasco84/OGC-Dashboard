@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation } from "./workspaceServer";
 import { assertIncomeManager, assertIncomeProjectAccess } from "./permissions";
 import { recordEntityHistory } from "./changeHistory";
 import { deleteStorageIfUnreferenced } from "./documentos";

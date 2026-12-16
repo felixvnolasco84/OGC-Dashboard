@@ -1,7 +1,8 @@
 import { v } from "convex/values";
-import { internalQuery, type QueryCtx } from "./_generated/server";
+import { mcpWorkspace } from "./workspaceMcp";
+import { internalQuery, type QueryCtx } from "./workspaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
-import { canUserAccessDesarrollo, getDesarrollosForUser, getUserByClerkId, withComputedPermissions } from "./permissions";
+import { canUserAccessDesarrollo, getDesarrollosForUser, withComputedPermissions } from "./permissions";
 import { readProjectBudgetMetrics } from "./meticas_presupuesto";
 import { isHonorariosPartida } from "./honorariosRules";
 import { getPaymentsByDateRangeDef } from "./pagos";
@@ -11,7 +12,8 @@ import { DEFAULT_PROGRAM_CALENDAR, programDate, programToday, summarizeProgram }
 import { catalogFields, trackingFilters } from "./mcpRequisitionInputs";
 import { enabledFor, readCatalog } from "./mcpRequisitions";
 import { canCreateRequisicion } from "./domains/requisiciones/lifecycleMutations";
-import { readTracking } from "./requisitionTracking";
+import { readTracking, readTrackingPage } from "./requisitionTracking";
+import { canWriteMcpPilot } from "../integrations/mcp/lib/pilot-access";
 
 const paging = { limite: v.optional(v.number()), cursor: v.optional(v.string()) };
 const obra = { obra_id: v.string() };
@@ -26,10 +28,10 @@ export const mcpQueryValidator = v.union(
     folio: v.optional(v.string()), revision: v.optional(v.string()), pago: v.optional(v.string()), entrega: v.optional(v.string()),
   }),
   v.object({ herramienta: v.literal("buscar_insumos_requisicion"), ...catalogFields }),
-  v.object({ herramienta: v.literal("seguimiento_requisiciones"), ...trackingFilters, ...paging }),
+  v.object({ herramienta: v.literal("seguimiento_requisiciones"), ...trackingFilters, ...paging, incluir_resumen: v.optional(v.boolean()) }),
 );
 
-export const mcpRequestValidator = v.object({ actor: v.string(), consulta: mcpQueryValidator });
+export const mcpRequestValidator = v.object({ actor: v.string(), orgId: v.optional(v.string()), consulta: mcpQueryValidator });
 const modules = {
   consultar_presupuesto: "presupuesto",
   listar_partidas: "presupuesto",
@@ -116,16 +118,17 @@ async function readProgress(ctx: QueryCtx, proyecto: Id<"desarrollos">, fecha: s
 }
 
 export const read = internalQuery({
-  args: { actor: v.string(), consulta: mcpQueryValidator, fechaConsulta: v.string(), appOrigin: v.string() },
-  handler: async (ctx, { actor, consulta, fechaConsulta, appOrigin }) => {
-    if (process.env.OGC_MCP_ENABLED !== "true" || actor !== process.env.OGC_MCP_PILOT_CLERK_ID) return forbidden;
-    const account = await getUserByClerkId(ctx, actor);
-    // An invited record without a linked Clerk identity cannot match the verified actor.
-    if (!account) return forbidden;
+  args: { actor: v.string(), orgId: v.optional(v.string()), consulta: mcpQueryValidator, fechaConsulta: v.string(), appOrigin: v.string(), soloResumen: v.optional(v.boolean()) },
+  handler: async (baseCtx, { actor, orgId, consulta, fechaConsulta, appOrigin, soloResumen }) => {
+    if (process.env.OGC_MCP_ENABLED !== "true") return forbidden;
+    const access = await mcpWorkspace(baseCtx, actor, orgId);
+    if (!access) return forbidden;
+    const { ctx, user: account } = access;
     const user = withComputedPermissions(account);
     if (consulta.herramienta === "verificar_conexion") {
-      const activa = consulta.captura_anunciada && enabledFor(actor, consulta.clientId);
-      const captura = !activa ? "pausada" : !canCreateRequisicion(user.role) ? "sin_permiso"
+      if (!consulta.clientId || consulta.clientId !== process.env.MCP_CLERK_CLIENT_ID) return forbidden;
+      const activa = consulta.captura_anunciada && enabledFor(actor, consulta.clientId, user.workspace_id);
+      const captura = (!user.workspace_id && !canWriteMcpPilot(actor)) || !canCreateRequisicion(user.role) ? "sin_permiso" : !activa ? "pausada"
         : consulta.captura_autorizada ? "autorizada" : "requiere_autorizacion";
       const url = appOrigin + "/configuracion/integraciones/mcp";
       return { estado: "ok", consultas: "autorizadas", captura, url };
@@ -138,11 +141,13 @@ export const read = internalQuery({
       return { ...await readCatalog(ctx, user, consulta, appOrigin), fecha_consulta: fechaConsulta };
     }
     if (consulta.herramienta === "seguimiento_requisiciones") {
-      const { herramienta, limite, cursor, ...filters } = consulta;
-      const result = await readTracking(ctx, user, filters, { limite, cursor, origin: appOrigin });
-      if (!("revision_reporte" in result)) return { ...result, fecha_consulta: fechaConsulta };
-      const { revision_reporte, ...visible } = result;
-      return { ...visible, fecha_consulta: fechaConsulta };
+      const { limite, cursor } = consulta;
+      if (soloResumen) {
+        const result = await readTracking(ctx, user, consulta, { limite: 1, origin: appOrigin });
+        if (!("total_requisiciones" in result)) return result;
+        return { estado: "resumen_completo" as const, total_requisiciones: result.total_requisiciones, por_obra: result.por_obra };
+      }
+      return { ...await readTrackingPage(ctx, user, consulta, { limite, cursor, origin: appOrigin }), fecha_consulta: fechaConsulta };
     }
 
     if (consulta.herramienta === "listar_obras") {

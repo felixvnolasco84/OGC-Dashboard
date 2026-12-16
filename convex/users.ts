@@ -1,5 +1,7 @@
-import { action, mutation, query } from "./_generated/server";
-import { api } from "./_generated/api";
+import { action, mutation, query } from "./workspaceServer";
+import { api, internal } from "./_generated/api";
+import { clerkRequest, hasClerkMembership } from "./workspaceClerk";
+import { organizationClaim, workspaceModeEnabled } from "./workspaceContext";
 import { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation } from "./functions";
@@ -57,7 +59,7 @@ export const storeUser = mutation({
       .first();
 
     if (existingUser) {
-      const isSuperAdmin = isSuperAdminEmail(existingUser.email || email);
+      const isSuperAdmin = !existingUser.workspace_id && isSuperAdminEmail(existingUser.email || email);
       // Update last login
       await ctx.db.patch(existingUser._id, {
         ...(isSuperAdmin ? { role: "admin" } : {}),
@@ -125,6 +127,8 @@ export const createOrUpdateInvitedUser = mutation({
     if (!currentUser || !hasAdminAccess(currentUser)) {
       throw new Error("Unauthorized: Admin access required");
     }
+
+    if (workspaceModeEnabled()) throw new Error("Usa la invitación de la empresa activa.");
 
     const normalizedEmail = args.email.trim().toLowerCase();
     const existingUser = await ctx.db
@@ -252,10 +256,35 @@ export const inviteUser = action({
     role: v.string(),
     allowed_desarrollos: v.array(v.id("desarrollos")),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ success: boolean; emailId?: string; invitationUrl?: string }> => {
     const currentUser = await ctx.runQuery(api.users.getCurrentUser);
     if (!currentUser || !hasAdminAccess(currentUser)) {
       throw new Error("Unauthorized: Admin access required");
+    }
+
+    if (workspaceModeEnabled()) {
+      await ctx.runQuery(convexApi.users.validateInviteDesarrollos, { role: args.role, allowed_desarrollos: args.allowed_desarrollos });
+      const appUrl = (process.env.APP_URL || process.env.SITE_URL || "").replace(/\/$/, "");
+      if (!appUrl) throw new Error("Falta configurar la dirección de OGC.");
+      const reservation = await ctx.runMutation(internal.workspaces.reserveInvitation, args);
+      const path = `/organizations/${encodeURIComponent(reservation.clerkOrg)}/invitations`;
+      if (reservation.knownClerkId && !reservation.knownClerkId.startsWith("pending:") &&
+        await hasClerkMembership(reservation.clerkOrg, reservation.knownClerkId)) {
+        return { success: true, invitationUrl: `${appUrl}/proyectos?empresa=${reservation.clerkOrg}` };
+      }
+      if (reservation.pendingClerkId) {
+        const prior = await clerkRequest<{ url?: string; status: string }>(`${path}/${encodeURIComponent(reservation.pendingClerkId)}`);
+        if (prior.status === "pending") return { success: true, invitationUrl: prior.url };
+      }
+      const landing = getInvitationRedirectPath(args.role, args.allowed_desarrollos);
+      const redirect = new URL(landing, appUrl);
+      redirect.searchParams.set("empresa", reservation.clerkOrg);
+      const invitation = await clerkRequest<{ id: string; url?: string }>(path, "POST", {
+        email_address: args.email.trim().toLowerCase(), role: "org:member",
+        redirect_url: buildAcceptInvitationUrl(appUrl, `${redirect.pathname}${redirect.search}`),
+      });
+      await ctx.runMutation(internal.workspaces.recordInvitation, { id: reservation.invitationId, clerkInvitation: invitation.id, url: invitation.url });
+      return { success: true, invitationUrl: invitation.url };
     }
 
     const clerkSecretKey = process.env.CLERK_SECRET_KEY;
@@ -506,7 +535,11 @@ export const removeUser = mutation({
       throw new Error("Unauthorized: User belongs to another organization");
     }
 
-    await ctx.db.delete(args.userId);
+    if (workspaceModeEnabled() && organizationClaim(identity)) {
+      await ctx.db.patch(args.userId, { invitation_status: "revoked" });
+    } else {
+      await ctx.db.delete(args.userId);
+    }
 
     return { success: true };
   },

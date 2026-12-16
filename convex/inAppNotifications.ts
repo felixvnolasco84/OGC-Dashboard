@@ -9,7 +9,7 @@ export function isActiveNotificationRecipient(
 ): boolean {
   return Boolean(
     user &&
-      user.invitation_status !== "pending" &&
+      user.invitation_status !== "pending" && user.invitation_status !== "revoked" &&
       !user.clerkId.startsWith("pending:"),
   );
 }

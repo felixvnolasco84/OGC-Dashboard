@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { internalMutation, internalQuery, query } from "./_generated/server";
+import { internalMutation, internalQuery, query } from "./workspaceServer";
 import { internal } from "./_generated/api";
 import { v, type Infer } from "convex/values";
 import {

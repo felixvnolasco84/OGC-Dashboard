@@ -1,4 +1,4 @@
-import { query } from "./_generated/server";
+import { query } from "./workspaceServer";
 import { v } from "convex/values";
 
 /**

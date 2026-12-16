@@ -1,13 +1,17 @@
 import { ConvexError, v, type ObjectType } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, query, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type QueryCtx } from "./workspaceServer";
 import { canCreateRequisicion, createRequisicionForActor } from "./domains/requisiciones/lifecycleMutations";
 import { catalogFields, draftCommand, draftFields } from "./mcpRequisitionInputs";
 import { canUserAccessDesarrollo, getUserByClerkId, withComputedPermissions } from "./permissions";
 import { appRoutes } from "../src/lib/deepLinks";
 import { hasRoleAccess, projectModuleRoles } from "../src/lib/access-roles";
 import { programDate, programToday } from "../src/lib/programa-obra-rules";
+import { canReadMcpPilot, canWriteMcpPilot } from "../integrations/mcp/lib/pilot-access";
+import { mcpWorkspace } from "./workspaceMcp";
+import { organizationClaim, workspaceForIdentity, workspaceModeEnabled } from "./workspaceContext";
+import { query as rawQuery } from "./_generated/server";
 
 const draftLifetime = 15 * 60_000;
 const receiptLifetime = 24 * 60 * 60_000;
@@ -20,13 +24,13 @@ const substituted = { estado: "borrador_sustituido", mensaje: "Se generó una vi
 const discarded = { estado: "descartado", mensaje: "Vista previa descartada." };
 type Actor = ReturnType<typeof withComputedPermissions<Doc<"users">>>;
 type DraftForm = ObjectType<typeof draftFields>;
-const authFields = { actor: v.string(), clientId: v.string(), proofHash: v.string() };
+const authFields = { actor: v.string(), orgId: v.optional(v.string()), clientId: v.string(), proofHash: v.string() };
 
-export function enabledFor(actor: string, clientId: string) {
+export function enabledFor(actor: string, clientId: string, workspaceId?: string) {
   return process.env.OGC_MCP_ENABLED === "true"
     && process.env.OGC_MCP_REQUISICIONES_WRITE_ENABLED === "true"
-    && actor === process.env.OGC_MCP_PILOT_CLERK_ID
-    && clientId === process.env.MCP_CLERK_CLIENT_ID;
+    && (Boolean(workspaceId) || canWriteMcpPilot(actor))
+    && !!clientId && clientId === process.env.MCP_CLERK_CLIENT_ID;
 }
 
 async function writableProject(ctx: QueryCtx, actor: Actor, projectId: string) {
@@ -166,12 +170,58 @@ function publicDraftState(draft: Doc<"mcp_requisition_drafts">) {
   return { estado: "pendiente_confirmacion", vence: new Date(draft.expiresAt).toISOString() };
 }
 
+async function ownedDraft(ctx: QueryCtx, { actor, clientId, borrador_id, proofHash }:
+  { actor: string; clientId: string; borrador_id: string; proofHash: string }) {
+  const id = ctx.db.normalizeId("mcp_requisition_drafts", borrador_id);
+  if (!id) return null;
+  const [account, draft] = await Promise.all([getUserByClerkId(ctx, actor), ctx.db.get(id)]);
+  if (!account || !draft || draft.actor !== account._id || draft.clientId !== clientId || draft.proofHash !== proofHash) return null;
+  return { draft, actor: withComputedPermissions(account) };
+}
+
+function createdResult(origin: string, project: Id<"desarrollos">, requisicion: Id<"requisiciones">, folio: string) {
+  return { estado: "creada", folio, requisicion_id: requisicion,
+    url: origin + appRoutes.requisiciones(project, { requisicion }) } as const;
+}
+
+async function storedReceipt(ctx: QueryCtx, draft: Doc<"mcp_requisition_drafts">, origin: string) {
+  if (!draft.createdRequisition || !draft.folio) return null;
+  const requisicion = await ctx.db.get(draft.createdRequisition);
+  return requisicion?.proyecto === draft.projectId
+    ? createdResult(origin, draft.projectId, requisicion._id, draft.folio)
+    : { estado: "requisicion_eliminada", mensaje: "El folio se generó y la requisición fue eliminada de OGC." } as const;
+}
+
+export const receipt = internalQuery({
+  args: { ...authFields, borrador_id: v.string(), appOrigin: v.string() },
+  handler: async (baseCtx, args) => {
+    const noAccess = { estado: "sin_acceso", mensaje: "Esta cuenta no puede consultar este comprobante." } as const;
+    if (process.env.OGC_MCP_ENABLED !== "true"
+        || !args.clientId || args.clientId !== process.env.MCP_CLERK_CLIENT_ID) return noAccess;
+    const access = await mcpWorkspace(baseCtx, args.actor, args.orgId);
+    if (!access) return noAccess;
+    const { ctx } = access;
+    const owned = await ownedDraft(ctx, args);
+    if (!owned || !hasRoleAccess(owned.actor.role, projectModuleRoles.requisiciones)) return noAccess;
+    const project = await ctx.db.get(owned.draft.projectId);
+    if (!project || !canUserAccessDesarrollo(owned.actor, project)) return noAccess;
+    const result = await storedReceipt(ctx, owned.draft, args.appOrigin);
+    if (result) return result;
+    const state = publicDraftState(owned.draft);
+    if (["pendiente_confirmacion", "repeticion_requerida"].includes(state.estado)
+        && (!enabledFor(args.actor, args.clientId, owned.actor.workspace_id) || !canCreateRequisicion(owned.actor.role))) {
+      return { estado: "captura_pausada", mensaje: "Esta vista previa sigue pendiente. Vuelve a consultar cuando se habilite la captura." } as const;
+    }
+    return state;
+  },
+});
+
 export const prepare = internalMutation({
   args: { ...authFields, obra_id: v.string(), form: v.object(draftFields), appOrigin: v.string() },
-  handler: async (ctx, args) => {
-    if (!enabledFor(args.actor, args.clientId)) return forbidden;
-    const account = await getUserByClerkId(ctx, args.actor);
-    if (!account) return forbidden;
+  handler: async (baseCtx, args) => {
+    const access = await mcpWorkspace(baseCtx, args.actor, args.orgId);
+    if (!access || !enabledFor(args.actor, args.clientId, access.user.workspace_id)) return forbidden;
+    const { ctx, user: account } = access;
     const actor = withComputedPermissions(account);
     const project = await writableProject(ctx, actor, args.obra_id);
     if (!project) return forbidden;
@@ -211,26 +261,19 @@ export const prepare = internalMutation({
 
 export const manageDraft = internalMutation({
   args: { ...authFields, borrador_id: v.string(), appOrigin: v.string(), command: draftCommand },
-  handler: async (ctx, args) => {
-    if (!enabledFor(args.actor, args.clientId)) return forbidden;
-    const account = await getUserByClerkId(ctx, args.actor);
-    const id = ctx.db.normalizeId("mcp_requisition_drafts", args.borrador_id);
-    const draft = id && await ctx.db.get(id);
-    if (!account || !draft || draft.actor !== account._id || draft.clientId !== args.clientId || draft.proofHash !== args.proofHash) return forbidden;
-    const actor = withComputedPermissions(account);
+  handler: async (baseCtx, args) => {
+    const access = await mcpWorkspace(baseCtx, args.actor, args.orgId);
+    if (!access || !enabledFor(args.actor, args.clientId, access.user.workspace_id)) return forbidden;
+    const { ctx } = access;
+    const owned = await ownedDraft(ctx, args);
+    if (!owned) return forbidden;
+    const { draft, actor } = owned;
     const project = await writableProject(ctx, actor, draft.projectId);
     if (!project) return forbidden;
-    const result = (requisicion: Id<"requisiciones">, folio: string) => ({
-      estado: "creada", folio, requisicion_id: requisicion,
-      url: args.appOrigin + appRoutes.requisiciones(project._id, { requisicion }),
-    });
-    if (draft.createdRequisition && draft.folio) {
-      return await ctx.db.get(draft.createdRequisition)
-        ? result(draft.createdRequisition, draft.folio)
-        : { estado: "requisicion_eliminada", mensaje: "El folio se generó y la requisición fue eliminada de OGC." };
-    }
+    const existing = await storedReceipt(ctx, draft, args.appOrigin);
+    if (existing) return existing;
     const state = publicDraftState(draft);
-    if (args.command === "estado" || !draft.form || !draft.preview
+    if (!draft.form || !draft.preview
         || !["pendiente_confirmacion", "repeticion_requerida"].includes(state.estado)) return state;
     if (args.command === "descartar") {
       await ctx.db.patch(draft._id, { estado: "descartado", form: undefined, preview: undefined, previo: undefined });
@@ -264,7 +307,7 @@ export const manageDraft = internalMutation({
       form: undefined, preview: undefined, previo: undefined,
     });
     await ctx.scheduler.runAfter(receiptLifetime, internal.mcpRequisitions.expire, { id: draft._id, receipt: true });
-    return result(requisicion, record.folio);
+    return createdResult(args.appOrigin, project._id, requisicion, record.folio);
   },
 });
 
@@ -281,17 +324,26 @@ export const expire = internalMutation({
   },
 });
 
-export const settings = query({
+export const settings = rawQuery({
   args: {},
   handler: async ctx => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity || identity.subject !== process.env.OGC_MCP_PILOT_CLERK_ID
-        || !await getUserByClerkId(ctx, identity.subject)) return { status: "sin_acceso" } as const;
+    if (!identity) return { status: "sin_acceso" } as const;
+    const orgId = organizationClaim(identity);
+    const scope = workspaceModeEnabled() && orgId ? await workspaceForIdentity(ctx.db, identity.subject, orgId) : null;
+    if (workspaceModeEnabled() && !scope) return { status: "sin_acceso" } as const;
+    if (!scope?.workspaceId && !canReadMcpPilot(identity.subject)) return { status: "sin_acceso" } as const;
+    const account = scope?.user ?? await getUserByClerkId(ctx, identity.subject);
+    if (!account) return { status: "sin_acceso" } as const;
     const clientId = process.env.MCP_CLERK_CLIENT_ID;
     const url = process.env.MCP_RESOURCE_URL;
     if (!url || !/^https:\/\/[^/?#@]+\/mcp$/.test(url) || !clientId || process.env.OGC_MCP_ENABLED !== "true") {
       return { status: "no_disponible" } as const;
     }
-    return { status: "ok", url, clientId, captura: enabledFor(identity.subject, clientId) } as const;
+    const canManage = Boolean(scope?.workspaceId && account.role === "admin");
+    if (scope?.workspaceId && !scope.workspace.mcp_enabled) return { status: "desactivado", canManage } as const;
+    const canCapture = (Boolean(scope?.workspaceId) || canWriteMcpPilot(identity.subject)) && canCreateRequisicion(withComputedPermissions(account).role);
+    const estadoCaptura = !canCapture ? "sin_permiso" : enabledFor(identity.subject, clientId, scope?.workspaceId) ? "habilitada" : "pausada";
+    return { status: "ok", url, clientId, captura: estadoCaptura === "habilitada", estadoCaptura, canManage } as const;
   },
 });

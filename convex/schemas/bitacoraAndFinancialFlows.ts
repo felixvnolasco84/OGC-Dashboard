@@ -1,7 +1,7 @@
-import { defineTable } from "convex/server";
+import { defineWorkspaceTable as defineTable } from "./workspaces";
 import { v } from "convex/values";
 import { incomeImportResultValidator, incomeParserSummaryValidator } from "../incomeImportValidators";
-import { storedMentionValidator } from "../mentions";
+import { storedMentionValidator } from "./mentions";
 
 export const bitacoraAndFinancialFlowsTables = {
   bitacora: defineTable({

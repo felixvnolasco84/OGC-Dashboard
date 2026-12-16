@@ -1,8 +1,8 @@
-import { defineTable } from "convex/server";
+import { defineWorkspaceTable as defineTable } from "./workspaces";
 import { v } from "convex/values";
 import { planoAnotacionStatusValidator, planoStatusValidator } from "../dataHygiene";
 import { programImportResultValidator, programImportSourceValidator } from "../programaObraImportValidators";
-import { storedMentionValidator } from "../mentions";
+import { storedMentionValidator } from "./mentions";
 
 export const planosAndProgramaObraTables = {
   plano_carpetas: defineTable({

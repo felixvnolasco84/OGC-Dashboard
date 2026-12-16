@@ -10,8 +10,7 @@ import ScrollToTop from "./components/ui/ScrollToTop.tsx";
 
 import { BrowserRouter, Routes, Route } from "react-router";
 import { ConvexReactClient } from "convex/react";
-import { ConvexProviderWithClerk } from "convex/react-clerk";
-import { ClerkProvider, useAuth } from "@clerk/clerk-react";
+import { ClerkProvider } from "@clerk/clerk-react";
 import ProtectedRoute from "./components/Auth/ProtectedRoute.tsx";
 import { projectModuleRoles } from "./lib/access-roles";
 import { trackingPath } from "./lib/requisition-tracking";
@@ -19,7 +18,8 @@ import RoleHomePage from "./components/Auth/RoleHomePage.tsx";
 import { inspectOfflinePreparation } from "./lib/bitacora-offline/db.ts";
 import { OfflineAccessBlocked, OfflineBitacoraApp } from "./pages/Bitacora/lazy-offline-app";
 import PwaUpdatePrompt from "./components/pwa/PwaUpdatePrompt.tsx";
-import BitacoraOnlineStartup from "./components/Bitacora/BitacoraOnlineStartup.tsx";
+import { WorkspaceConvexProvider } from "./components/Auth/WorkspaceConvexProvider";
+import { WorkspaceGate, workspaceUiEnabled } from "./components/Auth/WorkspaceGate";
 import RouteErrorBoundary from "./components/ui/RouteErrorBoundary.tsx";
 import { DocumentTitleSync } from "./lib/document-title.ts";
 import { PageSkeleton } from "./components/ui/page-skeleton.tsx";
@@ -122,10 +122,8 @@ const initialBitacoraRoute = BITACORA_OFFLINE_ENABLED ? window.location.pathname
 const onlineApplication = (
   <StrictMode>
     <ClerkProvider publishableKey={CLERK_PUBLISHABLE_KEY || ""}>
-      <BitacoraOnlineStartup client={convex} projectId={initialBitacoraRoute ? decodeURIComponent(initialBitacoraRoute[1]) : undefined} routePath={initialBitacoraRoute ? `/proyecto/${initialBitacoraRoute[1]}/bitacora` : undefined}>
-      <ConvexProviderWithClerk client={convex} useAuth={useAuth}>
-
-          <BrowserRouter>
+      <BrowserRouter>
+        <WorkspaceConvexProvider legacyClient={convex} projectId={initialBitacoraRoute ? decodeURIComponent(initialBitacoraRoute[1]) : undefined} routePath={initialBitacoraRoute ? `/proyecto/${initialBitacoraRoute[1]}/bitacora` : undefined}>
             <DocumentTitleSync />
             <ScrollToTop />
             <RouteErrorBoundary>
@@ -137,12 +135,12 @@ const onlineApplication = (
               <Route path="/accept-invitation/*" element={<AcceptInvitationPage />} />
               
               {/* Protected Routes with Sidebar */}
-              <Route element={<WebsiteLayout />}>
+              <Route element={<WorkspaceGate><WebsiteLayout /></WorkspaceGate>}>
                 <Route index element={<ProtectedRoute requiredRole="admin" allowedRoles={["almacenista"]}>
                   <RoleHomePage />
                 </ProtectedRoute>} />
                 <Route path="/proyectos" element={
-                  <ProtectedRoute requiredRole="admin">
+                  <ProtectedRoute requiredRole={workspaceUiEnabled ? "contratista" : "admin"} allowedRoles={workspaceUiEnabled ? ["almacenista"] : undefined}>
                     <ProyectosTablePage />
                   </ProtectedRoute>
                 } />
@@ -369,10 +367,8 @@ const onlineApplication = (
             </Routes>
             </Suspense>
             </RouteErrorBoundary>
-          </BrowserRouter>
-
-      </ConvexProviderWithClerk>
-      </BitacoraOnlineStartup>
+        </WorkspaceConvexProvider>
+      </BrowserRouter>
     </ClerkProvider>
   </StrictMode>
 );

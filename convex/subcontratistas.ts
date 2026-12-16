@@ -1,5 +1,5 @@
 import { archiveWorkDocument, assertWorkAdmin, assertWorkDocumentUploader, assertWorkProjectAccess, assertWorkRecordAccess, assertWorkRecordProject } from "./autorizacionesPermissions";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx } from "./workspaceServer";
 import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { assertBudgetParent, assertBudgetReference } from "./partidaReferences";

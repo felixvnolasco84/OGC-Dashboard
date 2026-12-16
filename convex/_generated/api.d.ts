@@ -189,9 +189,11 @@ import type * as schemas_changeHistory from "../schemas/changeHistory.js";
 import type * as schemas_contractorsReportsAndAssistant from "../schemas/contractorsReportsAndAssistant.js";
 import type * as schemas_coreBudget from "../schemas/coreBudget.js";
 import type * as schemas_invoices from "../schemas/invoices.js";
+import type * as schemas_mentions from "../schemas/mentions.js";
 import type * as schemas_planosAndProgramaObra from "../schemas/planosAndProgramaObra.js";
 import type * as schemas_providersAndImports from "../schemas/providersAndImports.js";
 import type * as schemas_requisitionsAndTasks from "../schemas/requisitionsAndTasks.js";
+import type * as schemas_workspaces from "../schemas/workspaces.js";
 import type * as seed_last_week_payments from "../seed_last_week_payments.js";
 import type * as subcontratistas from "../subcontratistas.js";
 import type * as sync from "../sync.js";
@@ -208,6 +210,16 @@ import type * as whatsapp from "../whatsapp.js";
 import type * as whatsappHttp from "../whatsappHttp.js";
 import type * as whatsappMessageFormat from "../whatsappMessageFormat.js";
 import type * as whatsappRules from "../whatsappRules.js";
+import type * as workspaceClerk from "../workspaceClerk.js";
+import type * as workspaceContext from "../workspaceContext.js";
+import type * as workspaceDatabase from "../workspaceDatabase.js";
+import type * as workspaceFileLinks from "../workspaceFileLinks.js";
+import type * as workspaceFiles from "../workspaceFiles.js";
+import type * as workspaceMcp from "../workspaceMcp.js";
+import type * as workspaceMigration from "../workspaceMigration.js";
+import type * as workspaceServer from "../workspaceServer.js";
+import type * as workspaceWebhook from "../workspaceWebhook.js";
+import type * as workspaces from "../workspaces.js";
 
 /**
  * A utility for referencing Convex functions in your app's API.
@@ -394,9 +406,11 @@ declare const fullApi: ApiFromModules<{
   "schemas/contractorsReportsAndAssistant": typeof schemas_contractorsReportsAndAssistant;
   "schemas/coreBudget": typeof schemas_coreBudget;
   "schemas/invoices": typeof schemas_invoices;
+  "schemas/mentions": typeof schemas_mentions;
   "schemas/planosAndProgramaObra": typeof schemas_planosAndProgramaObra;
   "schemas/providersAndImports": typeof schemas_providersAndImports;
   "schemas/requisitionsAndTasks": typeof schemas_requisitionsAndTasks;
+  "schemas/workspaces": typeof schemas_workspaces;
   seed_last_week_payments: typeof seed_last_week_payments;
   subcontratistas: typeof subcontratistas;
   sync: typeof sync;
@@ -413,6 +427,16 @@ declare const fullApi: ApiFromModules<{
   whatsappHttp: typeof whatsappHttp;
   whatsappMessageFormat: typeof whatsappMessageFormat;
   whatsappRules: typeof whatsappRules;
+  workspaceClerk: typeof workspaceClerk;
+  workspaceContext: typeof workspaceContext;
+  workspaceDatabase: typeof workspaceDatabase;
+  workspaceFileLinks: typeof workspaceFileLinks;
+  workspaceFiles: typeof workspaceFiles;
+  workspaceMcp: typeof workspaceMcp;
+  workspaceMigration: typeof workspaceMigration;
+  workspaceServer: typeof workspaceServer;
+  workspaceWebhook: typeof workspaceWebhook;
+  workspaces: typeof workspaces;
 }>;
 export declare const api: FilterApi<
   typeof fullApi,

@@ -2,6 +2,7 @@ import type { McpAuthOptions } from "@clerk/mcp-tools/next";
 
 export const requisitionWriteScope = "ogc:requisiciones:write";
 export const writeOAuthEnabled = () => process.env.MCP_REQUISICIONES_WRITE_OAUTH === "true";
+export const workspaceOAuthEnabled = () => process.env.OGC_WORKSPACES_ENABLED === "true";
 
 export function oauthOptions() {
   const url = new URL(process.env.MCP_RESOURCE_URL ?? "");
@@ -11,6 +12,6 @@ export function oauthOptions() {
   }
   return {
     resourceUrl: url.href, requiredScopes: ["ogc:read"], discoverable: false,
-    challengeScopes: writeOAuthEnabled() ? [requisitionWriteScope] : [],
+    challengeScopes: [...(workspaceOAuthEnabled() ? ["user:org:read"] : []), ...(writeOAuthEnabled() ? [requisitionWriteScope] : [])],
   } satisfies McpAuthOptions;
 }

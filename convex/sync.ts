@@ -3,7 +3,7 @@ import type { Infer } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { action, internalMutation, internalQuery, mutation, type ActionCtx, type QueryCtx } from "./_generated/server";
+import { action, internalMutation, internalQuery, mutation, type ActionCtx, type QueryCtx } from "./workspaceServer";
 import { assertCanWrite, canUserAccessDesarrollo, hasAdminAccess, hasGlobalAdminAccess } from "./permissions";
 import {
   documentAmountMatches,

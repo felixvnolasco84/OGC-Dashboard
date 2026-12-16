@@ -1,7 +1,7 @@
 import { feeBudgetConvert, getBudgetIndirectos } from "./indirectosBudget";
 import { canonicalFeeConcepts } from "./feeConceptRules";
 import { repairProjectPaymentTotals } from "./budgetMaintenance";
-import { mutation as rawMutation, internalMutation as rawInternalMutation } from "./_generated/server";
+import { mutation as rawMutation, internalMutation as rawInternalMutation } from "./workspaceServer";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { DataModel, Doc, Id } from "./_generated/dataModel";
 import { Triggers } from "convex-helpers/server/triggers";

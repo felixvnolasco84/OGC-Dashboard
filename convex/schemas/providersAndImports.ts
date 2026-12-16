@@ -1,4 +1,4 @@
-import { defineTable } from "convex/server";
+import { defineWorkspaceTable as defineTable } from "./workspaces";
 import { v } from "convex/values";
 import { laborImportResultValidator, laborImportSourceValidator } from "../laborImportValidators";
 import {
@@ -49,6 +49,9 @@ export const providersAndImportsTables = {
     .searchIndex("search_provider_list", {
       searchField: "list_search_text",
       filterFields: ["list_is_complete", "list_is_archived", "list_is_generic"],
+    }).searchIndex("search_provider_list_workspace", {
+      searchField: "list_search_text",
+      filterFields: ["workspace_id", "list_is_complete", "list_is_archived", "list_is_generic"],
     }),
 
   payment_accounts: defineTable({
@@ -102,6 +105,9 @@ export const providersAndImportsTables = {
     .searchIndex("search_project_provider_list", {
       searchField: "search_text",
       filterFields: ["proyecto_id", "is_complete", "is_archived", "is_generic"],
+    }).searchIndex("search_project_provider_list_workspace", {
+      searchField: "search_text",
+      filterFields: ["workspace_id", "proyecto_id", "is_complete", "is_archived", "is_generic"],
     }),
 
   transaction_import_batches: defineTable({

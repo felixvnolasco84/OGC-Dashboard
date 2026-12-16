@@ -84,6 +84,10 @@ export default function AcceptInvitationPage() {
   }, [redirectUrl]);
 
   useEffect(() => {
+    if (invitationStatus === "complete") {
+      window.location.assign(redirectUrl);
+      return;
+    }
     if (!ticket) {
       setStatus("error");
       setErrorMessage("No encontramos el ticket de invitación en el enlace.");
@@ -95,11 +99,6 @@ export default function AcceptInvitationPage() {
     }
 
     startedRef.current = true;
-
-    if (invitationStatus === "complete") {
-      window.location.assign(redirectUrl);
-      return;
-    }
 
     const runSignUp = async () => {
       const signUpAttempt = await signUp.create({

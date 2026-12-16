@@ -12,7 +12,7 @@ export default function BitacoraOnlineStartup({ children, client, projectId, rou
   projectId?: string;
   routePath?: string;
 }) {
-  const { isLoaded, isSignedIn, userId } = useAuth();
+  const { isLoaded, isSignedIn, userId, orgId } = useAuth();
   const [fallback, setFallback] = useState<OfflineProfile>();
   useEffect(() => {
     setFallback(undefined);
@@ -25,14 +25,14 @@ export default function BitacoraOnlineStartup({ children, client, projectId, rou
       if (isWebSocketConnected) { setFallback(undefined); return; }
       timer = window.setTimeout(async () => {
         if (!active || !onRoute() || client.connectionState().isWebSocketConnected) return;
-        const profile = await findValidOfflineProfile(projectId, Date.now(), userId).catch(() => undefined);
+        const profile = await findValidOfflineProfile(projectId, Date.now(), userId, orgId ?? undefined).catch(() => undefined);
         if (active && onRoute() && !client.connectionState().isWebSocketConnected) setFallback(profile);
       }, 7000);
     };
     const unsubscribe = client.subscribeToConnectionState(checkConnection);
     checkConnection(client.connectionState());
     return () => { active = false; window.clearTimeout(timer); unsubscribe(); };
-  }, [client, projectId, routePath, isLoaded, isSignedIn, userId]);
+  }, [client, projectId, routePath, isLoaded, isSignedIn, userId, orgId]);
   if (projectId && routePath && isLoaded && isSignedIn && fallback?.clerkId === userId && window.location.pathname.replace(/\/$/, "") === routePath) {
     return <Suspense fallback={null}><OfflineBitacoraApp projectId={projectId} profile={fallback} client={client} /></Suspense>;
   }

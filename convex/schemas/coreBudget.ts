@@ -1,4 +1,4 @@
-import { defineTable } from "convex/server";
+import { defineWorkspaceTable as defineTable } from "./workspaces";
 import { v } from "convex/values";
 import { feeConceptConfigValidator } from "../feeConceptValidators";
 import { budgetFormValidator } from "../budgetImportRules";
@@ -25,6 +25,7 @@ export const coreBudgetTables = {
     whatsapp_consent_by: v.optional(v.id("users")),
     whatsapp_opted_out_at: v.optional(v.number()),
   }).index("by_clerk_id", { fields: ["clerkId"] })
+    .index("by_workspace_clerk", ["workspace_id", "clerkId"])
     .index("by_email", { fields: ["email"] })
     .index("by_organization", { fields: ["organization_id"] })
     .index("by_whatsapp_phone", ["whatsapp_phone"]),

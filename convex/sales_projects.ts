@@ -1,4 +1,4 @@
-import { query, mutation as rawMutation } from "./_generated/server";
+import { query, mutation as rawMutation } from "./workspaceServer";
 import { mutation } from "./functions";
 import { v } from "convex/values";
 import { deleteProjectionHistory } from "./projectionImportHistory";

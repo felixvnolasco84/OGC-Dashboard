@@ -1,4 +1,4 @@
-import { mutation } from "./_generated/server";
+import { mutation } from "./workspaceServer";
 
 /**
  * Migration: Create missing sales_meticas_presupuesto records for existing sales projects

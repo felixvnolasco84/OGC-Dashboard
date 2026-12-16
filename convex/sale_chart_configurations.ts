@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./workspaceServer";
 import { Id } from "./_generated/dataModel";
 
 // Get all chart configurations for current user and project

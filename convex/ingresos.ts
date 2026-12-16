@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation as rawMutation } from "./_generated/server";
+import { query, mutation as rawMutation } from "./workspaceServer";
 import { mutation, applyIngresosTotalsDelta } from "./functions";
 import { writableIncomeAttempt, assertIncomeOriginal } from "./incomeImportHistory";
 import { incomeCurrencyTotals, INCOME_IMPORT_TIMEOUT, INCOME_IMPORT_MAX_ROWS } from "./incomeImportRules";

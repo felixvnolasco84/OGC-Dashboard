@@ -1,4 +1,4 @@
-import { query, mutation as baseMutation } from "./_generated/server";
+import { query, mutation as baseMutation } from "./workspaceServer";
 import { mutation } from "./functions";
 import {
   getEditContextDef,

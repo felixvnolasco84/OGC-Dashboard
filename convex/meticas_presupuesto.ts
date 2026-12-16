@@ -1,6 +1,6 @@
 import { feeBudgetConvert } from "./indirectosBudget";
 import { getBudgetIndirectos, calculateBudgetIndirectos } from "./indirectosBudget";
-import { query, type QueryCtx } from "./_generated/server";
+import { query, type QueryCtx } from "./workspaceServer";
 import type { Id } from "./_generated/dataModel";
 import { mutation } from "./functions";
 import { v } from "convex/values";

@@ -1,7 +1,7 @@
 import { resolveProjectDocumentFolder } from "./projectDocumentFolders";
 import { assertBudgetFamilyTags } from "./partidaReferences";
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./workspaceServer";
 import { Auth, paginationOptsValidator } from "convex/server";
 import { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";

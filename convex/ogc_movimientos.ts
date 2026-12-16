@@ -1,4 +1,4 @@
-import { query } from "./_generated/server";
+import { query } from "./workspaceServer";
 import { internalMutation, mutation } from "./functions";
 import {
   getAllDef,

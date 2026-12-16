@@ -12,11 +12,13 @@ export function isSuperAdminEmail(email?: string | null): boolean {
   return SUPER_ADMIN_EMAILS.has((email ?? "").trim().toLowerCase());
 }
 
-export function hasAdminAccess(user?: { role: string; email: string } | null): boolean {
-  return user?.role === "admin" || isSuperAdminEmail(user?.email);
+type RoleIdentity = { role: string; email: string; workspace_id?: string };
+
+export function hasAdminAccess(user?: RoleIdentity | null): boolean {
+  return user?.role === "admin" || (!user?.workspace_id && isSuperAdminEmail(user?.email));
 }
 
-export function hasInvoiceReviewAccess(user?: { role: string; email: string } | null): boolean {
+export function hasInvoiceReviewAccess(user?: RoleIdentity | null): boolean {
   return hasAdminAccess(user) || user?.role === "finance";
 }
 
@@ -42,21 +44,21 @@ export async function assertIncomeProjectAccess(
 }
 
 export function hasGlobalAdminAccess(
-  user?: { role: string; email: string; organization_id?: string } | null
+  user?: (RoleIdentity & { organization_id?: string }) | null
 ): boolean {
-  return hasAdminAccess(user) && (!user?.organization_id || isSuperAdminEmail(user.email));
+  return !user?.workspace_id && hasAdminAccess(user) && (!user?.organization_id || isSuperAdminEmail(user.email));
 }
 
 export function getScopedOrganizationId(
-  user: { role: string; email: string; organization_id?: string }
+  user: RoleIdentity & { organization_id?: string }
 ): string | undefined {
   return hasGlobalAdminAccess(user) ? undefined : user.organization_id;
 }
 
-export function withComputedPermissions<T extends { role: string; email: string; organization_id?: string }>(
+export function withComputedPermissions<T extends RoleIdentity & { organization_id?: string }>(
   user: T
 ) {
-  const isSuperAdmin = isSuperAdminEmail(user.email);
+  const isSuperAdmin = !user.workspace_id && isSuperAdminEmail(user.email);
 
   return {
     ...user,
@@ -68,12 +70,15 @@ export function withComputedPermissions<T extends { role: string; email: string;
 type ProjectAccessUser = {
   role: string;
   email: string;
+  workspace_id?: string;
+  invitation_status?: string;
   organization_id?: string;
   allowed_desarrollos: Id<"desarrollos">[];
 };
 
 type ProjectAccessRecord = {
   _id: Id<"desarrollos">;
+  workspace_id?: string;
   organization_id?: string;
 };
 
@@ -85,6 +90,7 @@ export function canUserAccessDesarrollo(
   user: ProjectAccessUser,
   desarrollo: ProjectAccessRecord,
 ): boolean {
+  if (user.invitation_status === "revoked" || user.workspace_id !== desarrollo.workspace_id) return false;
   if (hasGlobalAdminAccess(user)) return true;
 
   if (
@@ -104,7 +110,7 @@ export function canUserReceiveProjectReport(
 ): boolean {
   return Boolean(
     user.email.trim() &&
-    user.invitation_status !== "pending" &&
+    user.invitation_status !== "pending" && user.invitation_status !== "revoked" &&
     canUserAccessDesarrollo(user, desarrollo),
   );
 }

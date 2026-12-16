@@ -8,7 +8,7 @@ import { calculateBudgetIndirectos } from "./indirectosBudget";
  * NEW MODEL: Transactions (parent) with line items (pagos as children)
  */
 
-import { query, mutation as rawMutation } from "./_generated/server";
+import { query, mutation as rawMutation } from "./workspaceServer";
 import { applyPaymentEdit } from "./paymentEdit";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";

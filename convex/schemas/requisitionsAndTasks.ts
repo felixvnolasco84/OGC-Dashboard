@@ -1,7 +1,7 @@
-import { defineTable } from "convex/server";
+import { defineWorkspaceTable as defineTable } from "./workspaces";
 import { v } from "convex/values";
 import { taskEmailDeliveryStatusValidator } from "../dataHygiene";
-import { storedMentionValidator } from "../mentions";
+import { storedMentionValidator } from "./mentions";
 import { draftFields } from "../mcpRequisitionInputs";
 
 export const requisitionsAndTasksTables = {

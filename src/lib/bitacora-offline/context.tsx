@@ -14,7 +14,7 @@ import { deleteEntryOnline, mergeOnlineEntries, saveEntryOnline, toOnlineEntryVi
 import { canEditBitacora } from "../../../convex/bitacoraRules";
 import { assertEntryEdit } from "./permissions";
 
-interface OnlineUser { clerkId?: string; name?: string; email?: string; role?: string }
+interface OnlineUser { clerkId?: string; name?: string; email?: string; role?: string; workspace_id?: string }
 interface RepositoryContextValue {
   mode: "online" | "offline";
   accountId?: string;
@@ -88,7 +88,8 @@ function BaseBitacoraRepositoryProvider({ children, projectId, client, onlineUse
   const candidate = local?.data;
   const data = candidate && candidate.userId === userId && candidate.projectId === projectId ? candidate : undefined;
   const profile = data?.profile ?? initialProfile;
-  const profileValid = isProfileUsable(profile, userId, projectId, now);
+  const expectedWorkspace = client ? onlineUser?.workspace_id : initialProfile?.workspaceId;
+  const profileValid = profile?.workspaceId === expectedWorkspace && isProfileUsable(profile, userId, projectId, now);
   const failure = local?.error ? "storage" : attempt.failure;
   const isReady = Boolean(profileValid && data?.project && data.metadata?.prepared && failure !== "forbidden" && isCurrentUser?.() !== false);
   const isReading = local === undefined || !userId;
@@ -148,7 +149,7 @@ function BaseBitacoraRepositoryProvider({ children, projectId, client, onlineUse
         assertActive();
         if (bootstrap.user.clerkId !== userId) throw new BitacoraAccessError("session", "La sesión cambió. Vuelve a iniciar sesión antes de actualizar.");
         onPhase("storage");
-        const saved = await cacheBootstrap({ clerkId: userId, projectId, bootstrap: bootstrap as never });
+        const saved = await cacheBootstrap({ clerkId: userId, projectId, workspaceId: expectedWorkspace, bootstrap: bootstrap as never });
         assertActive();
         rememberOfflineUser(saved.clerkId);
         if (!persistenceRequested.current) { await requestPersistentStorage(); persistenceRequested.current = true; }
@@ -189,7 +190,7 @@ function BaseBitacoraRepositoryProvider({ children, projectId, client, onlineUse
         } catch { /* Keep the in-memory error without clearing local data. */ }
       } finally { timing("idle"); }
     });
-  }, [client, userId, projectId, renewSession, isCurrentUser]);
+  }, [client, userId, projectId, expectedWorkspace, renewSession, isCurrentUser]);
 
   useEffect(() => {
     const generation = lifetime.current;

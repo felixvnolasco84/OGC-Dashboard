@@ -48,6 +48,7 @@ import {
 } from "@/lib/project-locations";
 import ProjectLocationsModal from "@/components/modals/project-locations-modal";
 import { PageHeader } from "@/components/ui/page-header";
+import { getFirstMenuItemForRole } from "@/components/ui/sidebar/sidebar-menus";
 
 type LocationFilter = string;
 
@@ -63,7 +64,8 @@ export default function ProyectosTablePage() {
   const pendingActionRef = useRef<(() => void) | null>(null);
 
   const currentUser = useQuery(api.users.getCurrentUser);
-  const projects = useQuery(api.desarrollos.getAllWithMetrics);
+  const projects = useQuery(api.desarrollos.getAllWithMetrics, currentUser?.role === "admin" ? {} : "skip");
+  const accessibleProjects = useQuery(api.desarrollos.getAll, currentUser && currentUser.role !== "admin" ? {} : "skip");
   const projectLocations = useQuery(api.project_locations.list);
   const deleteProject = useMutation(api.desarrollos.deleteProject);
   const addProyectoModal = useAddProyectoModal();
@@ -119,6 +121,20 @@ export default function ProyectosTablePage() {
     setDeleteDialogOpen(true);
   };
 
+  if (currentUser && currentUser.role !== "admin") {
+    const workArea = getFirstMenuItemForRole(currentUser.role);
+    return <div className="space-y-6 p-6 sm:p-8">
+      <PageHeader title="Proyectos" description="Consulta los proyectos a los que tienes acceso" />
+      {!accessibleProjects ? <p role="status">Cargando proyectos…</p>
+        : accessibleProjects.length === 0 ? <p className="text-muted-foreground">Todavía no tienes proyectos asignados.</p>
+        : <ul className="divide-y rounded-md border">
+          {accessibleProjects.map(project => <li key={project._id}>
+            <Link className="block p-4 font-medium hover:bg-muted" to={`/proyecto/${project._id}/${workArea}`}>{project.nombre}</Link>
+          </li>)}
+        </ul>}
+    </div>;
+  }
+
   return (
     <div className="bg-card min-h-screen">
       <div className="max-w-full mx-auto  py-8 text-left">
@@ -128,7 +144,7 @@ export default function ProyectosTablePage() {
             className="mb-8"
             title="Proyectos"
             description="Gestiona y consulta todos tus proyectos de construcción"
-            actions={
+            actions={currentUser?.role === "admin" ? (
               <div className="flex shrink-0 items-center gap-2">
                 <Button
                   type="button"
@@ -189,7 +205,7 @@ export default function ProyectosTablePage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            }
+            ) : undefined}
           />
 
           {/* Search Bar */}
@@ -326,7 +342,7 @@ export default function ProyectosTablePage() {
                       </Badge>
                     </td>
                     <td className="px-6 py-4 border-r border-border">
-                      <DropdownMenu modal={false}>
+                      {currentUser?.role === "admin" && <DropdownMenu modal={false}>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={`Acciones de ${project.nombre}`}>
                             <MoreVertical className="h-4 w-4 text-subtle-foreground" aria-hidden="true" />
@@ -344,7 +360,7 @@ export default function ProyectosTablePage() {
                             Eliminar
                           </DropdownMenuItem>
                         </DropdownMenuContent>
-                      </DropdownMenu>
+                      </DropdownMenu>}
                     </td>
                   </tr>
                 ))

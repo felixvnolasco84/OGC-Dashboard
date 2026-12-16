@@ -1,4 +1,4 @@
-import { query, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { query, mutation, type MutationCtx, type QueryCtx } from "./workspaceServer";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertCanWrite, canUserAccessDesarrollo, checkDesarrolloAccess, getCurrentUserOrThrow, hasAdminAccess } from "./permissions";

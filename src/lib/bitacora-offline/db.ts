@@ -17,9 +17,11 @@ export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const STORAGE_WARNING_RATIO = 0.7;
 export const STORAGE_BLOCK_RATIO = 0.8;
 export const LAST_OFFLINE_USER_KEY = "ogc:bitacora:last-user";
+const LAST_WORKSPACE_KEY = "ogc:bitacora:last-workspace";
 
 class BitacoraOfflineDatabase extends Dexie {
   offlineProfiles!: EntityTable<OfflineProfile, "clerkId">;
+  projectProfiles!: EntityTable<OfflineProfile & { key: string }, "key">;
   projects!: EntityTable<LocalProject, "key">;
   partidas!: EntityTable<LocalPartida, "key">;
   entries!: EntityTable<LocalEntry, "key">;
@@ -47,6 +49,7 @@ class BitacoraOfflineDatabase extends Dexie {
         if (!entry.serverId) entry.createdBy = entry.userId;
       });
     });
+    this.version(3).stores({ projectProfiles: "key, clerkId, *projectIds" });
   }
 }
 
@@ -59,7 +62,7 @@ export async function readProjectSnapshot(userId: string, projectId: string) {
   return bitacoraDb.transaction("r", bitacoraDb.tables, async () => {
     const key = projectScopeKey(userId, projectId);
     const [profile, project, metadata, partidas, entries, attachments, outbox, users] = await Promise.all([
-      bitacoraDb.offlineProfiles.get(userId), bitacoraDb.projects.get(key), bitacoraDb.syncMetadata.get(key),
+      bitacoraDb.projectProfiles.get(key).then(profile => profile ?? bitacoraDb.offlineProfiles.get(userId)), bitacoraDb.projects.get(key), bitacoraDb.syncMetadata.get(key),
       bitacoraDb.partidas.where("[userId+projectId]").equals([userId, projectId]).toArray(),
       bitacoraDb.entries.where("[userId+projectId]").equals([userId, projectId]).toArray(),
       bitacoraDb.attachments.where("[userId+projectId]").equals([userId, projectId]).toArray(),
@@ -78,14 +81,26 @@ export function rememberOfflineUser(clerkId: string) {
   }
 }
 
-export async function findValidOfflineProfile(projectId: string, now = Date.now(), userId?: string) {
+export function rememberOfflineWorkspace(clerkOrg: string, workspaceId: string | null) {
+  try {
+    sessionStorage.setItem(LAST_WORKSPACE_KEY, JSON.stringify({ clerkOrg, workspaceId }));
+    localStorage.setItem(LAST_WORKSPACE_KEY, JSON.stringify({ clerkOrg, workspaceId }));
+  } catch { /* Existing prepared projects remain on this device. */ }
+}
+
+export async function findValidOfflineProfile(projectId: string, now = Date.now(), userId?: string, clerkOrg?: string) {
+  let expectedWorkspace = clerkOrg;
+  try {
+    const remembered = JSON.parse(sessionStorage.getItem(LAST_WORKSPACE_KEY) ?? localStorage.getItem(LAST_WORKSPACE_KEY) ?? "null");
+    if (remembered && (!clerkOrg || remembered.clerkOrg === clerkOrg)) expectedWorkspace = remembered.workspaceId ?? undefined;
+  } catch { /* Check cached profiles using the current Clerk organization. */ }
   const isUsable = async (profile: OfflineProfile) => {
-    if (!isProfileUsable(profile, userId ?? profile.clerkId, projectId, now)) return false;
+    if (profile.workspaceId !== expectedWorkspace || !isProfileUsable(profile, userId ?? profile.clerkId, projectId, now)) return false;
     const key = projectScopeKey(profile.clerkId, projectId);
     return Boolean((await bitacoraDb.syncMetadata.get(key))?.prepared && await bitacoraDb.projects.get(key));
   };
   if (userId) {
-    const profile = await bitacoraDb.offlineProfiles.get(userId);
+    const profile = await bitacoraDb.projectProfiles.get(projectScopeKey(userId, projectId)) ?? await bitacoraDb.offlineProfiles.get(userId);
     return profile && await isUsable(profile) ? profile : undefined;
   }
   let preferred: string | null = null;
@@ -96,13 +111,13 @@ export async function findValidOfflineProfile(projectId: string, now = Date.now(
   }
 
   if (preferred) {
-    const profile = await bitacoraDb.offlineProfiles.get(preferred);
+    const profile = await bitacoraDb.projectProfiles.get(projectScopeKey(preferred, projectId)) ?? await bitacoraDb.offlineProfiles.get(preferred);
     if (profile && await isUsable(profile)) return profile;
     // A remembered account must never fall back to another account's cache.
     return undefined;
   }
 
-  const profiles = await bitacoraDb.offlineProfiles.toArray();
+  const profiles = [...await bitacoraDb.projectProfiles.where("projectIds").equals(projectId).toArray(), ...await bitacoraDb.offlineProfiles.toArray()];
   const usable = [];
   for (const profile of profiles) if (await isUsable(profile)) usable.push(profile);
   return usable.length === 1 ? usable[0] : undefined;
@@ -127,6 +142,7 @@ export async function clearOfflineUser(userId: string) {
     "rw",
     [
       bitacoraDb.offlineProfiles,
+      bitacoraDb.projectProfiles,
       bitacoraDb.projects,
       bitacoraDb.partidas,
       bitacoraDb.entries,
@@ -137,6 +153,7 @@ export async function clearOfflineUser(userId: string) {
     ],
     async () => {
       await bitacoraDb.offlineProfiles.where("clerkId").equals(userId).delete();
+      await bitacoraDb.projectProfiles.where("clerkId").equals(userId).delete();
       await Promise.all([
         bitacoraDb.projects.where("userId").equals(userId).delete(),
         bitacoraDb.partidas.where("userId").equals(userId).delete(),

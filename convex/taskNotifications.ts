@@ -1,8 +1,9 @@
-import { action, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery } from "./workspaceServer";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mapReadBatches } from "./queryReads";
+import { canUserAccessDesarrollo } from "./permissions";
 import {
   buildTaskEmailMockData,
   getTaskEmailSubject,
@@ -95,7 +96,8 @@ export const prepareTaskEmail = internalQuery({
     )
       .filter((user) => user !== null)
       .filter((user) => Boolean(user.email?.trim()))
-      .filter((user) => user.invitation_status !== "pending")
+      .filter((user) => user.invitation_status !== "pending" && user.invitation_status !== "revoked")
+      .filter((user) => user.workspace_id === task.workspace_id && (!project?.workspace_id || canUserAccessDesarrollo(user, project)))
       .filter((user) => !args.actorId || user._id !== args.actorId)
       .map((user) => ({
         id: user._id,

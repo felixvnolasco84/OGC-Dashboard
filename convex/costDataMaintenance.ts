@@ -1,6 +1,6 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./workspaceServer";
 import type { Doc, Id } from "./_generated/dataModel";
 import { assertAdmin, checkDesarrolloAccess } from "./permissions";
 import { updateMeticasPresupuesto, updatePagadoForHierarchy } from "./functions";

@@ -3,7 +3,7 @@ import type { MutationCtx } from "./_generated/server";
 import { assertBudgetReady } from "./budgetImportGuard";
 import { paginationOptsValidator } from "convex/server";
 import { Doc, Id } from "./_generated/dataModel";
-import { query, mutation as rawMutation } from "./_generated/server";
+import { query, mutation as rawMutation } from "./workspaceServer";
 import { mutation } from "./functions";
 import { v } from "convex/values";
 import { assertCanWrite } from "./permissions";

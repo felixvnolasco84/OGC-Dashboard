@@ -6,6 +6,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import type { Infer } from "convex/values";
 import type { budgetFormValidator } from "../../convex/budgetImportRules";
 import { hashFile } from "@/lib/transactionImport";
+import { useWorkspaceStorageKey } from "@/lib/workspace-context";
 
 export function budgetOriginalUrl(attemptId: Id<"budget_creation_attempts">) {
   const site = import.meta.env.VITE_CONVEX_SITE_URL || String(import.meta.env.VITE_CONVEX_URL || "").replace(/\.convex\.cloud\/?$/, ".convex.site");
@@ -14,6 +15,7 @@ export function budgetOriginalUrl(attemptId: Id<"budget_creation_attempts">) {
 }
 export function useBudgetCreation() {
   const { getToken, userId } = useAuth();
+  const pendingKey = useWorkspaceStorageKey(`ogc:budget-creation:${userId}`);
   const convex = useConvex();
   const start = useMutation(api.budgetCreationHistory.start);
   const pause = useMutation(api.budgetCreationHistory.pause);
@@ -47,7 +49,7 @@ export function useBudgetCreation() {
       const proyecto = await run(id);
       if (proyecto) {
         const attempt = await convex.query(api.budgetCreationHistory.get, { attempt_id: id });
-        const key = `ogc:budget-creation:${userId}`;
+        const key = pendingKey;
         const pending = JSON.parse(localStorage.getItem(key) || "null");
         if (pending?.request_id === attempt.request_id) localStorage.removeItem(key);
       }
@@ -59,7 +61,7 @@ export function useBudgetCreation() {
     setBusy(true);
     running.current = true;
     let id: Id<"budget_creation_attempts"> | null = null;
-    const key = `ogc:budget-creation:${userId}`;
+    const key = pendingKey;
     try {
       const file_hash = await hashFile(file);
       const fingerprint = JSON.stringify({ form, file_hash, name: file.name, size: file.size });

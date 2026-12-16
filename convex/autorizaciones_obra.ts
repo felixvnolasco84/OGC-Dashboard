@@ -1,5 +1,5 @@
 import { assertWorkAdmin, assertWorkDocumentUploader, assertWorkProjectAccess, assertWorkRecordAccess, findWorkParentForRead, assertWorkRecordProject } from "./autorizacionesPermissions";
-import { mutation, query } from "./_generated/server";
+import { mutation, query } from "./workspaceServer";
 import { v } from "convex/values";
 
 // ============================================

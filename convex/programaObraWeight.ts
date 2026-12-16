@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { query, type QueryCtx, type MutationCtx } from "./_generated/server";
+import { query, type QueryCtx, type MutationCtx } from "./workspaceServer";
 import type { Id } from "./_generated/dataModel";
 import {
   assertAdmin,

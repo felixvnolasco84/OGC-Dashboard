@@ -1,5 +1,5 @@
 import { isTransactionDocument } from "./transactionDocumentRules";
-import { query, mutation } from "./_generated/server";
+import { query, mutation } from "./workspaceServer";
 import { v } from "convex/values";
 
 // Get all sales transactions with details

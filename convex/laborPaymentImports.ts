@@ -1,6 +1,6 @@
 import { assertBudgetReady } from "./budgetImportGuard";
 import { getTransactionConcept } from "./transactionConcept";
-import { action, mutation, query } from "./_generated/server";
+import { action, mutation, query } from "./workspaceServer";
 import { api } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";

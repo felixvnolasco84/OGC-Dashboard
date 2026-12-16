@@ -4,7 +4,7 @@ import {
   internalMutation,
   mutation,
   query,
-} from "./_generated/server";
+} from "./workspaceServer";
 import {
   claimAutomaticEmailPayloadDef,
   finishAutomaticEmailDef,

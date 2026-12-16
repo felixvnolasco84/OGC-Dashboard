@@ -37,10 +37,18 @@ export const trackingFilters = {
   pendiente_operativo: v.optional(v.string()),
 };
 
-export const draftCommand = v.union(v.literal("confirmar"), v.literal("descartar"), v.literal("repetir"), v.literal("estado"));
+const draftProof = { borrador_id: v.string(), clave: v.string() };
+export const draftCommand = v.union(v.literal("confirmar"), v.literal("descartar"), v.literal("repetir"));
+
+export const receiptRequest = v.object({
+  actor: v.string(),
+  orgId: v.optional(v.string()),
+  consulta: v.object({ herramienta: v.literal("estado_borrador_requisicion"), clientId: v.string(), ...draftProof }),
+});
 
 export const writeRequest = v.object({
   actor: v.string(),
+  orgId: v.optional(v.string()),
   clientId: v.string(),
   scopes: v.array(v.string()),
   consulta: v.union(
@@ -48,7 +56,7 @@ export const writeRequest = v.object({
     v.object({
       herramienta: v.union(v.literal("confirmar_requisicion"), v.literal("descartar_requisicion"),
         v.literal("repetir_requisicion"), v.literal("estado_borrador_requisicion")),
-      borrador_id: v.string(), clave: v.string(),
+      ...draftProof,
     }),
   ),
 });

@@ -1,4 +1,4 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation } from "./workspaceServer";
 import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { assertCanWrite } from "./permissions";

@@ -42,6 +42,7 @@ export const original = httpAction(async (ctx, request) => {
     // A server-owned MIME marker allows scoped orphan reconciliation after a
     // crash between storage.store and attachStored, without scanning user data.
     const storage_id = await ctx.storage.store(new Blob(chunks, { type: budgetStorageType(attempt_id, "original") }));
+    await ctx.runMutation(internal.workspaceFiles.registerBudgetFile, { attemptId: attempt_id, storageId: storage_id });
     await ctx.runMutation(internal.budgetCreationHistory.attachStored, { attempt_id, storage_id, kind: "original" });
     return Response.json({ ok: true }, { headers });
   } catch (error) {

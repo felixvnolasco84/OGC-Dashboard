@@ -144,10 +144,10 @@ export const parsePositiveNumber = (value: string, fallback: number) => {
 export const isValidTaxRate = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 
-export function readTaxSettings(): TaxSettings {
+export function readTaxSettings(key = TAX_SETTINGS_STORAGE_KEY): TaxSettings {
   try {
     const stored = JSON.parse(
-      window.localStorage.getItem(TAX_SETTINGS_STORAGE_KEY) ?? "null",
+      window.localStorage.getItem(key) ?? "null",
     ) as Partial<TaxSettings> | null;
     return {
       isr: isValidTaxRate(stored?.isr) ? stored.isr : DEFAULT_TAX_SETTINGS.isr,

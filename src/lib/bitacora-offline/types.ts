@@ -12,6 +12,7 @@ export interface OfflineProfile {
   email: string;
   role: BitacoraRole;
   organizationId?: string;
+  workspaceId?: string;
   projectIds: string[];
   verifiedAt: number;
   expiresAt: number;

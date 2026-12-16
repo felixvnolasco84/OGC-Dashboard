@@ -11,6 +11,7 @@ export default defineConfig({
     environment: "node",
     include: [
       "convex/budgetCreation.test.mjs",
+      "convex/workspaces.test.mjs",
       "convex/changeHistory.test.mjs",
       "convex/mentions.test.mjs",
       "convex/mcp.test.mjs",

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConvexConnectionState, useMutation, useQuery } from "convex/react";
 import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { useWorkspaceStorageKey } from "@/lib/workspace-context";
 import {
   appRoutes,
   parseBooleanParam,
@@ -1860,11 +1861,13 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   const newTaskTitleInputRef = useRef<HTMLInputElement>(null);
   const skipSubtaskCreateOnBlur = useRef(false);
   const skipNewTaskCreateOnBlur = useRef(false);
+  const statusLabelsKey = useWorkspaceStorageKey("tareas.statusLabels");
+  const priorityLabelsKey = useWorkspaceStorageKey("tareas.priorityLabels");
   const [statusLabels, setStatusLabels] = useState<TaskLabelOption[]>(() =>
-    normalizeStoredLabels(window.localStorage.getItem("tareas.statusLabels"), DEFAULT_STATUS_LABELS)
+    normalizeStoredLabels(window.localStorage.getItem(statusLabelsKey), DEFAULT_STATUS_LABELS)
   );
   const [priorityLabels, setPriorityLabels] = useState<TaskLabelOption[]>(() =>
-    normalizeStoredLabels(window.localStorage.getItem("tareas.priorityLabels"), DEFAULT_PRIORITY_LABELS)
+    normalizeStoredLabels(window.localStorage.getItem(priorityLabelsKey), DEFAULT_PRIORITY_LABELS)
   );
   const effectiveStatusLabels = useMemo(
     () => mergeLabels(statusLabels, taskCatalogs?.statuses || [], DEFAULT_STATUS_LABELS),
@@ -1970,12 +1973,12 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
   }, [contextMenu]);
 
   useEffect(() => {
-    window.localStorage.setItem("tareas.statusLabels", JSON.stringify(statusLabels));
-  }, [statusLabels]);
+    window.localStorage.setItem(statusLabelsKey, JSON.stringify(statusLabels));
+  }, [statusLabels, statusLabelsKey]);
 
   useEffect(() => {
-    window.localStorage.setItem("tareas.priorityLabels", JSON.stringify(priorityLabels));
-  }, [priorityLabels]);
+    window.localStorage.setItem(priorityLabelsKey, JSON.stringify(priorityLabels));
+  }, [priorityLabels, priorityLabelsKey]);
 
   const filteredTasks = useMemo(() => {
     const term = search.trim().toLowerCase();

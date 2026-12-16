@@ -31,6 +31,7 @@ import { RequisicionNotificationDot, RfiNotificationDot } from "./sidebar/Sideba
 import { SidebarPlanTreeSection } from "./sidebar/SidebarPlanTreeSection";
 import { SidebarProjectSelector } from "./sidebar/SidebarProjectSelector";
 import { SidebarUserCard } from "./sidebar/SidebarUserCard";
+import { WorkspaceSelector, workspaceUiEnabled } from "@/components/Auth/WorkspaceGate";
 
 function AuthenticatedSidebar() {
   const location = useLocation();
@@ -103,6 +104,7 @@ function AuthenticatedSidebar() {
   return (
     <Sidebar collapsible="icon" className="bg-card border-r border-border">
       <SidebarHeader className="p-4 gap-3 group-data-[collapsible=icon]:p-2">
+        {workspaceUiEnabled && <WorkspaceSelector />}
         <div className="flex items-center space-x-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:space-x-0 group-data-[collapsible=icon]:space-y-2">
           <img src="/OGC-LOGO.svg" className="w-4 shrink-0" alt="Logo" />
 

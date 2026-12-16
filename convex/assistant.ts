@@ -6,7 +6,7 @@ import {
   internalQuery,
   mutation,
   query,
-} from "./_generated/server";
+} from "./workspaceServer";
 import { executeToolDef } from "./domains/assistant/toolExecutor";
 import {
   listConversationsDef,
