@@ -1,15 +1,47 @@
 import { validate } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
-import { httpAction } from "./_generated/server";
+import { httpAction, type ActionCtx } from "./_generated/server";
 import { mcpRequestValidator } from "./mcpQueries";
 import { writeRequest } from "./mcpRequisitionInputs";
-import { requisitionWriteScope } from "./mcpRequisitions";
+import { enabledFor, requisitionWriteScope } from "./mcpRequisitions";
+import { canReadMcpPilot } from "../integrations/mcp/lib/pilot-access";
+import { diagnosticHeader, readDiagnosticId, serviceFailure } from "../integrations/mcp/lib/diagnostics";
 
 const headers = { "Cache-Control": "no-store" };
 const encoder = new TextEncoder();
 const maxBodyBytes = 64 * 1024;
 const signatureLifetimeMs = 60_000;
 class BodyTooLarge extends Error {}
+
+function appOrigin() {
+  try {
+    const url = new URL(process.env.OGC_MCP_APP_URL ?? process.env.APP_URL ?? "");
+    return url.protocol === "https:" && !url.username && !url.password ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+type BridgeResult = { estado: string; codigo?: string };
+type Reply = <T extends BridgeResult>(result: T, status?: number) => Response;
+
+function gateway(operation: "lectura" | "captura", handler: (ctx: ActionCtx, request: Request, reply: Reply) => Promise<Response>) {
+  return httpAction(async (ctx, request) => {
+    const started = Date.now();
+    const diagnostico = readDiagnosticId(request.headers);
+    const responseHeaders = diagnostico ? { ...headers, [diagnosticHeader]: diagnostico } : headers;
+    const reply: Reply = (result, status = result.estado === "sin_acceso" ? 403 : result.estado === "entrada_invalida" ? 400 : 200) => {
+      console.info(JSON.stringify({ evento: "ogc_mcp_convex", diagnostico, operacion: operation, resultado: result.estado,
+        codigo: result.codigo, status, duracion_ms: Date.now() - started }));
+      return Response.json(result, { headers: responseHeaders, status });
+    };
+    try {
+      return await handler(ctx, request, reply);
+    } catch {
+      return reply(serviceFailure("servicio_indisponible"), 503);
+    }
+  });
+}
 
 async function readBody(request: Request) {
   const reader = request.body?.getReader();
@@ -29,17 +61,17 @@ async function readBody(request: Request) {
   }
 }
 
-async function authenticateBridge(request: Request) {
+async function authenticateBridge(request: Request, reply: Reply) {
   const secret = process.env.OGC_MCP_BRIDGE_SECRET;
   const pilot = process.env.OGC_MCP_PILOT_CLERK_ID;
-  if (process.env.OGC_MCP_ENABLED !== "true" || !secret || secret.length < 32 || !pilot) {
-    return Response.json({ estado: "no_disponible" }, { headers, status: 503 });
+  if (!secret || secret.length < 32 || !pilot) {
+    return reply(serviceFailure("configuracion_incompleta"), 503);
   }
 
   const sentAt = request.headers.get("X-OGC-MCP-Timestamp") ?? "";
   const hexSignature = request.headers.get("X-OGC-MCP-Signature") ?? "";
   if (!/^\d{13}$/.test(sentAt) || Math.abs(Date.now() - Number(sentAt)) > signatureLifetimeMs || !/^[a-f0-9]{64}$/.test(hexSignature)) {
-    return Response.json({ estado: "sin_acceso" }, { headers, status: 401 });
+    return reply({ estado: "sin_acceso" }, 401);
   }
 
   let body: string;
@@ -47,48 +79,44 @@ async function authenticateBridge(request: Request) {
     body = await readBody(request);
   } catch (error) {
     if (error instanceof BodyTooLarge) {
-      return Response.json({ estado: "cuerpo_demasiado_grande", mensaje: "La solicitud excede 64 KiB. Acorta las descripciones." }, { headers, status: 413 });
+      return reply({ estado: "cuerpo_demasiado_grande", mensaje: "La solicitud excede 64 KiB. Acorta las descripciones." }, 413);
     }
-    return Response.json({ estado: "entrada_invalida" }, { headers, status: 400 });
+    return reply({ estado: "entrada_invalida" });
   }
   const signature = Uint8Array.from(hexSignature.match(/../g)!, hex => Number.parseInt(hex, 16));
   const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
   const verified = await crypto.subtle.verify("HMAC", key, signature, encoder.encode(`${sentAt}\n${body}`));
-  if (!verified) return Response.json({ estado: "sin_acceso" }, { headers, status: 401 });
+  if (!verified) return reply({ estado: "sin_acceso" }, 401);
+  if (process.env.OGC_MCP_ENABLED !== "true") return reply(serviceFailure("servicio_pausado"), 503);
 
   let args: unknown;
   try {
     args = JSON.parse(body);
   } catch {
-    return Response.json({ estado: "entrada_invalida" }, { headers, status: 400 });
+    return reply({ estado: "entrada_invalida" });
   }
-  return { args, pilot };
+  return { args };
 }
 
-function responseFor<T extends { estado: string }>(result: T) {
-  const status = result.estado === "sin_acceso" ? 403 : result.estado === "entrada_invalida" ? 400 : 200;
-  return Response.json(result, { headers, status });
-}
-
-export const read = httpAction(async (ctx, request) => {
-  const bridge = await authenticateBridge(request);
+export const read = gateway("lectura", async (ctx, request, reply) => {
+  const bridge = await authenticateBridge(request, reply);
   if (bridge instanceof Response) return bridge;
-  const { args, pilot } = bridge;
-  if (!validate(mcpRequestValidator, args)) return Response.json({ estado: "entrada_invalida" }, { headers, status: 400 });
-  if (args.actor !== pilot) return Response.json({ estado: "sin_acceso" }, { headers, status: 403 });
+  const { args } = bridge;
+  if (!validate(mcpRequestValidator, args)) return reply({ estado: "entrada_invalida" });
+  if (!canReadMcpPilot(args.actor)) return reply({ estado: "sin_acceso" });
+  const origin = appOrigin();
+  if (!origin) return reply(serviceFailure("configuracion_incompleta"), 503);
   try {
-    const appUrl = new URL(process.env.OGC_MCP_APP_URL ?? process.env.APP_URL ?? "");
-    if (appUrl.protocol !== "https:") return Response.json({ estado: "no_disponible" }, { headers, status: 503 });
     const result = await ctx.runQuery(internal.mcpQueries.read, {
-      ...args, fechaConsulta: new Date().toISOString(), appOrigin: appUrl.origin,
+      ...args, fechaConsulta: new Date().toISOString(), appOrigin: origin,
     });
-    return responseFor(result);
+    return reply(result);
   } catch (error) {
     // Convex rejects paginators from a different query or with a malformed cursor.
     if (error instanceof Error && /InvalidCursor|invalid (pagination )?cursor/i.test(error.message)) {
-      return Response.json({ estado: "entrada_invalida" }, { headers, status: 400 });
+      return reply({ estado: "entrada_invalida" });
     }
-    return Response.json({ estado: "no_disponible" }, { headers, status: 503 });
+    throw error;
   }
 });
 
@@ -97,39 +125,34 @@ async function hashProof(value: string) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export const write = httpAction(async (ctx, request) => {
-  const bridge = await authenticateBridge(request);
+export const write = gateway("captura", async (ctx, request, reply) => {
+  const bridge = await authenticateBridge(request, reply);
   if (bridge instanceof Response) return bridge;
-  const { args, pilot } = bridge;
-  if (!validate(writeRequest, args)) return Response.json({ estado: "entrada_invalida" }, { headers, status: 400 });
-  if (args.actor !== pilot || !args.clientId || args.clientId !== process.env.MCP_CLERK_CLIENT_ID
-      || !args.scopes.includes("ogc:read") || !args.scopes.includes(requisitionWriteScope)
-      || process.env.OGC_MCP_REQUISICIONES_WRITE_ENABLED !== "true") {
-    return Response.json({ estado: "sin_acceso", mensaje: "La captura desde Claude no está habilitada para esta conexión." }, { headers, status: 403 });
+  const { args } = bridge;
+  if (!validate(writeRequest, args)) return reply({ estado: "entrada_invalida" });
+  if (!enabledFor(args.actor, args.clientId)
+      || !args.scopes.includes("ogc:read") || !args.scopes.includes(requisitionWriteScope)) {
+    return reply({ estado: "sin_acceso", mensaje: "La captura desde Claude no está habilitada para esta conexión." });
   }
   const { actor, clientId, consulta } = args;
-  try {
-    const appUrl = new URL(process.env.OGC_MCP_APP_URL ?? process.env.APP_URL ?? "");
-    if (appUrl.protocol !== "https:") return Response.json({ estado: "no_disponible" }, { headers, status: 503 });
-    if (consulta.herramienta === "preparar_requisicion") {
-      const { herramienta, obra_id, ...form } = consulta;
-      const clave = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
-      const result = await ctx.runMutation(internal.mcpRequisitions.prepare, {
-        actor, clientId, obra_id, form, proofHash: await hashProof(clave), appOrigin: appUrl.origin,
-      });
-      return responseFor("borrador_id" in result ? { ...result, clave } : result);
-    }
-    if (!/^[a-f0-9]{64}$/.test(consulta.clave)) return Response.json({ estado: "sin_acceso" }, { headers, status: 403 });
-    const commands = {
-      confirmar_requisicion: "confirmar", descartar_requisicion: "descartar",
-      repetir_requisicion: "repetir", estado_borrador_requisicion: "estado",
-    } as const;
-    const result = await ctx.runMutation(internal.mcpRequisitions.manageDraft, {
-      actor, clientId, command: commands[consulta.herramienta], borrador_id: consulta.borrador_id,
-      proofHash: await hashProof(consulta.clave), appOrigin: appUrl.origin,
+  const origin = appOrigin();
+  if (!origin) return reply(serviceFailure("configuracion_incompleta"), 503);
+  if (consulta.herramienta === "preparar_requisicion") {
+    const { herramienta, obra_id, ...form } = consulta;
+    const clave = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+    const result = await ctx.runMutation(internal.mcpRequisitions.prepare, {
+      actor, clientId, obra_id, form, proofHash: await hashProof(clave), appOrigin: origin,
     });
-    return responseFor(result);
-  } catch {
-    return Response.json({ estado: "no_disponible" }, { headers, status: 503 });
+    return reply("borrador_id" in result ? { ...result, clave } : result);
   }
+  if (!/^[a-f0-9]{64}$/.test(consulta.clave)) return reply({ estado: "sin_acceso" });
+  const commands = {
+    confirmar_requisicion: "confirmar", descartar_requisicion: "descartar",
+    repetir_requisicion: "repetir", estado_borrador_requisicion: "estado",
+  } as const;
+  const result = await ctx.runMutation(internal.mcpRequisitions.manageDraft, {
+    actor, clientId, command: commands[consulta.herramienta], borrador_id: consulta.borrador_id,
+    proofHash: await hashProof(consulta.clave), appOrigin: origin,
+  });
+  return reply(result);
 });

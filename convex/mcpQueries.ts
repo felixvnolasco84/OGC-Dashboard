@@ -12,6 +12,7 @@ import { catalogFields, trackingFilters } from "./mcpRequisitionInputs";
 import { enabledFor, readCatalog } from "./mcpRequisitions";
 import { canCreateRequisicion } from "./domains/requisiciones/lifecycleMutations";
 import { readTracking } from "./requisitionTracking";
+import { canReadMcpPilot, canWriteMcpPilot } from "../integrations/mcp/lib/pilot-access";
 
 const paging = { limite: v.optional(v.number()), cursor: v.optional(v.string()) };
 const obra = { obra_id: v.string() };
@@ -118,14 +119,15 @@ async function readProgress(ctx: QueryCtx, proyecto: Id<"desarrollos">, fecha: s
 export const read = internalQuery({
   args: { actor: v.string(), consulta: mcpQueryValidator, fechaConsulta: v.string(), appOrigin: v.string() },
   handler: async (ctx, { actor, consulta, fechaConsulta, appOrigin }) => {
-    if (process.env.OGC_MCP_ENABLED !== "true" || actor !== process.env.OGC_MCP_PILOT_CLERK_ID) return forbidden;
+    if (process.env.OGC_MCP_ENABLED !== "true" || !canReadMcpPilot(actor)) return forbidden;
     const account = await getUserByClerkId(ctx, actor);
     // An invited record without a linked Clerk identity cannot match the verified actor.
     if (!account) return forbidden;
     const user = withComputedPermissions(account);
     if (consulta.herramienta === "verificar_conexion") {
+      if (!consulta.clientId || consulta.clientId !== process.env.MCP_CLERK_CLIENT_ID) return forbidden;
       const activa = consulta.captura_anunciada && enabledFor(actor, consulta.clientId);
-      const captura = !activa ? "pausada" : !canCreateRequisicion(user.role) ? "sin_permiso"
+      const captura = !canWriteMcpPilot(actor) || !canCreateRequisicion(user.role) ? "sin_permiso" : !activa ? "pausada"
         : consulta.captura_autorizada ? "autorizada" : "requiere_autorizacion";
       const url = appOrigin + "/configuracion/integraciones/mcp";
       return { estado: "ok", consultas: "autorizadas", captura, url };

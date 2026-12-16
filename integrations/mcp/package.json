@@ -9,7 +9,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test test/*.test.mts"
+    "test": "node --experimental-strip-types --test test/*.test.mts",
+    "check:deployment": "node scripts/check-deployment.mjs"
   },
   "dependencies": {
     "@clerk/backend": "^3.38.0",

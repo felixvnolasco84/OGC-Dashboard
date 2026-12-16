@@ -8,6 +8,7 @@ import { canUserAccessDesarrollo, getUserByClerkId, withComputedPermissions } fr
 import { appRoutes } from "../src/lib/deepLinks";
 import { hasRoleAccess, projectModuleRoles } from "../src/lib/access-roles";
 import { programDate, programToday } from "../src/lib/programa-obra-rules";
+import { canReadMcpPilot, canWriteMcpPilot } from "../integrations/mcp/lib/pilot-access";
 
 const draftLifetime = 15 * 60_000;
 const receiptLifetime = 24 * 60 * 60_000;
@@ -25,8 +26,8 @@ const authFields = { actor: v.string(), clientId: v.string(), proofHash: v.strin
 export function enabledFor(actor: string, clientId: string) {
   return process.env.OGC_MCP_ENABLED === "true"
     && process.env.OGC_MCP_REQUISICIONES_WRITE_ENABLED === "true"
-    && actor === process.env.OGC_MCP_PILOT_CLERK_ID
-    && clientId === process.env.MCP_CLERK_CLIENT_ID;
+    && canWriteMcpPilot(actor)
+    && !!clientId && clientId === process.env.MCP_CLERK_CLIENT_ID;
 }
 
 async function writableProject(ctx: QueryCtx, actor: Actor, projectId: string) {
@@ -285,13 +286,16 @@ export const settings = query({
   args: {},
   handler: async ctx => {
     const identity = await ctx.auth.getUserIdentity();
-    if (!identity || identity.subject !== process.env.OGC_MCP_PILOT_CLERK_ID
-        || !await getUserByClerkId(ctx, identity.subject)) return { status: "sin_acceso" } as const;
+    if (!identity || !canReadMcpPilot(identity.subject)) return { status: "sin_acceso" } as const;
+    const account = await getUserByClerkId(ctx, identity.subject);
+    if (!account) return { status: "sin_acceso" } as const;
     const clientId = process.env.MCP_CLERK_CLIENT_ID;
     const url = process.env.MCP_RESOURCE_URL;
     if (!url || !/^https:\/\/[^/?#@]+\/mcp$/.test(url) || !clientId || process.env.OGC_MCP_ENABLED !== "true") {
       return { status: "no_disponible" } as const;
     }
-    return { status: "ok", url, clientId, captura: enabledFor(identity.subject, clientId) } as const;
+    const canCapture = canWriteMcpPilot(identity.subject) && canCreateRequisicion(withComputedPermissions(account).role);
+    const estadoCaptura = !canCapture ? "sin_permiso" : enabledFor(identity.subject, clientId) ? "habilitada" : "pausada";
+    return { status: "ok", url, clientId, captura: estadoCaptura === "habilitada", estadoCaptura } as const;
   },
 });
