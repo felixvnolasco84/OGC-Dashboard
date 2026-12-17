@@ -14,6 +14,8 @@ export type RequisicionTabKey =
   | "pagadas"
   | "recibidas";
 
+export type RequisicionClaseKey = "todas" | "materiales" | "estimaciones";
+
 export type PipelineStageKey = "aprobadas" | "pagadas" | "recibidas";
 
 export type StatusHistoryDocument = {
@@ -90,7 +92,49 @@ export function getApprovedItemsCount(req: ProyectoRequisicion) {
   return { approved, total: req.items.length };
 }
 
+export function getRequisicionMontoTotal(req: ProyectoRequisicion): number {
+  if (req.tipo === "estimacion") {
+    return req.estimacion?.neto_a_pagar ?? 0;
+  }
+  return req.items?.reduce((sum, item) => sum + (item.monto || 0), 0) || 0;
+}
+
 export function getPipelineStages(req: ProyectoRequisicion): PipelineStage[] {
+  if (req.tipo === "estimacion") {
+    const isPartialPaid =
+      req.status !== "Pagado" && (req.pagado_estimacion ?? 0) > 0;
+    return [
+      {
+        key: "aprobadas",
+        label: isRequisicionApproved(req)
+          ? "Autorizada"
+          : req.status_revision === "Rechazada"
+            ? "Rechazada"
+            : "Por revisar",
+        icon: CheckCircle,
+        complete: isRequisicionApproved(req),
+      },
+      {
+        key: "pagadas",
+        label:
+          req.status === "Pagado"
+            ? "Pagada"
+            : req.status === "Cancelado"
+              ? "Cancelada"
+              : isPartialPaid
+                ? "Pago parcial"
+                : "Pago pendiente",
+        icon: CreditCard,
+        complete: req.status === "Pagado",
+      },
+      {
+        key: "recibidas",
+        label: req.tiene_factura ? "Factura ✓" : "Factura pendiente",
+        icon: PackageCheck,
+        complete: Boolean(req.tiene_factura),
+      },
+    ];
+  }
   return [
     {
       key: "aprobadas",
@@ -147,6 +191,11 @@ export function canUpdatePipelineStage(
 }
 
 export function getRequisicionCategoryLabel(req: ProyectoRequisicion): string {
+  if (req.tipo === "estimacion" && req.estimacion) {
+    const partidaName = req.partida?.nombre || req.contrato?.partida_nombre || "ESTIMACIÓN";
+    const contractor = req.contrato?.nombre ? ` · ${req.contrato.nombre}` : "";
+    return `${req.estimacion.codigo} — ${partidaName}${contractor}`.toUpperCase();
+  }
   const familias = [...new Set(req.items?.map((i) => i.familia) || [])];
   const subPartidas = [
     ...new Set(req.items?.map((i) => i.sub_partida).filter(Boolean) || []),

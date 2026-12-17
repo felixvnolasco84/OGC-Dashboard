@@ -23,6 +23,8 @@ export default defineConfig({
       "convex/rfiTransitions.test.mjs",
       "convex/requisicionStates.test.mjs",
       "convex/requisicionIntegration.test.mjs",
+      "convex/estimacionRules.test.mjs",
+      "convex/estimacionesIntegration.test.mjs",
       "convex/whatsapp.test.mjs",
       "convex/projectDocumentFolders.test.mjs",
       "src/lib/attachments.test.ts",

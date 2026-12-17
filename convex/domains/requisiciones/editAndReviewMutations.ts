@@ -47,6 +47,9 @@ export const updateDef = mutationDef({
         
         const requisicion = await ctx.db.get(id);
         if (!requisicion) throw new Error("Requisicion not found");
+        if (requisicion.tipo === "estimacion" || updateData.tipo === "estimacion") {
+            throw new Error("Usa el flujo de estimaciones para editar este tipo de requisición.");
+        }
         const project = await ctx.db.get(requisicion.proyecto);
         if (!project || !canUserAccessDesarrollo(actor, project) || !(actor.role === "admin" || actor.role === "user" || (actor.role === "contratista" && requisicion.solicitante_id === actor._id))) throw new Error("Sin permisos para editar la requisición");
         
@@ -211,8 +214,21 @@ export const deleteRequisicionDef = mutationDef({
         if (actor._id !== args.changed_by_id) throw new Error("Usuario no autorizado");
         const requisicion = await ctx.db.get(args.id);
         if (!requisicion) throw new Error("Requisicion not found");
+        if (requisicion.tipo === "estimacion") {
+            throw new Error("Usa el flujo de revisión de estimaciones.");
+        }
         const project = await ctx.db.get(requisicion.proyecto);
         if (!project || !canUserAccessDesarrollo(actor, project) || !(actor.role === "admin" || (actor.role === "contratista" && requisicion.solicitante_id === actor._id))) throw new Error("Sin permisos para eliminar la requisición");
+
+        if (requisicion.tipo === "estimacion") {
+            const linkedTx = await ctx.db
+                .query("transacciones")
+                .withIndex("by_requisicion", (q) => q.eq("requisicion_id", args.id))
+                .first();
+            if (linkedTx) {
+                throw new Error("No puedes eliminar una estimación que ya tiene pagos vinculados.");
+            }
+        }
 
         const items = await ctx.db
             .query("requisicion_items")
@@ -224,7 +240,10 @@ export const deleteRequisicionDef = mutationDef({
             .withIndex("by_requisicion", (q) => q.eq("requisicion_id", args.id))
             .collect();
 
-        const totalMonto = items.reduce((sum, item) => sum + (item.monto || 0), 0);
+        const totalMonto =
+            requisicion.tipo === "estimacion"
+                ? (requisicion.estimacion?.neto_a_pagar ?? 0)
+                : items.reduce((sum, item) => sum + (item.monto || 0), 0);
 
         // Log history before deletion and keep it for audit after the requisicion is gone.
         await ctx.db.insert("requisicion_history", {
@@ -233,6 +252,7 @@ export const deleteRequisicionDef = mutationDef({
             action: "deleted",
             old_value: JSON.stringify({
                 tipo: requisicion.tipo,
+                estimacion_codigo: requisicion.estimacion?.codigo ?? null,
                 status: requisicion.status,
                 status_revision: requisicion.status_revision,
                 status_entrega: requisicion.status_entrega,
@@ -304,6 +324,9 @@ export const reviewRequisicionDef = mutationDef({
         if (actor._id !== args.reviewer_id || !["admin", "finance"].includes(actor.role)) throw new Error("Sin permisos para revisar la requisición");
         const requisicion = await ctx.db.get(args.id);
         if (!requisicion) throw new Error("Requisicion not found");
+        if (requisicion.tipo === "estimacion") {
+            throw new Error("Usa el flujo de revisión de estimaciones.");
+        }
         const project = await ctx.db.get(requisicion.proyecto);
         if (!project || !canUserAccessDesarrollo(actor, project)) throw new Error("Sin acceso al proyecto");
         

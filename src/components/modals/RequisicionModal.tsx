@@ -7,6 +7,12 @@ import { ConvexError } from "convex/values";
 import { api } from "../../../convex/_generated/api";
 import { useState, useRef, useEffect, useMemo, Fragment } from "react";
 import { DocumentPreviewDialog, type PreviewDocumentItem } from "@/components/documents/DocumentPreviewDialog";
+import {
+  EstimacionFormSection,
+  type ContractSummaryOption,
+  type EstimacionFormState,
+} from "./EstimacionFormSection";
+import { calculateEstimacionBreakdown } from "../../../convex/estimacionRules";
 import { DOCUMENT_UPLOAD_RULE, formatFileSize, uploadFileToConvexStorage, validateAttachmentFiles } from "@/lib/attachments";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Label } from "../ui/label";
@@ -80,6 +86,8 @@ export default function RequisicionModal() {
 
   const createRequisicion = useMutation(api.requisiciones.create);
   const updateRequisicion = useMutation(api.requisiciones.update);
+  const createEstimacion = useMutation(api.requisiciones.createEstimacion);
+  const updateEstimacion = useMutation(api.requisiciones.updateEstimacion);
   const addDocument = useMutation(api.requisiciones.addDocument);
   const deleteDocument = useMutation(api.requisiciones.deleteDocument);
   const generateUploadUrl = useMutation(api.requisiciones.generateUploadUrl);
@@ -182,9 +190,105 @@ export default function RequisicionModal() {
     [requisicionData?.documentos],
   );
 
-  // Prefill form when editing/viewing
+  // Fetch contratos when creating/editing an estimation
+  const contractsSummary = useQuery(
+    api.subcontratistas.getContractsSummaryByProyecto,
+    isOpen && tipo === "estimacion" && context?.projectId
+      ? { proyecto_id: context.projectId }
+      : "skip",
+  );
+
+  const [estimacionState, setEstimacionState] = useState<EstimacionFormState>({
+    partidaId: "",
+    subcontratistaId: "",
+    estimacionTipo: "avance",
+    periodoInicio: "",
+    periodoFin: "",
+    importeBruto: 0,
+    deductivasMonto: 0,
+    deductivasConcepto: "",
+    liberarFg: true,
+    excelFile: null,
+    soporteFiles: [],
+  });
+
+  const patchEstimacionState = (patch: Partial<EstimacionFormState>) => {
+    setEstimacionState((prev) => ({ ...prev, ...patch }));
+  };
+
+  // Prefill form when creating or when initialContratoId matches summary
   useEffect(() => {
-    if ((mode === "edit" || mode === "view") && requisicionData && allPartidas) {
+    if (mode === "create" && isOpen) {
+      const matched = context?.initialContratoId
+        ? contractsSummary?.contracts.find((c) => c._id === context.initialContratoId)
+        : undefined;
+      setEstimacionState({
+        partidaId: matched?.partida_id ?? "",
+        subcontratistaId: context?.initialContratoId ?? "",
+        estimacionTipo: "avance",
+        periodoInicio: "",
+        periodoFin: "",
+        importeBruto: 0,
+        deductivasMonto: 0,
+        deductivasConcepto: "",
+        liberarFg: true,
+        excelFile: null,
+        soporteFiles: [],
+      });
+    }
+  }, [mode, isOpen, context?.initialContratoId]);
+
+  useEffect(() => {
+    if (mode !== "create" || !isOpen || !context?.initialContratoId || !contractsSummary) return;
+    const matched = contractsSummary.contracts.find((c) => c._id === context.initialContratoId);
+    if (matched?.partida_id) {
+      setEstimacionState((prev) =>
+        prev.subcontratistaId === matched._id && !prev.partidaId
+          ? { ...prev, partidaId: matched.partida_id ?? "" }
+          : prev,
+      );
+    }
+  }, [mode, isOpen, context?.initialContratoId, contractsSummary]);
+
+  useEffect(() => {
+    if ((mode === "edit" || mode === "view") && requisicionData) {
+      if (requisicionData.tipo === "estimacion" && requisicionData.estimacion) {
+        prefillForm({
+          tipo: "estimacion",
+          selectedPartida: {
+            id: requisicionData.partida_id || "",
+            nombre: requisicionData.partida?.nombre || requisicionData.contrato?.partida_nombre || "",
+          },
+          items: [
+            {
+              id: "est-1",
+              familia: "",
+              subPartidas: [{ id: "sp-1", sub_partida: "", cantidad: 0, unidad: "" }],
+            },
+          ],
+          proveedor_id: requisicionData.proveedor_id || "",
+          fecha_entrega: "",
+          descripcion: requisicionData.descripcion || "",
+          status: requisicionData.status,
+          solicitante_nombre: requisicionData.solicitante_nombre,
+          fecha_solicitud: requisicionData.fecha_solicitud,
+        });
+        setEstimacionState({
+          partidaId: requisicionData.partida_id || "",
+          subcontratistaId: requisicionData.subcontratista_id || "",
+          estimacionTipo: requisicionData.estimacion.tipo,
+          periodoInicio: requisicionData.estimacion.periodo_inicio || "",
+          periodoFin: requisicionData.estimacion.periodo_fin || "",
+          importeBruto: requisicionData.estimacion.importe_bruto_sin_iva,
+          deductivasMonto: requisicionData.estimacion.deductivas_monto,
+          deductivasConcepto: requisicionData.estimacion.deductivas_concepto || "",
+          liberarFg: (requisicionData.estimacion.devolucion_fg_monto ?? 0) > 0,
+          excelFile: null,
+          soporteFiles: [],
+        });
+        return;
+      }
+      if (!allPartidas) return;
       // Extract partida from first item (all items share same partida)
       const firstItem = requisicionData.items[0];
       const partida = firstItem?.partida;
@@ -221,7 +325,7 @@ export default function RequisicionModal() {
       };
 
       prefillForm({
-        tipo: requisicionData.tipo as "material" | "equipo",
+        tipo: requisicionData.tipo as "material" | "equipo" | "estimacion",
         selectedPartida: { id: partidaRecord?._id || "", nombre: partidaNombre },
         items: mappedItems.length > 0 ? mappedItems : [defaultItem],
         proveedor_id: requisicionData.proveedor_id || "",
@@ -435,6 +539,65 @@ export default function RequisicionModal() {
 
   // Check if form is valid
   const isFormValid = () => {
+    if (tipo === "estimacion") {
+      if (!estimacionState.subcontratistaId) return false;
+      const contracts = (contractsSummary?.contracts ?? []) as ContractSummaryOption[];
+      const contract = contracts.find((c) => c._id === estimacionState.subcontratistaId);
+      if (!contract || !contract.partida_id || !(contract.monto && contract.monto > 0)) return false;
+
+      if (
+        estimacionState.periodoInicio &&
+        estimacionState.periodoFin &&
+        estimacionState.periodoInicio > estimacionState.periodoFin
+      ) {
+        return false;
+      }
+
+      if (
+        (estimacionState.estimacionTipo === "anticipo" ||
+          estimacionState.estimacionTipo === "avance") &&
+        estimacionState.importeBruto <= 0
+      ) {
+        return false;
+      }
+      if (estimacionState.estimacionTipo === "deductiva") {
+        if (estimacionState.deductivasMonto <= 0 || !estimacionState.deductivasConcepto.trim()) {
+          return false;
+        }
+      }
+      if (
+        estimacionState.deductivasMonto > 0 &&
+        !estimacionState.deductivasConcepto.trim()
+      ) {
+        return false;
+      }
+
+      const breakdown = calculateEstimacionBreakdown(
+        {
+          tipo: estimacionState.estimacionTipo,
+          importe_bruto_sin_iva: estimacionState.importeBruto,
+          deductivas_monto: estimacionState.deductivasMonto,
+          liberar_fondo_garantia: estimacionState.liberarFg,
+        },
+        contract,
+        contract.summary,
+      );
+      if (estimacionState.estimacionTipo === "avance" && breakdown.subtotal < 0) {
+        return false;
+      }
+      if (
+        estimacionState.estimacionTipo === "finiquito" &&
+        breakdown.importeBrutoSinIva === 0 &&
+        breakdown.devolucionFgMonto === 0 &&
+        breakdown.deductivasMonto === 0 &&
+        breakdown.amortizacionMonto === 0
+      ) {
+        return false;
+      }
+      if (breakdown.exceedsContract && !descripcion.trim()) return false;
+      return true;
+    }
+
     if (!selectedPartida.id || !selectedPartida.nombre) return false;
     if (items.length === 0) return false;
     const requestedSubPartidas = items.flatMap(item =>
@@ -467,7 +630,7 @@ export default function RequisicionModal() {
   };
 
   // Upload a single file
-  const uploadFile = async (file: File, requisicionId: Id<"requisiciones">) => {
+  const uploadFile = async (file: File, requisicionId: Id<"requisiciones">, categoria?: string) => {
     const { storageId, contentType } = await uploadFileToConvexStorage(
       file,
       () => generateUploadUrl(),
@@ -477,6 +640,7 @@ export default function RequisicionModal() {
     await addDocument({
       requisicion_id: requisicionId,
       proyecto: context!.projectId,
+      categoria,
       storage_id: storageId,
       nombre: file.name,
       type: contentType,
@@ -493,6 +657,68 @@ export default function RequisicionModal() {
     setIsSubmitting(true);
     try {
       let requisicionId: Id<"requisiciones">;
+
+      if (tipo === "estimacion") {
+        const today = new Date();
+        const fechaSolicitud = `${String(today.getDate()).padStart(2, "0")}/${String(today.getMonth() + 1).padStart(2, "0")}/${today.getFullYear()}`;
+        if (mode === "create") {
+          requisicionId = await createEstimacion({
+            proyecto: context.projectId,
+            subcontratista_id: estimacionState.subcontratistaId as Id<"subcontratistas">,
+            solicitante_id: currentUser._id,
+            solicitante_nombre: currentUser.name,
+            fecha_solicitud: fechaSolicitud,
+            estimacion_tipo: estimacionState.estimacionTipo,
+            periodo_inicio: estimacionState.periodoInicio || undefined,
+            periodo_fin: estimacionState.periodoFin || undefined,
+            importe_bruto_sin_iva: estimacionState.importeBruto,
+            deductivas_monto: estimacionState.deductivasMonto || undefined,
+            deductivas_concepto: estimacionState.deductivasConcepto.trim() || undefined,
+            liberar_fondo_garantia: estimacionState.liberarFg,
+            descripcion: descripcion.trim() || undefined,
+          });
+        } else if (mode === "edit" && context.requisicionId) {
+          requisicionId = context.requisicionId;
+          await updateEstimacion({
+            id: context.requisicionId,
+            estimacion_tipo: estimacionState.estimacionTipo,
+            periodo_inicio: estimacionState.periodoInicio || undefined,
+            periodo_fin: estimacionState.periodoFin || undefined,
+            importe_bruto_sin_iva: estimacionState.importeBruto,
+            deductivas_monto: estimacionState.deductivasMonto || undefined,
+            deductivas_concepto: estimacionState.deductivasConcepto.trim() || undefined,
+            liberar_fondo_garantia: estimacionState.liberarFg,
+            descripcion: descripcion.trim() || undefined,
+          });
+        } else {
+          return;
+        }
+
+        if (estimacionState.excelFile || estimacionState.soporteFiles.length > 0) {
+          setIsUploadingDocument(true);
+          try {
+            if (estimacionState.excelFile) {
+              await uploadFile(estimacionState.excelFile, requisicionId, "estimacion_excel");
+            }
+            for (const file of estimacionState.soporteFiles) {
+              await uploadFile(file, requisicionId, "estimacion_soporte");
+            }
+          } catch (docError) {
+            console.error("Error uploading estimation documents:", docError);
+            toast.error("Error al subir soporte", {
+              description: "La estimación se guardó pero algunos archivos no se pudieron adjuntar.",
+            });
+          } finally {
+            setIsUploadingDocument(false);
+          }
+        }
+
+        toast.success(
+          mode === "create" ? "Estimación enviada" : "Estimación actualizada",
+        );
+        closeModalImmediately();
+        return;
+      }
 
       if (mode === "create") {
         // Format date
@@ -621,9 +847,14 @@ export default function RequisicionModal() {
   );
 
   // Calculate totals for view mode
-  const totalMonto = items.reduce((acc, item) =>
-    acc + item.subPartidas.reduce((sum, sp) => sum + ((sp.monto || 0) * 1.16), 0), 0
-  );
+  const totalMonto =
+    tipo === "estimacion"
+      ? (requisicionData?.estimacion?.neto_a_pagar ?? 0)
+      : items.reduce(
+          (acc, item) =>
+            acc + item.subPartidas.reduce((sum, sp) => sum + (sp.monto || 0) * 1.16, 0),
+          0,
+        );
 
   return (
     <>
@@ -698,7 +929,10 @@ export default function RequisicionModal() {
                 <SheetDescription className="text-left text-sm">
                   {mode === "create" && "Completa los datos para crear una nueva requisición"}
                   {mode === "edit" && "Modifica los datos de la requisición"}
-                  {mode === "view" && `${items.length} familia(s) • ${items.reduce((acc, i) => acc + i.subPartidas.length, 0)} item(s)`}
+                  {mode === "view" &&
+                    (tipo === "estimacion" && requisicionData?.estimacion
+                      ? `${requisicionData.estimacion.codigo} · ${requisicionData.contrato?.nombre || "Estimación"}`
+                      : `${items.length} familia(s) • ${items.reduce((acc, i) => acc + i.subPartidas.length, 0)} item(s)`)}
                 </SheetDescription>
               </div>
 
@@ -706,7 +940,9 @@ export default function RequisicionModal() {
               {isViewMode ? (
                 <div className="flex items-center gap-2">
                   <Package className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm text-foreground capitalize">{tipo}</span>
+                  <span className="text-sm text-foreground capitalize">
+                    {tipo === "estimacion" ? "Estimación" : tipo}
+                  </span>
                 </div>
               ) : (
                 <div className="flex gap-2">
@@ -714,6 +950,7 @@ export default function RequisicionModal() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={mode === "edit" && requisicionData?.tipo === "estimacion"}
                     onClick={() => setTipo("material")}
                     aria-pressed={tipo === "material"}
                     className={cn("flex-1 items-left rounded-none h-10", tipo === "material" ? "bg-success-muted border border-success-border text-foreground" : "bg-muted text-foreground")}
@@ -727,6 +964,7 @@ export default function RequisicionModal() {
                     type="button"
                     variant="ghost"
                     size="sm"
+                    disabled={mode === "edit" && requisicionData?.tipo === "estimacion"}
                     onClick={() => setTipo("equipo")}
                     aria-pressed={tipo === "equipo"}
                     className={cn("flex-1 items-center rounded-none h-10", tipo === "equipo" ? "bg-success-muted border border-success-border text-foreground" : "bg-muted text-foreground")}
@@ -735,6 +973,20 @@ export default function RequisicionModal() {
                       {tipo === "equipo" && <Check className="h-2 w-2" aria-hidden="true" />}
                     </div>
                     Equipo
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={mode === "edit"}
+                    onClick={() => setTipo("estimacion")}
+                    aria-pressed={tipo === "estimacion"}
+                    className={cn("flex-1 items-center rounded-none h-10", tipo === "estimacion" ? "bg-success-muted border border-success-border text-foreground" : "bg-muted text-foreground")}
+                  >
+                    <div className={cn("rounded-none p-0.5 border", tipo === "estimacion" ? "bg-success text-on-color" : "bg-muted h-5 w-5")}>
+                      {tipo === "estimacion" && <Check className="h-2 w-2" aria-hidden="true" />}
+                    </div>
+                    Estimación
                   </Button>
                 </div>
               )}
@@ -747,8 +999,8 @@ export default function RequisicionModal() {
               <div className={`p-6 overflow-y-auto ${hasCommentsTab ? "max-h-[calc(90vh-250px)]" : "max-h-[calc(90vh-200px)]"}`}>
                 <div className="space-y-6">
 
-            {/* Status Select (Edit mode only for admins) */}
-            {mode === "edit" && currentUser?.role === "admin" && (
+            {/* Status Select (Edit mode only for admins, legacy material/equipo requisiciones) */}
+            {mode === "edit" && currentUser?.role === "admin" && tipo !== "estimacion" && (
               <div>
                 <Label htmlFor="req-status" className="text-sm mb-2 block">Estado</Label>
                 <Select value={status} onValueChange={setStatus}>
@@ -766,6 +1018,23 @@ export default function RequisicionModal() {
               </div>
             )}
 
+            {tipo === "estimacion" && context?.projectId ? (
+              <EstimacionFormSection
+                isViewMode={isViewMode}
+                isEditMode={mode === "edit"}
+                editingEstimacion={requisicionData?.estimacion ?? null}
+                proyectoId={context.projectId}
+                contracts={(contractsSummary?.contracts ?? []) as ContractSummaryOption[]}
+                partidaContractTotals={contractsSummary?.partidaContractTotals ?? {}}
+                state={estimacionState}
+                onChange={patchEstimacionState}
+                savedEstimacion={requisicionData?.estimacion}
+                savedContrato={requisicionData?.contrato}
+                savedPartidaNombre={requisicionData?.partida?.nombre}
+                linkedPayments={requisicionData?.pagos_vinculados}
+              />
+            ) : (
+            <>
             {/* Line Items */}
             {/* Partida Select - ONE partida for the entire requisicion */}
             <div className="space-y-2">
@@ -1200,6 +1469,8 @@ export default function RequisicionModal() {
                 </>
               )}
             </div>
+            </>
+            )}
 
             {/* Descripción */}
             <div>
@@ -1347,8 +1618,8 @@ export default function RequisicionModal() {
                 </div>
               )}
 
-              {/* File upload area (not for view mode) */}
-              {!isViewMode && (
+              {/* File upload area (not for view mode or estimacion which has dedicated uploaders) */}
+              {!isViewMode && tipo !== "estimacion" && (
                 <>
                   <button
                     id="req-soporte-trigger"

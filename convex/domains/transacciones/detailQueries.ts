@@ -34,7 +34,7 @@ export const getTransactionByIdDef = queryDef({
       throw new Error("No tienes acceso a este proyecto.");
     }
 
-    const [pagos, documents, proveedor] = await Promise.all([
+    const [pagos, documents, proveedor, linkedReq, linkedSub] = await Promise.all([
       ctx.db
         .query("pagos")
         .withIndex("by_transaccion", (q) => q.eq("transaccion_id", args.id))
@@ -44,6 +44,8 @@ export const getTransactionByIdDef = queryDef({
         .withIndex("by_transaccion", (q) => q.eq("transaccion_id", args.id))
         .collect(),
       providerSummary(ctx, transaction.proveedor_id),
+      transaction.requisicion_id ? ctx.db.get(transaction.requisicion_id) : null,
+      transaction.subcontratista_id ? ctx.db.get(transaction.subcontratista_id) : null,
     ]);
     const lineItems = await enrichLineItemsWithPartidas(ctx, pagos);
 
@@ -53,6 +55,25 @@ export const getTransactionByIdDef = queryDef({
       proveedor,
       lineItems,
       documents: documents.filter(isTransactionDocument),
+      linkedEstimacion: linkedReq?.estimacion
+        ? {
+            _id: linkedReq._id,
+            folio: linkedReq.folio,
+            codigo: linkedReq.estimacion.codigo,
+            tipo: linkedReq.estimacion.tipo,
+            neto_a_pagar: linkedReq.estimacion.neto_a_pagar,
+            periodo_inicio: linkedReq.estimacion.periodo_inicio,
+            periodo_fin: linkedReq.estimacion.periodo_fin,
+          }
+        : null,
+      linkedContrato: linkedSub
+        ? {
+            _id: linkedSub._id,
+            numero_contrato: linkedSub.numero_contrato,
+            nombre: linkedSub.nombre,
+            partida_nombre: linkedSub.partida_nombre,
+          }
+        : null,
     };
   },
 });
@@ -71,7 +92,7 @@ export const getTransactionDetailsByIdDef = queryDef({
       throw new Error("No tienes acceso a este proyecto.");
     }
 
-    const [lineItems, documents, proveedor] = await Promise.all([
+    const [lineItems, documents, proveedor, linkedReq, linkedSub] = await Promise.all([
       ctx.db
         .query("pagos")
         .withIndex("by_transaccion", (q) => q.eq("transaccion_id", args.id))
@@ -81,6 +102,8 @@ export const getTransactionDetailsByIdDef = queryDef({
         .withIndex("by_transaccion", (q) => q.eq("transaccion_id", args.id))
         .collect(),
       providerSummary(ctx, transaction.proveedor_id),
+      transaction.requisicion_id ? ctx.db.get(transaction.requisicion_id) : null,
+      transaction.subcontratista_id ? ctx.db.get(transaction.subcontratista_id) : null,
     ]);
 
     return {
@@ -89,6 +112,25 @@ export const getTransactionDetailsByIdDef = queryDef({
       proveedor,
       lineItemsCount: lineItems.length,
       documentsCount: documents.filter(isTransactionDocument).length,
+      linkedEstimacion: linkedReq?.estimacion
+        ? {
+            _id: linkedReq._id,
+            folio: linkedReq.folio,
+            codigo: linkedReq.estimacion.codigo,
+            tipo: linkedReq.estimacion.tipo,
+            neto_a_pagar: linkedReq.estimacion.neto_a_pagar,
+            periodo_inicio: linkedReq.estimacion.periodo_inicio,
+            periodo_fin: linkedReq.estimacion.periodo_fin,
+          }
+        : null,
+      linkedContrato: linkedSub
+        ? {
+            _id: linkedSub._id,
+            numero_contrato: linkedSub.numero_contrato,
+            nombre: linkedSub.nombre,
+            partida_nombre: linkedSub.partida_nombre,
+          }
+        : null,
     };
   },
 });

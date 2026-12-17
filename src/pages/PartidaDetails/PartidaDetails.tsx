@@ -2,7 +2,8 @@ import { useQuery, useQueries } from "convex/react";
 import { useMemo } from "react";
 import { api } from "../../../convex/_generated/api";
 import { Doc, Id } from "convex/_generated/dataModel";
-import { useParams, useNavigate } from "react-router";
+import { useParams, useNavigate, Link } from "react-router";
+import { appRoutes } from "@/lib/deepLinks";
 import { Button } from "@/components/ui/button";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { formatCurrency } from "@/lib/money";
@@ -47,6 +48,20 @@ export default function PartidaDetails() {
     const params = useParams();
     const id = params.id;
     const partida = useQuery(api.partida.getById, { id: id as Id<"partidas"> });
+    const contractsSummary = useQuery(
+        api.subcontratistas.getContractsSummaryByProyecto,
+        partida?.proyecto && partida.nivel === 1
+            ? { proyecto_id: partida.proyecto }
+            : "skip",
+    );
+    const linkedContracts = useMemo(() => {
+        if (!contractsSummary?.contracts || !partida) return [];
+        return contractsSummary.contracts.filter(
+            (c) =>
+                c.partida_id === partida._id ||
+                (c.partida_nombre && c.partida_nombre === partida.nombre),
+        );
+    }, [contractsSummary?.contracts, partida]);
 
     // Scope document reads to the displayed payments, using the existing indexed query.
     const documentRequests = useMemo(() => Object.fromEntries(
@@ -198,6 +213,51 @@ export default function PartidaDetails() {
                         </div>
                     </div>
                 </div>
+
+                {/* Linked Contracts Summary (Nivel 1) */}
+                {partida.nivel === 1 && linkedContracts.length > 0 && (
+                    <div className="mb-4 border border-border bg-card p-4 text-left">
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                                Contratos de esta partida ({linkedContracts.length})
+                            </p>
+                            {partida.proyecto && (
+                                <Link
+                                    to={appRoutes.control(partida.proyecto, { autorizaciones: "presupuestos" })}
+                                    className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+                                >
+                                    Ver todos
+                                </Link>
+                            )}
+                        </div>
+                        <div className="divide-y divide-border">
+                            {linkedContracts.map((c) => (
+                                <div key={c._id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs">
+                                    <div>
+                                        <Link
+                                            to={appRoutes.contrato(c.proyecto, c._id)}
+                                            className="font-medium text-foreground hover:underline"
+                                        >
+                                            {c.numero_contrato ? `${c.numero_contrato} · ` : ""}
+                                            {c.nombre}
+                                        </Link>
+                                        <p className="text-muted-foreground tabular-nums">
+                                            Ejercido s/IVA: {formatCurrency(c.summary.estimadoAcumulado.toString())} ({c.summary.porcentajeEstimado.toFixed(1)}%) · Ant. pend: {formatCurrency(c.summary.anticipoPorAmortizar.toString())} · FG: {formatCurrency(c.summary.fgRetenido.toString())}
+                                        </p>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="font-medium tabular-nums text-foreground">
+                                            {formatCurrency(c.summary.montoVigente.toString())}
+                                        </p>
+                                        <p className="text-muted-foreground tabular-nums">
+                                            Pagado c/IVA: {formatCurrency(c.summary.pagadoTotalConIva.toString())}
+                                        </p>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {hasDocumentError && <p role="alert" className="mb-4 text-sm text-destructive">No se pudieron cargar algunos documentos adjuntos. Los pagos siguen disponibles.</p>}
                 {/* Payment Cards */}

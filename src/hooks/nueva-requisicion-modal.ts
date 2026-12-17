@@ -52,6 +52,8 @@ export type RequisicionModalMode = "create" | "edit" | "view";
 type RequisicionContext = {
     projectId: Id<"desarrollos">;
     requisicionId?: Id<"requisiciones">; // For edit/view modes
+    initialTipo?: "material" | "equipo" | "estimacion";
+    initialContratoId?: Id<"subcontratistas">;
 };
 
 type RequisicionModalStore = {
@@ -60,7 +62,7 @@ type RequisicionModalStore = {
     context?: RequisicionContext;
     
     // Form state - ONE partida for the entire requisicion
-    tipo: "material" | "equipo";
+    tipo: "material" | "equipo" | "estimacion";
     selectedPartida: {
         id: Id<"partidas"> | "";
         nombre: string;
@@ -78,7 +80,7 @@ type RequisicionModalStore = {
     onClose: () => void;
     
     // Form actions
-    setTipo: (tipo: "material" | "equipo") => void;
+    setTipo: (tipo: "material" | "equipo" | "estimacion") => void;
     setSelectedPartida: (partida: { id: Id<"partidas"> | ""; nombre: string }) => void;
     setProveedorId: (id: Id<"proveedores"> | "") => void;
     setFechaEntrega: (fecha: string) => void;
@@ -87,7 +89,7 @@ type RequisicionModalStore = {
     
     // Pre-fill for edit/view mode
     prefillForm: (data: {
-        tipo: "material" | "equipo";
+        tipo: "material" | "equipo" | "estimacion";
         selectedPartida: { id: Id<"partidas"> | ""; nombre: string };
         items: RequisicionItem[];
         proveedor_id: Id<"proveedores"> | "";
@@ -128,7 +130,7 @@ const initialState = {
     isOpen: false,
     mode: "create" as RequisicionModalMode,
     context: undefined,
-    tipo: "material" as const,
+    tipo: "material" as "material" | "equipo" | "estimacion",
     selectedPartida: { id: "" as Id<"partidas"> | "", nombre: "" },
     items: [createEmptyItem()],
     proveedor_id: "" as Id<"proveedores"> | "",
@@ -146,7 +148,7 @@ export const useRequisicionModal = create<RequisicionModalStore>((set) => ({
         isOpen: true,
         mode,
         context,
-        tipo: "material",
+        tipo: context.initialTipo ?? "material",
         selectedPartida: { id: "", nombre: "" },
         items: [createEmptyItem()],
         proveedor_id: "",

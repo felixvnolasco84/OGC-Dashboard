@@ -150,7 +150,10 @@ export const RequisicionesList = forwardRef<
                   isExpanded={isExpanded}
                   unreadCount={unreadRequisiciones?.[req._id] ?? 0}
                   pipelineBusy={pipelineBusy}
-                  canReview={activeTab === "por_revisar" && isReviewUser}
+                  canReview={
+                    isReviewUser &&
+                    (activeTab === "por_revisar" || req.tipo === "estimacion")
+                  }
                   editedQuantities={isExpanded ? editedQuantities : EMPTY_QUANTITIES}
                   reviewingItemId={isExpanded ? reviewingItemId : null}
                   actionHandlers={actionHandlers}

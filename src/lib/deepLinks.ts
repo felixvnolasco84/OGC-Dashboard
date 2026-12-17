@@ -201,6 +201,7 @@ export const appRoutes = {
       requisicion?: string;
       nueva?: boolean;
       tab?: "por_revisar" | "aprobadas" | "pagadas" | "recibidas";
+      clase?: "todas" | "materiales" | "estimaciones";
       history?: boolean | string;
       notifications?: boolean;
     },
@@ -209,6 +210,7 @@ export const appRoutes = {
       requisicion: opts?.requisicion || undefined,
       nueva: opts?.nueva ? "1" : undefined,
       tab: opts?.tab || undefined,
+      clase: opts?.clase && opts.clase !== "todas" ? opts.clase : undefined,
       history:
         typeof opts?.history === "string"
           ? opts.history
@@ -216,6 +218,16 @@ export const appRoutes = {
             ? "1"
             : undefined,
       notifications: opts?.notifications ? "1" : undefined,
+    });
+  },
+
+  contrato(
+    proyectoId: string,
+    contratoId: string,
+    opts?: { tab?: "estimaciones" | "pagos" | "ordenes" | "documentos" },
+  ): string {
+    return buildUrlWithParams(`/proyecto/${proyectoId}/contratos/${contratoId}`, {
+      tab: opts?.tab && opts.tab !== "estimaciones" ? opts.tab : undefined,
     });
   },
 

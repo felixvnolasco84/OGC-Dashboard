@@ -18,6 +18,7 @@ import { getTransactionConcept } from "./transactionConcept";
 import { countTransactionCurrencies } from "./functions";
 import { mapReadBatches } from "./queryReads";
 import { diffFields, recordEntityHistory } from "./changeHistory";
+import { syncLinkedEstimacionPaymentStatus } from "./domains/requisiciones/estimacionSync";
 
 export const editFields = {
   concepto_adicional: v.optional(v.string()),
@@ -313,6 +314,17 @@ export async function applyPaymentEdit(ctx: MutationCtx, draft: PaymentEditDraft
     const existing = await ctx.db.query("meticas_presupuesto").withIndex("by_proyecto", q => q.eq("proyecto", prepared.project._id)).first();
     if (existing) await ctx.db.patch(existing._id, metrics);
     else await ctx.db.insert("meticas_presupuesto", { proyecto: prepared.project._id, ...metrics });
+  }
+  if (
+    prepared.context.transaction.requisicion_id &&
+    (prepared.patch.status !== undefined || prepared.patch.monto_total !== undefined)
+  ) {
+    await syncLinkedEstimacionPaymentStatus(
+      ctx,
+      prepared.context.transaction.requisicion_id,
+      actor,
+      { reason: "Pago vinculado editado." },
+    );
   }
   return { id: draft.id, changed: true };
 }

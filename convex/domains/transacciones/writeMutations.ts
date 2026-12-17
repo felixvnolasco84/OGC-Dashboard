@@ -19,6 +19,7 @@ import {
 } from "../../paymentEdit";
 import { repairProjectPaymentTotals } from "../../budgetMaintenance";
 import { diffFields, recordEntityHistory } from "../../changeHistory";
+import { syncLinkedEstimacionPaymentStatus } from "../requisiciones/estimacionSync";
 import { mutationDef, queryDef } from "../endpointDef";
 import { assertTransactionTotal, prepareTransactionLineItems, validateTransactionWrite } from "./lineItemHelpers";
 
@@ -51,6 +52,8 @@ export const saveEditDef = mutationDef({
 export const createBudgetTransactionRecordArgs = v.object({
     proyecto: v.id("desarrollos"),
     proveedor_id: v.optional(v.id("proveedores")),
+    requisicion_id: v.optional(v.id("requisiciones")),
+    subcontratista_id: v.optional(v.id("subcontratistas")),
     import_batch_id: v.optional(v.id("transaction_import_batches")),
     import_source_key: v.optional(v.string()),
     import_signature: v.optional(v.string()),
@@ -443,6 +446,14 @@ export const updateTransactionDef = mutationDef({
         actor,
       });
     }
+    if (
+      existingTransaction.requisicion_id &&
+      (updateData.status !== undefined || updateData.monto_total !== undefined)
+    ) {
+      await syncLinkedEstimacionPaymentStatus(ctx, existingTransaction.requisicion_id, actor, {
+        reason: "Transacción vinculada actualizada.",
+      });
+    }
     return id;
   },
 });
@@ -505,6 +516,11 @@ export const deleteTransactionDef = mutationDef({
     await ctx.db.delete(args.id);
     await applyProyectoMonedaCountDeltas(ctx, existingTransaction.proyecto, [[existingTransaction.moneda, -1]]);
     await repairProjectPaymentTotals(ctx, existingTransaction.proyecto);
+    if (existingTransaction.requisicion_id) {
+      await syncLinkedEstimacionPaymentStatus(ctx, existingTransaction.requisicion_id, actor, {
+        reason: "Transacción vinculada eliminada.",
+      });
+    }
   },
 });
 

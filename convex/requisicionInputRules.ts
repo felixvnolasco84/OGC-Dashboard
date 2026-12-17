@@ -34,5 +34,5 @@ export function requisicionItemsChanged(before: readonly RequestedRequisicionIte
 }
 
 export function assertRequisicionType(tipo: string) {
-    if (!["material", "equipo"].includes(tipo)) throw new ConvexError("Tipo de requisición inválido.");
+    if (!["material", "equipo", "estimacion"].includes(tipo)) throw new ConvexError("Tipo de requisición inválido.");
 }

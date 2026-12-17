@@ -64,6 +64,7 @@ const ProyectoRequisicionesPage = lazyWithPreload(() => import("./pages/Proyecto
 const RequisitionTrackingPage = lazyWithPreload(() => import("./pages/ProyectoRequisiciones/RequisitionTrackingPage.tsx"));
 const McpSettingsPage = lazyWithPreload(() => import("./pages/McpSettingsPage.tsx"));
 const AutorizacionesObraPage = lazyWithPreload(() => import("./pages/AutorizacionesObra/AutorizacionesObraPage.tsx"));
+const ContratoDetailPage = lazyWithPreload(() => import("./pages/Contratos/ContratoDetailPage.tsx"));
 const TareasPage = lazyWithPreload(() => import("./pages/Tareas/TareasPage.tsx"));
 const ProyectoTareasPage = lazyWithPreload(() => import("./pages/Tareas/ProyectoTareasPage.tsx"));
 const PlanosPage = lazyWithPreload(() => import("./pages/Planos/PlanosPage.tsx"));
@@ -89,6 +90,7 @@ registerRoutePreloader(/^\/proyecto\/[^/]+\/rfis\/[^/]+\/editar\/?$/, RFINewPage
 registerRoutePreloader(/^\/proyecto\/[^/]+\/rfis\/[^/]+\/?$/, RFIDetailPage.preload);
 registerRoutePreloader(/^\/proyecto\/[^/]+\/rfis\/?$/, RFIListPage.preload);
 registerRoutePreloader(/^\/proyecto\/[^/]+\/autorizaciones\/?$/, AutorizacionesObraPage.preload);
+registerRoutePreloader(/^\/proyecto\/[^/]+\/contratos\/[^/]+\/?$/, ContratoDetailPage.preload);
 registerRoutePreloader(/^\/sales-proyecto\/[^/]+\/documentos\/?$/, SalesProyectoDocumentosPage.preload);
 registerRoutePreloader(/^\/sales-proyecto\/[^/]+\/presupuesto\/?$/, SalesPresupuestoTable.preload);
 registerRoutePreloader(/^\/sales-proyecto\/[^/]+\/transacciones\/?$/, SalesProyectoTransaccionesPage.preload);
@@ -294,6 +296,11 @@ const onlineApplication = (
                 <Route path="/proyecto/:proyectoId/autorizaciones" element={
                   <ProtectedRoute requiredRole="user">
                     <AutorizacionesObraPage />
+                  </ProtectedRoute>
+                } />
+                <Route path="/proyecto/:proyectoId/contratos/:contratoId" element={
+                  <ProtectedRoute requiredRole="viewer">
+                    <ContratoDetailPage />
                   </ProtectedRoute>
                 } />
 

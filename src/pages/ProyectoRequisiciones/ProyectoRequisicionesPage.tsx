@@ -41,10 +41,14 @@ import { useOptionalTableColumns } from "@/hooks/use-optional-table-columns";
 import { RequisicionNotificationsDialog } from "./RequisicionNotificationsDialog";
 import { RequisicionProviderDialog } from "./RequisicionProviderDialog";
 import { RequisicionStatusDialogs } from "./RequisicionStatusDialogs";
+import EstimacionReviewDialog from "@/components/modals/EstimacionReviewDialog";
+import EstimacionPaymentDialog from "@/components/modals/EstimacionPaymentDialog";
 import {
   formatDate,
+  getRequisicionMontoTotal,
   parseDateForSort,
   type ProyectoRequisicion,
+  type RequisicionClaseKey,
   type RequisicionTabKey,
 } from "./requisicionesTypes";
 import { useRequisicionDialogs } from "./useRequisicionDialogs";
@@ -54,6 +58,11 @@ const REQUISICION_TABS: readonly RequisicionTabKey[] = [
   "aprobadas",
   "pagadas",
   "recibidas",
+];
+const REQUISICION_CLASES: readonly RequisicionClaseKey[] = [
+  "todas",
+  "materiales",
+  "estimaciones",
 ];
 const REQUISICION_SORT_FIELDS = ["fecha_solicitud", "tipo", "monto"] as const;
 const REQUISICION_SORT_DIRS = ["asc", "desc"] as const;
@@ -97,6 +106,11 @@ export default function ProyectoRequisicionesPage() {
   const [searchTerm, setSearchTerm] = useState(urlSearchQuery);
   const statusFilter = searchParams.get("status") || "all";
   const tipoFilter = searchParams.get("tipo") || "all";
+  const claseFilter = parseEnumParam<RequisicionClaseKey>(
+    searchParams.get("clase"),
+    REQUISICION_CLASES,
+    "todas",
+  );
   const proveedorFilter = searchParams.get("proveedor") || "all";
   const dateFrom = searchParams.get("desde") || "";
   const dateTo = searchParams.get("hasta") || "";
@@ -162,6 +176,13 @@ export default function ProyectoRequisicionesPage() {
 
   const [providerDialogOpen, setProviderDialogOpen] = useState(false);
   const [selectedRequisicionForProvider, setSelectedRequisicionForProvider] =
+    useState<Id<"requisiciones"> | null>(null);
+  const [estimacionReviewState, setEstimacionReviewState] = useState<{
+    open: boolean;
+    id: Id<"requisiciones"> | null;
+    mode: "review" | "adjust_amortizacion";
+  }>({ open: false, id: null, mode: "review" });
+  const [estimacionPaymentId, setEstimacionPaymentId] =
     useState<Id<"requisiciones"> | null>(null);
 
   const [editedQuantities, setEditedQuantities] = useState<
@@ -405,13 +426,34 @@ export default function ProyectoRequisicionesPage() {
       .sort((a, b) => a.label.localeCompare(b.label, "es"));
   }, [requisiciones]);
 
-  const filteredRequisiciones = useMemo(() => {
+  const requisicionesByClase = useMemo(() => {
     if (!requisiciones) return [];
+    if (claseFilter === "materiales") {
+      return requisiciones.filter((r) => r.tipo !== "estimacion");
+    }
+    if (claseFilter === "estimaciones") {
+      return requisiciones.filter((r) => r.tipo === "estimacion");
+    }
+    return requisiciones;
+  }, [requisiciones, claseFilter]);
+
+  const claseCounts = useMemo<Record<RequisicionClaseKey, number>>(() => {
+    if (!requisiciones) return { todas: 0, materiales: 0, estimaciones: 0 };
+    const estimaciones = requisiciones.filter((r) => r.tipo === "estimacion").length;
+    return {
+      todas: requisiciones.length,
+      materiales: requisiciones.length - estimaciones,
+      estimaciones,
+    };
+  }, [requisiciones]);
+
+  const filteredRequisiciones = useMemo(() => {
+    if (!requisicionesByClase) return [];
     const searchLower = searchTerm.trim().toLowerCase();
     const fromTime = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
     const toTime = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
 
-    const filtered = requisiciones.filter((req) => {
+    const filtered = requisicionesByClase.filter((req) => {
       let matchesTab = true;
       switch (activeTab) {
         case "por_revisar":
@@ -426,7 +468,10 @@ export default function ProyectoRequisicionesPage() {
           matchesTab = req.status === "Pagado";
           break;
         case "recibidas":
-          matchesTab = req.status_entrega === "Completo";
+          matchesTab =
+            req.tipo === "estimacion"
+              ? Boolean(req.tiene_factura)
+              : req.status_entrega === "Completo";
           break;
       }
 
@@ -435,6 +480,9 @@ export default function ProyectoRequisicionesPage() {
         req.solicitante_nombre?.toLowerCase().includes(searchLower) ||
         req.descripcion?.toLowerCase().includes(searchLower) ||
         req.proveedor?.razon_social?.toLowerCase().includes(searchLower) ||
+        req.contrato?.nombre?.toLowerCase().includes(searchLower) ||
+        req.estimacion?.codigo?.toLowerCase().includes(searchLower) ||
+        req.partida?.nombre?.toLowerCase().includes(searchLower) ||
         req.items?.some(
           (item) =>
             item.familia?.toLowerCase().includes(searchLower) ||
@@ -464,9 +512,6 @@ export default function ProyectoRequisicionesPage() {
       return matchesTab && matchesSearch && matchesStatus && matchesTipo && matchesProveedor && matchesDate;
     });
 
-    const getMonto = (req: ProyectoRequisicion) =>
-      req.items?.reduce((sum, item) => sum + (item.monto || 0), 0) || 0;
-
     filtered.sort((a, b) => {
       let comparison = 0;
       if (sortField === "fecha_solicitud") {
@@ -476,14 +521,14 @@ export default function ProyectoRequisicionesPage() {
       } else if (sortField === "tipo") {
         comparison = a.tipo.localeCompare(b.tipo);
       } else {
-        comparison = getMonto(a) - getMonto(b);
+        comparison = getRequisicionMontoTotal(a) - getRequisicionMontoTotal(b);
       }
       return sortDirection === "asc" ? comparison : -comparison;
     });
 
     return filtered;
   }, [
-    requisiciones,
+    requisicionesByClase,
     searchTerm,
     statusFilter,
     tipoFilter,
@@ -600,32 +645,34 @@ export default function ProyectoRequisicionesPage() {
   ]);
 
   const tabCounts = useMemo(() => {
-    if (!requisiciones) {
+    if (!requisicionesByClase) {
       return { por_revisar: 0, aprobadas: 0, pagadas: 0, recibidas: 0 };
     }
     return {
-      por_revisar: requisiciones.filter(
+      por_revisar: requisicionesByClase.filter(
         (r) => r.status_revision === "Pendiente de revisión",
       ).length,
-      aprobadas: requisiciones.filter(
+      aprobadas: requisicionesByClase.filter(
         (r) =>
           r.status_revision === "Aprobada" ||
           r.status_revision === "Parcialmente Aprobada",
       ).length,
-      pagadas: requisiciones.filter((r) => r.status === "Pagado").length,
-      recibidas: requisiciones.filter((r) => r.status_entrega === "Completo")
-        .length,
+      pagadas: requisicionesByClase.filter((r) => r.status === "Pagado").length,
+      recibidas: requisicionesByClase.filter((r) =>
+        r.tipo === "estimacion"
+          ? Boolean(r.tiene_factura)
+          : r.status_entrega === "Completo",
+      ).length,
     };
-  }, [requisiciones]);
+  }, [requisicionesByClase]);
 
   const montoTotal = useMemo(() => {
-    if (!requisiciones) return 0;
-    return requisiciones.reduce((sum, req) => {
-      const reqTotal =
-        req.items?.reduce((s, item) => s + (item.monto || 0), 0) || 0;
-      return sum + reqTotal;
-    }, 0);
-  }, [requisiciones]);
+    if (!requisicionesByClase) return 0;
+    return requisicionesByClase.reduce(
+      (sum, req) => sum + getRequisicionMontoTotal(req),
+      0,
+    );
+  }, [requisicionesByClase]);
 
   const isReviewUser =
     currentUser?.role === "admin" || currentUser?.role === "finance";
@@ -844,6 +891,9 @@ export default function ProyectoRequisicionesPage() {
       onOpenPaymentStatus: openPaymentStatusDialog,
       onOpenDeliveryStatus: openDeliveryStatusDialog,
       onOpenDelete: openDeleteDialog,
+      onOpenEstimacionReview: (id, mode = "review") =>
+        setEstimacionReviewState({ open: true, id, mode }),
+      onOpenEstimacionPayment: (id) => setEstimacionPaymentId(id),
     }),
     [
       currentUser,
@@ -933,6 +983,14 @@ export default function ProyectoRequisicionesPage() {
           onResetColumns={extraColumns.reset}
           hasColumnOverrides={extraColumns.hasOverrides}
           activeFilterChips={activeFilterChips}
+          activeClase={claseFilter}
+          onActiveClaseChange={(nextClase) =>
+            updateParams(
+              { clase: nextClase === "todas" ? null : nextClase },
+              { replace: true },
+            )
+          }
+          claseCounts={claseCounts}
           activeTab={activeTab}
           onActiveTabChange={handleActiveTabChange}
           tabCounts={tabCounts}
@@ -1023,6 +1081,19 @@ export default function ProyectoRequisicionesPage() {
 
       <RequisicionModal />
       <RequisicionHistoryModal returnFocusRef={headerMenuTriggerRef} />
+      <EstimacionReviewDialog
+        open={estimacionReviewState.open}
+        onOpenChange={(open) =>
+          setEstimacionReviewState((curr) => ({ ...curr, open }))
+        }
+        requisicionId={estimacionReviewState.id}
+        mode={estimacionReviewState.mode}
+      />
+      <EstimacionPaymentDialog
+        open={Boolean(estimacionPaymentId)}
+        onOpenChange={(open) => !open && setEstimacionPaymentId(null)}
+        requisicionId={estimacionPaymentId}
+      />
     </div>
   );
 }

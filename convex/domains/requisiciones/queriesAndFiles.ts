@@ -186,6 +186,48 @@ export const getByIdDef = queryDef({
         const proveedor = requisicion.proveedor_id
             ? await ctx.db.get(requisicion.proveedor_id)
             : null;
+        const contratoDoc = requisicion.subcontratista_id
+            ? await ctx.db.get(requisicion.subcontratista_id)
+            : null;
+        const contratoPartida = requisicion.partida_id
+            ? await ctx.db.get(requisicion.partida_id)
+            : null;
+        const linkedTxs = requisicion.tipo === "estimacion"
+            ? await ctx.db
+                .query("transacciones")
+                .withIndex("by_requisicion", (q) => q.eq("requisicion_id", args.id))
+                .collect()
+            : [];
+        const txDocGroups = await mapReadBatches(linkedTxs, (tx) =>
+            ctx.db
+                .query("documentos")
+                .withIndex("by_transaccion", (q) => q.eq("transaccion_id", tx._id))
+                .collect(),
+        );
+        const activeTxDocs = txDocGroups.flat().filter((d) => !d.deleted_at);
+        const txDocUrls = await mapReadBatches(activeTxDocs, (d) =>
+            d.storage_id ? ctx.storage.getUrl(d.storage_id) : Promise.resolve(null),
+        );
+        const txUrlByDocId = new Map(activeTxDocs.map((d, idx) => [String(d._id), txDocUrls[idx]] as const));
+        const pagosVinculados = linkedTxs.map((tx, idx) => ({
+            ...tx,
+            documentos: txDocGroups[idx]
+                .filter((d) => !d.deleted_at)
+                .map((d) => ({
+                    _id: d._id,
+                    nombre: d.nombre,
+                    type: d.type,
+                    mime_type: d.mime_type,
+                    size: d.size,
+                    url: txUrlByDocId.get(String(d._id)) ?? null,
+                })),
+        }));
+        const pagadoEstimacion = pagosVinculados
+            .filter((t) => t.status === "Pagado")
+            .reduce((sum, t) => sum + t.monto_total, 0);
+        const tieneFactura = pagosVinculados.some(
+            (t) => Boolean(t.factura?.trim()) || t.documentos.some((d) => d.type === "factura"),
+        );
         
         // Enrich items with partida data
         const partidaIds = Array.from(new Set(items.map((item) => item.partida_id)));
@@ -206,6 +248,25 @@ export const getByIdDef = queryDef({
             items: enrichedItems,
             documentos: enrichedDocuments,
             proveedor,
+            contrato: contratoDoc
+                ? {
+                    _id: contratoDoc._id,
+                    numero_contrato: contratoDoc.numero_contrato,
+                    nombre: contratoDoc.nombre,
+                    tipo_documento: contratoDoc.tipo_documento,
+                    partida_id: contratoDoc.partida_id,
+                    partida_nombre: contratoDoc.partida_nombre || contratoPartida?.nombre,
+                    monto: contratoDoc.monto,
+                    iva_tipo: contratoDoc.iva_tipo,
+                    iva_porcentaje: contratoDoc.iva_porcentaje,
+                    anticipo_porcentaje: contratoDoc.anticipo_porcentaje,
+                    fondo_garantia_porcentaje: contratoDoc.fondo_garantia_porcentaje,
+                }
+                : null,
+            partida: contratoPartida,
+            pagos_vinculados: pagosVinculados,
+            pagado_estimacion: pagadoEstimacion,
+            tiene_factura: tieneFactura,
         };
     },
 });

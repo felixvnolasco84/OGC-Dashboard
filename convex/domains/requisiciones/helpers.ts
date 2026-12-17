@@ -175,7 +175,15 @@ export async function enrichRequisiciones(
     const proveedorIds = Array.from(
         new Set(requisiciones.flatMap((req) => (req.proveedor_id ? [req.proveedor_id] : []))),
     );
-    const [itemGroups, docGroups, proveedores] = await Promise.all([
+    const subcontratistaIds = Array.from(
+        new Set(requisiciones.flatMap((req) => (req.subcontratista_id ? [req.subcontratista_id] : []))),
+    );
+    const reqPartidaIds = Array.from(
+        new Set(requisiciones.flatMap((req) => (req.partida_id ? [req.partida_id] : []))),
+    );
+    const estReqs = requisiciones.filter((r) => r.tipo === "estimacion");
+
+    const [itemGroups, docGroups, proveedores, contratos, reqPartidas, linkedTxGroups] = await Promise.all([
         mapReadBatches(
             requisiciones,
             (req): Promise<Doc<"requisicion_items">[]> =>
@@ -193,10 +201,62 @@ export async function enrichRequisiciones(
                     .collect(),
         ),
         mapReadBatches(proveedorIds, (id): Promise<Doc<"proveedores"> | null> => ctx.db.get(id)),
+        mapReadBatches(subcontratistaIds, (id): Promise<Doc<"subcontratistas"> | null> => ctx.db.get(id)),
+        mapReadBatches(reqPartidaIds, (id): Promise<Doc<"partidas"> | null> => ctx.db.get(id)),
+        mapReadBatches(
+            estReqs,
+            (req): Promise<Doc<"transacciones">[]> =>
+                ctx.db
+                    .query("transacciones")
+                    .withIndex("by_requisicion", (q) => q.eq("requisicion_id", req._id))
+                    .collect(),
+        ),
     ]);
 
+    const allLinkedTxs = linkedTxGroups.flat();
+    const txDocGroups = await mapReadBatches(
+        allLinkedTxs,
+        (tx): Promise<Doc<"documentos">[]> =>
+            ctx.db
+                .query("documentos")
+                .withIndex("by_transaccion", (q) => q.eq("transaccion_id", tx._id))
+                .collect(),
+    );
+    const activeTxDocs = txDocGroups.flat().filter((d) => !d.deleted_at);
+    const txDocUrls = await mapReadBatches(activeTxDocs, (d) =>
+        d.storage_id ? ctx.storage.getUrl(d.storage_id) : Promise.resolve(null),
+    );
+    const txUrlByDocId = new Map(activeTxDocs.map((d, idx) => [String(d._id), txDocUrls[idx]] as const));
+    const docsByTxId = new Map<string, Array<{ _id: Id<"documentos">; nombre: string; type: string; mime_type?: string; size?: number; url: string | null }>>();
+    allLinkedTxs.forEach((tx, idx) => {
+        docsByTxId.set(
+            String(tx._id),
+            txDocGroups[idx]
+                .filter((d) => !d.deleted_at)
+                .map((d) => ({
+                    _id: d._id,
+                    nombre: d.nombre,
+                    type: d.type,
+                    mime_type: d.mime_type,
+                    size: d.size,
+                    url: txUrlByDocId.get(String(d._id)) ?? null,
+                })),
+        );
+    });
+
+    const linkedTxsByReqId = new Map<string, Array<Doc<"transacciones"> & { documentos: Array<{ _id: Id<"documentos">; nombre: string; type: string; mime_type?: string; size?: number; url: string | null }> }>>();
+    estReqs.forEach((req, idx) => {
+        linkedTxsByReqId.set(
+            String(req._id),
+            linkedTxGroups[idx].map((tx) => ({
+                ...tx,
+                documentos: docsByTxId.get(String(tx._id)) ?? [],
+            })),
+        );
+    });
+
     const partidaIds = Array.from(
-        new Set(itemGroups.flat().map((item) => item.partida_id)),
+        new Set([...itemGroups.flat().map((item) => item.partida_id), ...reqPartidaIds]),
     );
     const storageIds = Array.from(
         new Set(docGroups.flat().map((doc) => doc.storage_id)),
@@ -207,7 +267,11 @@ export async function enrichRequisiciones(
     ]);
 
     const partidaById = new Map(partidas.flatMap((p) => (p ? [[String(p._id), p] as const] : [])));
+    for (const p of reqPartidas) {
+        if (p) partidaById.set(String(p._id), p);
+    }
     const proveedorById = new Map(proveedores.flatMap((p) => (p ? [[String(p._id), p] as const] : [])));
+    const contratoById = new Map(contratos.flatMap((c) => (c ? [[String(c._id), c] as const] : [])));
     const urlByStorageId = new Map(storageIds.map((id, idx) => [String(id), storageUrls[idx]] as const));
 
     return requisiciones.map((req, index) => {
@@ -221,6 +285,15 @@ export async function enrichRequisiciones(
             };
         });
         const proveedor = req.proveedor_id ? proveedorById.get(String(req.proveedor_id)) ?? null : null;
+        const contratoDoc = req.subcontratista_id ? contratoById.get(String(req.subcontratista_id)) ?? null : null;
+        const contratoPartida = req.partida_id ? partidaById.get(String(req.partida_id)) ?? null : null;
+        const pagosVinculados = linkedTxsByReqId.get(String(req._id)) ?? [];
+        const pagadoEstimacion = pagosVinculados
+            .filter((t) => t.status === "Pagado")
+            .reduce((sum, t) => sum + t.monto_total, 0);
+        const tieneFactura = pagosVinculados.some(
+            (t) => Boolean(t.factura?.trim()) || t.documentos.some((d) => d.type === "factura"),
+        );
         const enrichedDocumentos = docGroups[index].map((doc) => ({
             ...doc,
             url: urlByStorageId.get(String(doc.storage_id)) ?? null,
@@ -229,6 +302,25 @@ export async function enrichRequisiciones(
             ...req,
             items,
             proveedor,
+            contrato: contratoDoc
+                ? {
+                    _id: contratoDoc._id,
+                    numero_contrato: contratoDoc.numero_contrato,
+                    nombre: contratoDoc.nombre,
+                    tipo_documento: contratoDoc.tipo_documento,
+                    partida_id: contratoDoc.partida_id,
+                    partida_nombre: contratoDoc.partida_nombre || contratoPartida?.nombre,
+                    monto: contratoDoc.monto,
+                    iva_tipo: contratoDoc.iva_tipo,
+                    iva_porcentaje: contratoDoc.iva_porcentaje,
+                    anticipo_porcentaje: contratoDoc.anticipo_porcentaje,
+                    fondo_garantia_porcentaje: contratoDoc.fondo_garantia_porcentaje,
+                }
+                : null,
+            partida: contratoPartida,
+            pagos_vinculados: pagosVinculados,
+            pagado_estimacion: pagadoEstimacion,
+            tiene_factura: tieneFactura,
             documentos: enrichedDocumentos,
         };
     });

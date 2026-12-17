@@ -5,6 +5,19 @@ import {
   mutation,
   query,
 } from "./workspaceServer";
+import { mutation as triggeredMutation } from "./functions";
+import {
+  createEstimacionDef,
+  updateEstimacionDef,
+  reviewEstimacionDef,
+  adjustEstimacionAmortizacionDef,
+  registerEstimacionPaymentDef,
+  getUnlinkedProjectTransactionsDef,
+  generateOrdenCambioUploadUrlDef,
+  createOrdenCambioDef,
+  reviewOrdenCambioDef,
+  deleteOrdenCambioDef,
+} from "./domains/requisiciones/estimacionMutations";
 import {
   claimAutomaticEmailPayloadDef,
   finishAutomaticEmailDef,
@@ -80,3 +93,13 @@ export const getComments = query(getCommentsDef);
 export const addComment = mutation(addCommentDef);
 export const editComment = mutation(editCommentDef);
 export const deleteComment = mutation(deleteCommentDef);
+export const createEstimacion = mutation(createEstimacionDef);
+export const updateEstimacion = mutation(updateEstimacionDef);
+export const reviewEstimacion = mutation(reviewEstimacionDef);
+export const adjustEstimacionAmortizacion = mutation(adjustEstimacionAmortizacionDef);
+export const registerEstimacionPayment = triggeredMutation(registerEstimacionPaymentDef);
+export const getUnlinkedProjectTransactions = query(getUnlinkedProjectTransactionsDef);
+export const generateOrdenCambioUploadUrl = mutation(generateOrdenCambioUploadUrlDef);
+export const createOrdenCambio = mutation(createOrdenCambioDef);
+export const reviewOrdenCambio = mutation(reviewOrdenCambioDef);
+export const deleteOrdenCambio = mutation(deleteOrdenCambioDef);

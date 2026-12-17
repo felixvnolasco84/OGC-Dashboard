@@ -63,6 +63,7 @@ export async function createRequisicionForActor(
         if (!canCreateRequisicion(actor.role)) throw new ConvexError("Sin permisos para crear la requisición");
         const { items: requestedItems, ...requisicionData } = args;
         assertRequisicionType(args.tipo);
+        if (args.tipo === "estimacion") throw new ConvexError("Usa el flujo de estimaciones para este tipo de requisición.");
         assertRequestedRequisicionItems(requestedItems);
         const items = await assertRequisicionBudgetItems(ctx, args.proyecto, requestedItems);
         const folio = await reserveRequisicionFolio(ctx, project);
@@ -138,6 +139,20 @@ export const updateStatusDef = mutationDef({
         if (actor._id !== args.changed_by_id || !["admin", "finance"].includes(actor.role)) throw new Error("Sin permisos para actualizar el pago");
         const requisicion = await ctx.db.get(args.id);
         if (!requisicion) throw new Error("Requisicion not found");
+        if (requisicion.tipo === "estimacion") {
+            if (args.status === "Pagado") {
+                throw new ConvexError("Registra el pago de la estimación desde el flujo de pagos para mantener trazabilidad.");
+            }
+            if (args.status === "Cancelado") {
+                const linkedTxs = await ctx.db
+                    .query("transacciones")
+                    .withIndex("by_requisicion", (q) => q.eq("requisicion_id", requisicion._id))
+                    .collect();
+                if (linkedTxs.some((t) => t.status === "Pagado")) {
+                    throw new ConvexError("No puedes cancelar una estimación que ya tiene pagos registrados.");
+                }
+            }
+        }
         const project = await ctx.db.get(requisicion.proyecto);
         if (!project || !canUserAccessDesarrollo(actor, project)) throw new Error("Sin acceso al proyecto");
         if (!["En proceso", "Pagado", "Cancelado"].includes(args.status)) throw new Error("Estado de pago inválido");
@@ -234,6 +249,9 @@ export const requestOnsitePaymentDef = mutationDef({
         const actor = await getCurrentUserOrThrow(ctx);
         const requisicion = await ctx.db.get(args.id);
         if (!requisicion) throw new Error("Requisición no encontrada");
+        if (requisicion.tipo === "estimacion") {
+            throw new ConvexError("Las estimaciones se pagan desde el flujo de estimaciones.");
+        }
         const project = await ctx.db.get(requisicion.proyecto);
         if (!project || !canUserAccessDesarrollo(actor, project) || !(actor.role === "admin" || actor.role === "user" || (actor.role === "contratista" && requisicion.solicitante_id === actor._id))) throw new Error("Sin permisos para solicitar el pago");
         const motivo = validateOnsitePaymentRequest({ statusRevision: requisicion.status_revision, status: requisicion.status, paymentState: requisicion.pago_obra?.estado, amount: args.importe, reason: args.motivo });
@@ -275,6 +293,9 @@ export const updateStatusEntregaDef = mutationDef({
         if (actor._id !== args.changed_by_id) throw new Error("Usuario no autorizado");
         const requisicion = await ctx.db.get(args.id);
         if (!requisicion) throw new Error("Requisicion not found");
+        if (requisicion.tipo === "estimacion") {
+            throw new ConvexError("Las estimaciones no manejan entregas de almacén.");
+        }
         const project = await ctx.db.get(requisicion.proyecto);
         if (!project || !canUserAccessDesarrollo(actor, project) || !(actor.role === "admin" || actor.role === "user" || (actor.role === "contratista" && requisicion.solicitante_id === actor._id))) throw new Error("Sin permisos para registrar la entrega");
         if (!["Pendiente", "Parcial", "Completo"].includes(args.status_entrega)) throw new Error("Estado de entrega inválido");
@@ -376,6 +397,9 @@ export const cancelDef = mutationDef({
         if (actor._id !== args.changed_by_id) throw new Error("Usuario no autorizado");
         const requisicion = await ctx.db.get(args.id);
         if (!requisicion) throw new Error("Requisicion not found");
+        if (requisicion.tipo === "estimacion") {
+            throw new ConvexError("Las estimaciones no manejan entregas de almacén.");
+        }
         const project = await ctx.db.get(requisicion.proyecto);
         if (!project || !canUserAccessDesarrollo(actor, project) || !(actor.role === "admin" || requisicion.solicitante_id === actor._id)) throw new Error("Sin permisos para cancelar la requisición");
         if (requisicion.status === "Cancelado") return { success: true };
@@ -410,6 +434,7 @@ export const addDocumentDef = mutationDef({
     args: {
         requisicion_id: v.id("requisiciones"),
         proyecto: v.id("desarrollos"),
+        categoria: v.optional(v.string()),
         storage_id: v.id("_storage"),
         nombre: v.string(),
         type: v.string(),
@@ -425,6 +450,7 @@ export const addDocumentDef = mutationDef({
         const docId = await ctx.db.insert("requisicion_documentos", {
             requisicion_id: args.requisicion_id,
             proyecto: args.proyecto,
+            categoria: args.categoria,
             storage_id: args.storage_id,
             nombre: args.nombre,
             type: args.type,
@@ -459,6 +485,9 @@ export const addRemissionPhotosDef = mutationDef({
         const actor = await getCurrentUserOrThrow(ctx);
         const requisicion = await ctx.db.get(args.id);
         if (!requisicion) throw new Error("Requisición no encontrada");
+        if (requisicion.tipo === "estimacion") {
+            throw new ConvexError("Las estimaciones se pagan desde el flujo de estimaciones.");
+        }
         const project = await ctx.db.get(requisicion.proyecto);
         if (!canAddRemissionPhotos({
             role: actor.role,

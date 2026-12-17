@@ -140,6 +140,8 @@ export const coreBudgetTables = {
     proyecto: v.id("desarrollos"),
     proveedor_id: v.optional(v.id("proveedores")),
     proveedor: v.optional(v.string()),
+    requisicion_id: v.optional(v.id("requisiciones")),
+    subcontratista_id: v.optional(v.id("subcontratistas")),
     import_batch_id: v.optional(v.id("transaction_import_batches")),
     labor_import_id: v.optional(v.id("labor_payment_imports")),
     import_source_key: v.optional(v.string()),
@@ -168,6 +170,8 @@ export const coreBudgetTables = {
   }).index("by_proyecto", { fields: ["proyecto"] })
     .index("by_proveedor", { fields: ["proveedor_id"] })
     .index("by_proyecto_proveedor", { fields: ["proyecto", "proveedor_id"] })
+    .index("by_requisicion", { fields: ["requisicion_id"] })
+    .index("by_subcontratista", { fields: ["subcontratista_id"] })
     .index("by_import_batch_source", { fields: ["import_batch_id", "import_source_key"] })
     .index("by_labor_import", { fields: ["labor_import_id"] })
     .index("by_proyecto_import_signature", { fields: ["proyecto", "import_signature"] })

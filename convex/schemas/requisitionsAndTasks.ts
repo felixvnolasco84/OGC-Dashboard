@@ -9,10 +9,44 @@ export const requisitionsAndTasksTables = {
     proyecto: v.id("desarrollos"),
     folio: v.optional(v.string()),
     folio_normalizado: v.optional(v.string()),
-    tipo: v.string(), // "material" | "equipo"
+    tipo: v.string(), // "material" | "equipo" | "estimacion"
     solicitante_id: v.id("users"),
     solicitante_nombre: v.string(), // Cached user name
     proveedor_id: v.optional(v.id("proveedores")),
+    subcontratista_id: v.optional(v.id("subcontratistas")),
+    partida_id: v.optional(v.id("partidas")),
+    estimacion: v.optional(v.object({
+      tipo: v.union(
+        v.literal("anticipo"),
+        v.literal("avance"),
+        v.literal("deductiva"),
+        v.literal("finiquito"),
+      ),
+      numero: v.number(),
+      codigo: v.string(),
+      periodo_inicio: v.optional(v.string()),
+      periodo_fin: v.optional(v.string()),
+      importe_bruto_sin_iva: v.number(),
+      amortizacion_porcentaje: v.number(),
+      amortizacion_monto: v.number(),
+      fondo_garantia_porcentaje: v.number(),
+      fondo_garantia_monto: v.number(),
+      devolucion_fg_monto: v.optional(v.number()),
+      deductivas_monto: v.number(),
+      deductivas_concepto: v.optional(v.string()),
+      subtotal: v.number(),
+      iva_tipo: v.union(v.literal("16"), v.literal("8"), v.literal("exento")),
+      iva_porcentaje: v.number(),
+      iva_monto: v.number(),
+      retencion_iva_monto: v.optional(v.number()),
+      retencion_isr_monto: v.optional(v.number()),
+      neto_a_pagar: v.number(),
+      amortizacion_ajustada_por_id: v.optional(v.id("users")),
+      amortizacion_ajustada_por_nombre: v.optional(v.string()),
+      amortizacion_ajuste_nota: v.optional(v.string()),
+      excede_contrato: v.optional(v.boolean()),
+      excede_presupuesto: v.optional(v.boolean()),
+    })),
     fecha_solicitud: v.string(), // DD/MM/YYYY - When submitted
     fecha_entrega: v.optional(v.string()), // DD/MM/YYYY - Requested delivery date
     descripcion: v.optional(v.string()), // Comments/notes
@@ -43,6 +77,8 @@ export const requisitionsAndTasksTables = {
     .index("by_proyecto_folio_normalizado", ["proyecto", "folio_normalizado"])
     .index("by_proyecto_folio", ["proyecto", "folio"])
     .index("by_proveedor", { fields: ["proveedor_id"] })
+    .index("by_subcontratista", ["subcontratista_id"])
+    .index("by_proyecto_partida", ["proyecto", "partida_id"])
     .index("by_solicitante", { fields: ["solicitante_id"] })
     .index("by_status", { fields: ["status"] })
     .index("by_proyecto_status", { fields: ["proyecto", "status"] })

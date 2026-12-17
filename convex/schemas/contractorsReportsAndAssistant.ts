@@ -83,14 +83,42 @@ export const contractorsReportsAndAssistantTables = {
     siroc_uploaded_at: v.optional(v.number()),
   }).index("by_proyecto", { fields: ["proyecto"] }),
 
-  // Subcontratistas - Sub-contractors linked to a contratista general
+  // Subcontratistas - Sub-contractors & formalized contracts/OTs linked to a project
   subcontratistas: defineTable({
     proyecto: v.id("desarrollos"),
     contratista_general_id: v.optional(v.id("contratistas_generales")),
+    proveedor_id: v.optional(v.id("proveedores")),
+    tipo_documento: v.optional(v.union(v.literal("contrato"), v.literal("orden_trabajo"))),
+    numero_contrato: v.optional(v.string()),
     nombre: v.string(), // Person/company name
     partida_id: v.optional(v.id("partidas")), // Nivel 1 partida reference
     partida_nombre: v.optional(v.string()), // Denormalized for display
-    monto: v.optional(v.number()),
+    monto: v.optional(v.number()), // Monto contratado sin IVA
+    iva_tipo: v.optional(v.union(v.literal("16"), v.literal("8"), v.literal("exento"))),
+    iva_porcentaje: v.optional(v.number()),
+    anticipo_porcentaje: v.optional(v.number()),
+    anticipo_monto: v.optional(v.number()), // Anticipo sin IVA
+    fondo_garantia_porcentaje: v.optional(v.number()),
+    retencion_iva_porcentaje: v.optional(v.number()),
+    retencion_isr_porcentaje: v.optional(v.number()),
+    fecha_inicio: v.optional(v.string()),
+    fecha_termino: v.optional(v.string()),
+    periodo_estimacion: v.optional(
+      v.union(
+        v.literal("semanal"),
+        v.literal("quincenal"),
+        v.literal("mensual"),
+        v.literal("por_avance"),
+      ),
+    ),
+    notas: v.optional(v.string()),
+    // Initial carry-over for contracts already in progress
+    tiene_estimaciones_previas: v.optional(v.boolean()),
+    estimaciones_previas_count: v.optional(v.number()),
+    estimado_previo_sin_iva: v.optional(v.number()),
+    anticipo_previo_amortizado: v.optional(v.number()),
+    fg_previo_retenido: v.optional(v.number()),
+    pagado_previo_con_iva: v.optional(v.number()),
     status_manual: v.optional(v.string()), // "activo" | "inactivo"
     // Presupuesto file
     presupuesto_storage_id: v.optional(v.id("_storage")),
@@ -104,6 +132,12 @@ export const contractorsReportsAndAssistantTables = {
     contrato_size: v.optional(v.number()),
     contrato_type: v.optional(v.string()),
     contrato_uploaded_at: v.optional(v.number()),
+    // Catálogo de conceptos (Excel - Fase 2)
+    catalogo_storage_id: v.optional(v.id("_storage")),
+    catalogo_nombre: v.optional(v.string()),
+    catalogo_size: v.optional(v.number()),
+    catalogo_type: v.optional(v.string()),
+    catalogo_uploaded_at: v.optional(v.number()),
     // SIROC document
     siroc_numero: v.optional(v.string()), // e.g., "A5653203"
     siroc_storage_id: v.optional(v.id("_storage")),
@@ -111,9 +145,37 @@ export const contractorsReportsAndAssistantTables = {
     siroc_size: v.optional(v.number()),
     siroc_type: v.optional(v.string()),
     siroc_uploaded_at: v.optional(v.number()),
+    created_at: v.optional(v.number()),
+    updated_at: v.optional(v.number()),
   }).index("by_proyecto", { fields: ["proyecto"] })
     .index("by_contratista_general", { fields: ["contratista_general_id"] })
-    .index("by_partida_id", { fields: ["partida_id"] }),
+    .index("by_partida_id", { fields: ["partida_id"] })
+    .index("by_proveedor", { fields: ["proveedor_id"] }),
+
+  // Órdenes de cambio / adendas sobre contratos de subcontratistas
+  contrato_ordenes_cambio: defineTable({
+    proyecto: v.id("desarrollos"),
+    subcontratista_id: v.id("subcontratistas"),
+    numero: v.number(),
+    codigo: v.string(),
+    titulo: v.string(),
+    descripcion: v.optional(v.string()),
+    monto_sin_iva: v.number(), // Positivo (aditiva) o negativo (deductiva contractual)
+    status: v.union(v.literal("pendiente"), v.literal("aprobada"), v.literal("rechazada")),
+    documento_storage_id: v.optional(v.id("_storage")),
+    documento_nombre: v.optional(v.string()),
+    documento_size: v.optional(v.number()),
+    documento_type: v.optional(v.string()),
+    creado_por_id: v.id("users"),
+    creado_por_name: v.string(),
+    revisado_por_id: v.optional(v.id("users")),
+    revisado_por_name: v.optional(v.string()),
+    revisado_at: v.optional(v.number()),
+    nota_revision: v.optional(v.string()),
+    created_at: v.number(),
+    updated_at: v.number(),
+  }).index("by_subcontratista", { fields: ["subcontratista_id"] })
+    .index("by_proyecto", { fields: ["proyecto"] }),
 
   // IMSS configuration per project (manual input)
   imss_configuracion: defineTable({

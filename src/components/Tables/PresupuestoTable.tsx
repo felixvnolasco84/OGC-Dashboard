@@ -14,7 +14,9 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn, formatCurrency, formatPercentage } from "@/lib/utils";
 import DropdownMenuComponentPartida from "../DropdownMenu/DropdownMenuComponenPartida";
 import { useQuery } from "convex/react";
+import { Link } from "react-router";
 import { api } from "../../../convex/_generated/api";
+import { appRoutes } from "@/lib/deepLinks";
 import styles from "./PresupuestoTable.module.css";
 
 // Hierarchical structure helper types
@@ -92,6 +94,23 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
 
   const automaticPayments = useQuery(api.pagos.getPaymentsByDateRange,
     projectId && (proyecto?.indirectos_porcentaje !== undefined || proyecto?.fee_concepts?.length) ? { proyecto_id: projectId } : "skip");
+  const contractsSummary = useQuery(
+    api.subcontratistas.getContractsSummaryByProyecto,
+    projectId ? { proyecto_id: projectId as Id<"desarrollos"> } : "skip",
+  );
+  const contractsByPartidaName = useMemo(() => {
+    const map = new Map<string, { count: number; contratado: number; ejercido: number; firstContractId: string }>();
+    for (const c of contractsSummary?.contracts ?? []) {
+      const name = c.partida?.nombre || c.partida_nombre;
+      if (!name) continue;
+      const curr = map.get(name) ?? { count: 0, contratado: 0, ejercido: 0, firstContractId: c._id };
+      curr.count += 1;
+      curr.contratado += c.summary.montoVigente;
+      curr.ejercido += c.summary.estimadoAcumulado;
+      map.set(name, curr);
+    }
+    return map;
+  }, [contractsSummary?.contracts]);
   const displayPayments = filteredPayments || automaticPayments?.paymentsByPartida;
   const automaticIndirectos = filteredPayments ? (filteredIndirectos ?? 0) : (automaticPayments?.indirectos ?? 0);
 
@@ -407,6 +426,26 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
                         >
                           {item.displayName}
                         </span>
+                        {item.level === 0 && projectId && (() => {
+                          const cInfo = contractsByPartidaName.get(item.displayName);
+                          if (!cInfo) return null;
+                          const pct = cInfo.contratado > 0 ? Math.round((cInfo.ejercido / cInfo.contratado) * 100) : 0;
+                          return (
+                            <Link
+                              to={
+                                cInfo.count === 1
+                                  ? appRoutes.contrato(projectId, cInfo.firstContractId)
+                                  : appRoutes.control(projectId, { autorizaciones: "presupuestos" })
+                              }
+                              data-viewer-readonly-allow="true"
+                              className="ml-1 shrink-0"
+                            >
+                              <Badge variant="outline" className="rounded-none text-2xs font-normal hover:bg-muted">
+                                {cInfo.count} {cInfo.count === 1 ? "contrato" : "contratos"} · {pct}% est.
+                              </Badge>
+                            </Link>
+                          );
+                        })()}
                       </div>
                     </TableCell>
                     {/* <TableCell variant="budgetMuted">

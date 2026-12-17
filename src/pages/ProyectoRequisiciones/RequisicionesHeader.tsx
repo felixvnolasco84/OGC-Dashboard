@@ -38,7 +38,7 @@ import {
   REQUISICION_EXTRA_COLUMNS,
   type RequisicionExtraColumnId,
 } from "./RequisicionesCompactTable";
-import type { RequisicionTabKey } from "./requisicionesTypes";
+import type { RequisicionClaseKey, RequisicionTabKey } from "./requisicionesTypes";
 
 const VIEW_OPTIONS = [
   { id: "cards" as const, label: "Tarjetas", icon: LayoutGrid },
@@ -85,6 +85,9 @@ export function RequisicionesHeader({
   onResetColumns,
   hasColumnOverrides,
   activeFilterChips,
+  activeClase,
+  onActiveClaseChange,
+  claseCounts,
   activeTab,
   onActiveTabChange,
   tabCounts,
@@ -134,6 +137,9 @@ export function RequisicionesHeader({
   onResetColumns: () => void;
   hasColumnOverrides: boolean;
   activeFilterChips: ActiveFilterChip[];
+  activeClase: RequisicionClaseKey;
+  onActiveClaseChange: (clase: RequisicionClaseKey) => void;
+  claseCounts: Record<RequisicionClaseKey, number>;
   activeTab: RequisicionTabKey;
   onActiveTabChange: (tab: RequisicionTabKey) => void;
   tabCounts: Record<RequisicionTabKey, number>;
@@ -366,6 +372,7 @@ export function RequisicionesHeader({
                     <SelectItem value="all">Todos</SelectItem>
                     <SelectItem value="material">Material</SelectItem>
                     <SelectItem value="equipo">Equipo</SelectItem>
+                    <SelectItem value="estimacion">Estimación</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -463,7 +470,34 @@ export function RequisicionesHeader({
         )}
       </div>
 
-      <div className="min-w-0 px-4 md:px-6 xl:px-12 mb-4">
+      <div className="min-w-0 px-4 md:px-6 xl:px-12 mb-4 space-y-2">
+        <div
+          role="group"
+          aria-label="Filtrar por clase de requisición"
+          className="flex min-w-0 flex-wrap items-center gap-1.5"
+        >
+          {(
+            [
+              ["todas", "Todas"],
+              ["materiales", "Materiales"],
+              ["estimaciones", "Estimaciones"],
+            ] as const
+          ).map(([key, label]) => (
+            <Button
+              key={key}
+              type="button"
+              variant={activeClase === key ? "default" : "outline"}
+              size="sm"
+              data-viewer-readonly-allow="true"
+              onClick={() => onActiveClaseChange(key)}
+              className="h-9 rounded-none gap-1.5 text-xs"
+            >
+              <span>{label}</span>
+              <span className="tabular-nums opacity-80">{claseCounts[key]}</span>
+            </Button>
+          ))}
+        </div>
+
         <Tabs
           value={activeTab}
           onValueChange={(value) => onActiveTabChange(value as RequisicionTabKey)}

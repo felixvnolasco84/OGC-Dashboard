@@ -275,6 +275,63 @@ export default function TransactionDetailsModal() {
               </dl>
             </section>
 
+            {(transaction.linkedEstimacion || transaction.linkedContrato) && (
+              <section className="border-t border-border px-6 py-5">
+                <div className="mb-3 flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-muted-foreground" />
+                  <h3 className="text-sm font-medium text-foreground">
+                    Estimación y contrato vinculado
+                  </h3>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-muted/20 p-3 text-xs">
+                  <div className="space-y-1">
+                    {transaction.linkedContrato && (
+                      <p className="font-medium text-foreground">
+                        {transaction.linkedContrato.numero_contrato
+                          ? `${transaction.linkedContrato.numero_contrato} · `
+                          : ""}
+                        {transaction.linkedContrato.nombre}
+                        {transaction.linkedContrato.partida_nombre
+                          ? ` (${transaction.linkedContrato.partida_nombre})`
+                          : ""}
+                      </p>
+                    )}
+                    {transaction.linkedEstimacion && (
+                      <p className="text-muted-foreground">
+                        Estimación {transaction.linkedEstimacion.codigo} (
+                        <span className="capitalize">{transaction.linkedEstimacion.tipo}</span>) · Neto{" "}
+                        {formatCurrency(transaction.linkedEstimacion.neto_a_pagar, transaction.moneda)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {transaction.linkedEstimacion && (
+                      <Button asChild variant="outline" size="sm" className="h-8 rounded-none text-xs">
+                        <Link
+                          to={`/proyecto/${transaction.proyecto}/requisiciones?requisicion=${transaction.linkedEstimacion._id}`}
+                          onClick={onClose}
+                        >
+                          <ArrowUpRight className="mr-1 h-3.5 w-3.5" />
+                          Ver estimación
+                        </Link>
+                      </Button>
+                    )}
+                    {transaction.linkedContrato && (
+                      <Button asChild variant="outline" size="sm" className="h-8 rounded-none text-xs">
+                        <Link
+                          to={`/proyecto/${transaction.proyecto}/contratos/${transaction.linkedContrato._id}`}
+                          onClick={onClose}
+                        >
+                          <ArrowUpRight className="mr-1 h-3.5 w-3.5" />
+                          Ver contrato
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </section>
+            )}
+
             <section className="border-t border-border px-6 py-5">
               <div className="mb-4 flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-muted-foreground" />

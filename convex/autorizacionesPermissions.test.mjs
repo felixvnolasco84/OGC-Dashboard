@@ -85,8 +85,8 @@ const mutations = [
     generateUploadUrl: {}, generateContractDocumentUploadUrl: { id: "sub" },
     createSubcontratista: { proyecto: "project", nombre: "Nuevo", contratista_general_id: "cg" },
     updateSubcontratista: { id: "sub", nombre: "Actualizado", contratista_general_id: "cg" }, deleteSubcontratista: { id: "sub" },
-    attachPresupuesto: { id: "sub", ...file }, attachContrato: { id: "sub", ...file },
-    removePresupuesto: { id: "sub" }, removeContrato: { id: "sub" },
+    attachPresupuesto: { id: "sub", ...file }, attachContrato: { id: "sub", ...file }, attachCatalogo: { id: "sub", ...file },
+    removePresupuesto: { id: "sub" }, removeContrato: { id: "sub" }, removeCatalogo: { id: "sub" },
     createContratistaGeneral: { proyecto: "project", nombre: "Nuevo" }, updateContratistaGeneral: { id: "cg", nombre: "Actualizado" },
     deleteContratistaGeneral: { id: "cg" }, attachContratistaGeneralContrato: { id: "cg", ...file },
     attachContratistaGeneralSiroc: { id: "cg", ...file }, updateSubcontratistaSiroc: { id: "sub", siroc_numero: "123" },
@@ -96,7 +96,7 @@ const mutations = [
 const writes = mutations.flatMap(([module, argsByName]) => Object.entries(argsByName).map(([name, args]) => [name, module[name], args]));
 const controlUploadMutations = new Set([
   work.generateControlDocumentUploadUrl, work.attachDocument, work.attachTramiteDocument,
-  subs.generateContractDocumentUploadUrl, subs.attachPresupuesto, subs.attachContrato,
+  subs.generateContractDocumentUploadUrl, subs.attachPresupuesto, subs.attachContrato, subs.attachCatalogo,
   imss.attachComprobante, imss.attachSoporte, subs.attachContratistaGeneralContrato,
   subs.attachContratistaGeneralSiroc, subs.attachSubcontratistaSiroc,
 ]);

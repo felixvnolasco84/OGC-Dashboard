@@ -1,8 +1,12 @@
 import { Fragment, memo, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { ChevronDown, ChevronUp, Loader2, MoreVertical } from "lucide-react";
+import { Link } from "react-router";
+import { ChevronDown, ChevronUp, ExternalLink, FileSpreadsheet, FileText, Loader2, MoreVertical } from "lucide-react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { appRoutes } from "@/lib/deepLinks";
+import { formatCurrency } from "@/lib/money";
+import { isRequisicionApproved } from "../../../convex/requisicionStateRules";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,6 +29,7 @@ import {
   getApprovedItemsCount,
   getPipelineStages,
   getRequisicionCategoryLabel,
+  getRequisicionMontoTotal,
   type ProyectoRequisicion,
 } from "./requisicionesTypes";
 
@@ -70,10 +75,8 @@ export const RequisicionCard = memo(function RequisicionCard({
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   const itemCounts = useMemo(() => getApprovedItemsCount(req), [req]);
-  const reqMontoTotal = useMemo(
-    () => req.items?.reduce((sum, item) => sum + (item.monto || 0), 0) || 0,
-    [req.items],
-  );
+  const reqMontoTotal = useMemo(() => getRequisicionMontoTotal(req), [req]);
+  const isEstimacion = req.tipo === "estimacion" && Boolean(req.estimacion);
   const categoryLabel = useMemo(() => getRequisicionCategoryLabel(req), [req]);
   const isPartial = req.status_revision === "Parcialmente Aprobada";
   const materialsBadgeText = isPartial
@@ -125,9 +128,32 @@ export const RequisicionCard = memo(function RequisicionCard({
           >
             {categoryLabel}
           </button>
-          <Badge variant="outline" className="w-fit mt-1">
-            {materialsBadgeText}
-          </Badge>
+          {isEstimacion && req.estimacion ? (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+              <Badge variant="outline" className="w-fit rounded-none capitalize">
+                {req.estimacion.tipo}
+              </Badge>
+              {req.contrato && (
+                <Link
+                  to={appRoutes.contrato(req.proyecto, req.contrato._id)}
+                  data-viewer-readonly-allow="true"
+                  className="inline-flex items-center gap-1 border border-border bg-muted/40 px-2 py-0.5 text-2xs font-medium text-foreground hover:bg-muted"
+                >
+                  {req.contrato.numero_contrato || "Contrato"}
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              )}
+              {req.estimacion.excede_contrato && (
+                <Badge variant="outline" className="rounded-none border-danger-border bg-danger-muted text-danger text-2xs">
+                  Excede contrato
+                </Badge>
+              )}
+            </div>
+          ) : (
+            <Badge variant="outline" className="w-fit mt-1">
+              {materialsBadgeText}
+            </Badge>
+          )}
           {unreadCount > 0 && (
             <Badge className="mt-1 w-fit bg-info text-on-color">
               {unreadCount} sin leer
@@ -145,7 +171,21 @@ export const RequisicionCard = memo(function RequisicionCard({
         </div>
 
         <div className="order-4 flex min-w-0 flex-col items-start [overflow-wrap:anywhere] md:col-span-1 2xl:order-3">
-          {req.fecha_entrega ? (
+          {isEstimacion && req.estimacion ? (
+            req.estimacion.periodo_inicio && req.estimacion.periodo_fin ? (
+              <>
+                <span className="text-sm">
+                  {req.estimacion.periodo_inicio} – {req.estimacion.periodo_fin}
+                </span>
+                <span className="text-xs text-muted-foreground">Período</span>
+              </>
+            ) : (
+              <>
+                <span className="text-sm capitalize">{req.estimacion.tipo}</span>
+                <span className="text-xs text-muted-foreground">Tipo de estimación</span>
+              </>
+            )
+          ) : req.fecha_entrega ? (
             <>
               <span className="text-sm">{req.fecha_entrega}</span>
               <span className="text-xs text-muted-foreground">
@@ -158,14 +198,21 @@ export const RequisicionCard = memo(function RequisicionCard({
         </div>
 
         <div className="order-5 flex min-w-0 flex-col items-end text-right [overflow-wrap:anywhere] md:col-span-2 2xl:order-4 2xl:col-span-1">
-          <span className="text-xs text-muted-foreground">Monto Total</span>
-          <span className="text-foreground">
+          <span className="text-xs text-muted-foreground">
+            {isEstimacion ? "Neto a pagar" : "Monto Total"}
+          </span>
+          <span className="text-foreground tabular-nums">
             $
             {reqMontoTotal.toLocaleString("es-MX", {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })}
           </span>
+          {isEstimacion && req.estimacion && (
+            <span className="text-2xs text-muted-foreground tabular-nums">
+              Importe {formatCurrency(req.estimacion.importe_bruto_sin_iva)}
+            </span>
+          )}
         </div>
 
         <div
@@ -301,15 +348,213 @@ export const RequisicionCard = memo(function RequisicionCard({
           id={`requisicion-items-${req._id}`}
           className="min-w-0 px-3 pb-4 pt-4 md:px-4 md:pb-6 md:pt-6"
         >
-          <RequisicionItems
-            items={req.items ?? []}
-            canReview={canReview}
-            editedQuantities={editedQuantities}
-            reviewingItemId={reviewingItemId}
-            onQuantityChange={onQuantityChange}
-            onApprove={onApproveItem}
-            onReject={onRejectItem}
-          />
+          {isEstimacion && req.estimacion ? (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              {/* Desglose */}
+              <div className="space-y-1.5 border border-border bg-muted/20 p-3 text-xs">
+                <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Desglose
+                </p>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Importe</span>
+                  <span className="tabular-nums font-medium">
+                    {formatCurrency(req.estimacion.importe_bruto_sin_iva)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    Amort. ({req.estimacion.amortizacion_porcentaje}%)
+                  </span>
+                  <span className="tabular-nums">
+                    −{formatCurrency(req.estimacion.amortizacion_monto)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    Fondo garantía ({req.estimacion.fondo_garantia_porcentaje}%)
+                  </span>
+                  <span className="tabular-nums">
+                    −{formatCurrency(req.estimacion.fondo_garantia_monto)}
+                  </span>
+                </div>
+                {(req.estimacion.devolucion_fg_monto ?? 0) > 0 && (
+                  <div className="flex justify-between text-success">
+                    <span>Devolución FG</span>
+                    <span className="tabular-nums">
+                      +{formatCurrency(req.estimacion.devolucion_fg_monto!)}
+                    </span>
+                  </div>
+                )}
+                {req.estimacion.deductivas_monto > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Deductivas</span>
+                    <span className="tabular-nums">
+                      −{formatCurrency(req.estimacion.deductivas_monto)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-border pt-1">
+                  <span className="text-muted-foreground">
+                    IVA {req.estimacion.iva_porcentaje}%
+                  </span>
+                  <span className="tabular-nums">
+                    {formatCurrency(req.estimacion.iva_monto)}
+                  </span>
+                </div>
+                {(req.estimacion.retencion_iva_monto ?? 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Ret. IVA</span>
+                    <span className="tabular-nums">
+                      −{formatCurrency(req.estimacion.retencion_iva_monto!)}
+                    </span>
+                  </div>
+                )}
+                {(req.estimacion.retencion_isr_monto ?? 0) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Ret. ISR</span>
+                    <span className="tabular-nums">
+                      −{formatCurrency(req.estimacion.retencion_isr_monto!)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Soporte y Factura */}
+              <div className="space-y-1.5 border border-border bg-muted/20 p-3 text-xs">
+                <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Soporte y Factura
+                </p>
+                {req.documentos.length === 0 ? (
+                  <p className="text-muted-foreground">Sin archivos adjuntos</p>
+                ) : (
+                  <div className="space-y-1">
+                    {req.documentos.map((doc) => (
+                      <a
+                        key={doc._id}
+                        href={doc.url || "#"}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 text-foreground hover:underline"
+                      >
+                        {doc.categoria === "estimacion_excel" ? (
+                          <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-success" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="truncate">{doc.nombre}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
+                <div className="border-t border-border pt-1.5 text-2xs text-muted-foreground">
+                  {req.pagos_vinculados && req.pagos_vinculados.length > 0 ? (
+                    <p className="text-foreground">
+                      Pagado: {formatCurrency(req.pagado_estimacion ?? 0)} ·{" "}
+                      {req.tiene_factura ? "Factura adjunta ✓" : "Sin factura"}
+                    </p>
+                  ) : (
+                    <p>Factura y comprobante se ligan al registrar pago.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Contrato */}
+              <div className="space-y-1.5 border border-border bg-muted/20 p-3 text-xs">
+                <p className="text-2xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Contrato vinculado
+                </p>
+                <p className="font-medium text-foreground">
+                  {req.contrato?.nombre || "—"}
+                </p>
+                <p className="text-muted-foreground">
+                  {req.contrato?.numero_contrato || ""} ·{" "}
+                  {req.partida?.nombre || req.contrato?.partida_nombre || ""}
+                </p>
+                {req.contrato && (
+                  <Button asChild variant="outline" size="sm" className="mt-1 h-8 rounded-none text-xs">
+                    <Link
+                      to={appRoutes.contrato(req.proyecto, req.contrato._id)}
+                      data-viewer-readonly-allow="true"
+                    >
+                      <ExternalLink className="mr-1 h-3 w-3" />
+                      Abrir ficha del contrato
+                    </Link>
+                  </Button>
+                )}
+              </div>
+
+              {/* Acciones rápidas */}
+              <div className="flex flex-col justify-center gap-2 border border-border bg-muted/20 p-3 text-xs">
+                {canReview &&
+                  req.status !== "Cancelado" &&
+                  req.status_revision === "Pendiente de revisión" &&
+                  actionHandlers.onOpenEstimacionReview && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => actionHandlers.onOpenEstimacionReview!(req._id, "review")}
+                      className="h-9 rounded-none text-xs"
+                    >
+                      Revisar / Autorizar
+                    </Button>
+                  )}
+                {canReview &&
+                  isRequisicionApproved(req) &&
+                  req.status !== "Pagado" &&
+                  req.status !== "Cancelado" &&
+                  req.estimacion.neto_a_pagar > 0 &&
+                  actionHandlers.onOpenEstimacionPayment && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => actionHandlers.onOpenEstimacionPayment!(req._id)}
+                      className="h-9 rounded-none text-xs"
+                    >
+                      Registrar pago
+                    </Button>
+                  )}
+                {canReview &&
+                  isRequisicionApproved(req) &&
+                  req.status !== "Pagado" &&
+                  req.status !== "Cancelado" &&
+                  (req.pagado_estimacion ?? 0) === 0 &&
+                  ["avance", "finiquito"].includes(req.estimacion.tipo) &&
+                  actionHandlers.onOpenEstimacionReview && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        actionHandlers.onOpenEstimacionReview!(req._id, "adjust_amortizacion")
+                      }
+                      className="h-9 rounded-none text-xs"
+                    >
+                      Ajustar % amortización
+                    </Button>
+                  )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-viewer-readonly-allow="true"
+                  onClick={() => onOpenDetails(req._id)}
+                  className="h-9 rounded-none text-xs"
+                >
+                  Ver detalle completo
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <RequisicionItems
+              items={req.items ?? []}
+              canReview={canReview}
+              editedQuantities={editedQuantities}
+              reviewingItemId={reviewingItemId}
+              onQuantityChange={onQuantityChange}
+              onApprove={onApproveItem}
+              onReject={onRejectItem}
+            />
+          )}
 
           <div className="mt-4 border-l-2 border-border pl-3 [overflow-wrap:anywhere] md:ml-4 md:pl-4 xl:ml-12">
             <p className="text-xs text-muted-foreground mb-1">Nota General:</p>

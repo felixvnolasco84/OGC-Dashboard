@@ -3,7 +3,7 @@ import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { checkDesarrolloAccess, getCurrentUserOrThrow } from "./permissions";
 
 type WorkTable = "autorizaciones_obra" | "autorizaciones_obra_tramites" |
-  "subcontratistas" | "contratistas_generales" | "imss_pagos_cuota";
+  "subcontratistas" | "contratistas_generales" | "imss_pagos_cuota" | "contrato_ordenes_cambio";
 
 export async function assertWorkAdmin(ctx: QueryCtx | MutationCtx) {
   const user = await getCurrentUserOrThrow(ctx);
@@ -60,6 +60,8 @@ const parentTables = {
   subcontratista: "subcontratistas",
   subcontratista_presupuesto: "subcontratistas",
   subcontratista_contrato: "subcontratistas",
+  subcontratista_catalogo: "subcontratistas",
+  contrato_orden_cambio: "contrato_ordenes_cambio",
   imss_siroc_sub: "subcontratistas",
   contratista_general: "contratistas_generales",
   imss_cg_contrato: "contratistas_generales",

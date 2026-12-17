@@ -25,6 +25,7 @@ import {
   formatDate,
   getApprovedItemsCount,
   getRequisicionCategoryLabel,
+  getRequisicionMontoTotal,
   type PendingStatusChange,
   type ProyectoRequisicion,
 } from "./requisicionesTypes";
@@ -228,8 +229,7 @@ export function RequisicionesCompactTable({
               {requisiciones.map((req) => {
                 const categoryLabel = getRequisicionCategoryLabel(req);
                 const itemCounts = getApprovedItemsCount(req);
-                const reqMontoTotal =
-                  req.items?.reduce((sum, item) => sum + (item.monto || 0), 0) || 0;
+                const reqMontoTotal = getRequisicionMontoTotal(req);
                 const unreadCount = unreadRequisiciones?.[req._id] ?? 0;
                 const pipelineBusy =
                   isSubmittingStatusHistory &&
@@ -285,9 +285,11 @@ export function RequisicionesCompactTable({
                     )}
                     {isColumnVisible("items") && (
                       <td className="px-4 py-3 text-xs text-foreground border-r border-border whitespace-nowrap">
-                        {req.status_revision === "Parcialmente Aprobada"
-                          ? `${itemCounts.approved}/${itemCounts.total}`
-                          : itemCounts.total}
+                        {req.tipo === "estimacion"
+                          ? req.estimacion?.tipo ?? "estimación"
+                          : req.status_revision === "Parcialmente Aprobada"
+                            ? `${itemCounts.approved}/${itemCounts.total}`
+                            : itemCounts.total}
                       </td>
                     )}
                     <td className="px-4 py-3 border-r border-border whitespace-nowrap">
