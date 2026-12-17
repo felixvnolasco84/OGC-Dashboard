@@ -111,6 +111,10 @@ const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
 // Get Clerk publishable key from environment
 const CLERK_PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const BITACORA_OFFLINE_ENABLED = import.meta.env.VITE_BITACORA_OFFLINE_ENABLED !== "false";
+const projectListAccess = {
+  requiredRole: workspaceUiEnabled ? "contratista" : "admin",
+  allowedRoles: ["almacenista"],
+} as const;
 
 if (!CLERK_PUBLISHABLE_KEY) {
   console.warn("Missing VITE_CLERK_PUBLISHABLE_KEY. Authentication will not work.");
@@ -136,11 +140,11 @@ const onlineApplication = (
               
               {/* Protected Routes with Sidebar */}
               <Route element={<WorkspaceGate><WebsiteLayout /></WorkspaceGate>}>
-                <Route index element={<ProtectedRoute requiredRole="admin" allowedRoles={["almacenista"]}>
+                <Route index element={<ProtectedRoute {...projectListAccess}>
                   <RoleHomePage />
                 </ProtectedRoute>} />
                 <Route path="/proyectos" element={
-                  <ProtectedRoute requiredRole={workspaceUiEnabled ? "contratista" : "admin"} allowedRoles={workspaceUiEnabled ? ["almacenista"] : undefined}>
+                  <ProtectedRoute {...projectListAccess} allowedRoles={workspaceUiEnabled ? projectListAccess.allowedRoles : undefined}>
                     <ProyectosTablePage />
                   </ProtectedRoute>
                 } />

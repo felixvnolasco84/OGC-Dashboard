@@ -1,12 +1,12 @@
 import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useAuth, useClerk, useUser } from "@clerk/clerk-react";
+import { useAuth, useClerk, useOrganizationList, useUser } from "@clerk/clerk-react";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
-import { Building2, Check, ChevronDown, Plus } from "lucide-react";
+import { Building2, Check, ChevronDown, MailPlus, Plus } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
@@ -39,6 +39,21 @@ function ActiveWorkspaceGate({ children }: { children: ReactNode }) {
   const linkedCompany = useQuery(api.workspaces.companyForProject, isAuthenticated && projectRoute
     ? { sales: projectRoute[1] === "sales-proyecto", projectId: projectRoute[2] } : "skip");
   const companies = useQuery(api.workspaces.available, isAuthenticated && loaded ? { organizations: clerkCompanies } : "skip");
+  const { userInvitations } = useOrganizationList({ userInvitations: { status: "pending", pageSize: 50, infinite: true } });
+  const { data: clerkInvitations, fetchNext, hasNextPage, isError, isFetching, revalidate } = userInvitations;
+  const pendingInvitations = clerkInvitations?.filter(invitation =>
+    invitation.status === "pending" && !clerkCompanies.includes(invitation.publicOrganizationData.id),
+  ) ?? [];
+  const invitedCompanies = useQuery(api.workspaces.available, isAuthenticated && loaded && pendingInvitations.length
+    ? { organizations: [...new Set(pendingInvitations.map(invitation => invitation.publicOrganizationData.id))] } : "skip");
+
+  useEffect(() => {
+    if (hasNextPage && !isFetching && !isError) fetchNext?.();
+  }, [fetchNext, hasNextPage, isError, isFetching]);
+
+  function refreshInvitations() {
+    void revalidate?.().catch(() => {});
+  }
 
   useEffect(() => {
     if (!user) return;
@@ -119,7 +134,28 @@ function ActiveWorkspaceGate({ children }: { children: ReactNode }) {
   if (!state.enabled) return children;
   const active = state.active && state.active.clerkOrganizationId === orgId
     ? { id: state.active.clerkOrganizationId, name: state.active.name } : undefined;
-  const menu = { active, workspaceId: state.active?.workspaceId ?? undefined, companies: companies ?? [], canCreate: state.canCreate, switchCompany };
+  const invitations = (invitedCompanies ?? []).flatMap(company => {
+    const invitation = pendingInvitations.find(candidate => candidate.publicOrganizationData.id === company.id);
+    if (!invitation) return [];
+    return [{ ...company, accept: async () => {
+      setBusy(true);
+      setError("");
+      try {
+        await invitation.accept();
+      } catch {
+        setError("No se pudo aceptar la invitación. Intenta de nuevo.");
+        setBusy(false);
+        refreshInvitations();
+        return;
+      }
+      setClerkCompanies(ids => ids.includes(company.id) ? ids : [...ids, company.id]);
+      refreshInvitations();
+      await switchCompany(company.id).catch(() => {});
+    } }];
+  });
+  const menu = { active, workspaceId: state.active?.workspaceId ?? undefined, companies: companies ?? [], invitations, canCreate: state.canCreate, busy, error, refreshInvitations, switchCompany };
+  const hasChoices = menu.companies.length > 0 || invitations.length > 0 || state.canCreate;
+  const loadingChoices = !companies || userInvitations.isLoading || (pendingInvitations.length > 0 && !invitedCompanies);
   const switchingForLink = linkedCompany && linkedCompany !== orgId && !error &&
     (!companies || companies.some(company => company.id === linkedCompany));
   if (projectRoute && (linkedCompany === undefined || switchingForLink)) {
@@ -131,8 +167,17 @@ function ActiveWorkspaceGate({ children }: { children: ReactNode }) {
       <main className="grid min-h-svh place-items-center bg-card p-6">
         <div className="w-full max-w-sm space-y-4">
           <h1 className="text-2xl font-semibold">Selecciona una empresa</h1>
-          {(companies?.length || state.canCreate) ? <WorkspaceSelector /> : companies && <p className="text-sm text-muted-foreground">Solicita una invitación para acceder a una empresa.</p>}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {hasChoices ? <WorkspaceSelector /> : !busy && !loadingChoices && !error && !isError && (
+            <p className="text-sm text-muted-foreground">Solicita una invitación para acceder a una empresa.</p>
+          )}
+          {!hasChoices && !busy && !error && isError && (
+            <>
+              <p role="alert" className="text-sm text-destructive">No se pudieron cargar tus invitaciones.</p>
+              <Button onClick={refreshInvitations}>Reintentar</Button>
+            </>
+          )}
+          {!hasChoices && busy && <p role="status" className="text-sm text-muted-foreground">Activando empresa…</p>}
+          {!hasChoices && error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button variant="ghost" onClick={() => void clerk.signOut({ redirectUrl: "/sign-in" })}>Cerrar sesión</Button>
         </div>
       </main>
@@ -175,12 +220,16 @@ export function WorkspaceSelector() {
     }
   }
 
+  const invitationCount = menu.invitations.length;
+  const inviteLabel = invitationCount === 1 ? "1 invitación pendiente" : `${invitationCount} invitaciones pendientes`;
   return <>
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={value => { if (value) menu.refreshInvitations(); }}>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="w-full justify-start gap-2 px-2" aria-label={`Empresa activa: ${menu.active?.name ?? "Seleccionar empresa"}`}>
+        <Button variant="outline" className="w-full justify-start gap-2 px-2" disabled={menu.busy}
+          aria-label={`Empresa activa: ${menu.active?.name ?? "Seleccionar empresa"}${invitationCount ? `, ${inviteLabel}` : ""}`}>
           <Building2 className="size-4 shrink-0" aria-hidden="true" />
           <span className="flex-1 truncate text-left group-data-[collapsible=icon]:hidden">{menu.active?.name ?? "Seleccionar empresa"}</span>
+          {!!invitationCount && <MailPlus className="size-4 shrink-0 group-data-[collapsible=icon]:hidden" aria-hidden="true" />}
           <ChevronDown className="size-4 shrink-0 group-data-[collapsible=icon]:hidden" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -190,9 +239,18 @@ export function WorkspaceSelector() {
         }}>
           <span className="flex-1 truncate">{company.name}</span>{company.id === menu.active?.id && <Check aria-label="Activa" />}
         </DropdownMenuItem>)}
+        {!!invitationCount && <>
+          {!!menu.companies.length && <DropdownMenuSeparator />}
+          <DropdownMenuLabel>Invitaciones pendientes</DropdownMenuLabel>
+          {menu.invitations.map(invitation => <DropdownMenuItem key={invitation.id} onSelect={() => void invitation.accept()}>
+            Aceptar invitación a {invitation.name}
+          </DropdownMenuItem>)}
+        </>}
         {menu.canCreate && <DropdownMenuItem onSelect={() => { setError(""); setOpen(true); }}><Plus aria-hidden="true" /> Nueva empresa</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
+    {menu.busy && <p role="status" className="text-sm text-muted-foreground">Activando empresa…</p>}
+    {menu.error && <p role="alert" className="text-sm text-destructive">{menu.error}</p>}
     <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
       <DialogContent>
         <DialogHeader>

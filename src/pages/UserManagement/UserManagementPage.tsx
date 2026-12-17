@@ -192,8 +192,10 @@ export default function UserManagementPage() {
                     </div>
                     <div className="mt-1">
                       <span className="text-xs text-muted-foreground">
-                        {user.allowed_desarrollos.length === 0
-                          ? "Sin acceso"
+                        {user.invitation_status === "pending" && "Invitación pendiente · "}
+                        {user.invitation_status === "revoked" ? "Acceso revocado"
+                          : user.role === "admin" ? "Acceso de administrador"
+                          : user.allowed_desarrollos.length === 0 ? "Sin proyectos asignados"
                           : `${user.allowed_desarrollos.length} proyecto(s)`}
                       </span>
                     </div>

@@ -119,6 +119,32 @@ describe("company boundaries", () => {
     expect(await t.run(ctx => ctx.db.get(records.other))).toMatchObject({ clerkId: "other", workspace_id: "org_c" });
   });
 
+  it("lets an invited user see multiple assigned projects without exposing other projects", async () => {
+    vi.stubEnv("CLERK_SECRET_KEY", "test-only");
+    const { t, a } = await fixture();
+    const [first, second, unassigned, otherCompany] = await t.run(ctx => Promise.all([
+      ["org_a", "Alfa"], ["org_a", "Beta"], ["org_a", "Gamma"], ["org_c", "Delta"],
+    ].map(([orgId, name]) => ctx.db.insert("desarrollos", {
+      workspace_id: orgId, organization_id: orgId, nombre: name, descripcion: "", image: "",
+    }))));
+    const args = { email: "other@example.test", name: "Invitado", role: "viewer", allowed_desarrollos: [first, second] };
+    await expect(a.mutation(internal.workspaces.reserveInvitation, { ...args, allowed_desarrollos: [otherCompany] })).rejects.toThrow(/otra empresa/);
+    await a.mutation(internal.workspaces.reserveInvitation, args);
+
+    const invitee = t.withIdentity(identity("org_a", args.email, "other"));
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: [{ public_user_data: { user_id: "other" } }] })));
+    await expect(invitee.action(api.workspaces.claim, {})).resolves.toBe(true);
+    const membership = await invitee.query(api.users.getCurrentUser);
+    expect(membership).toMatchObject({ role: "viewer", allowed_desarrollos: [first, second] });
+    expect((await invitee.query(api.desarrollos.getAll)).map(project => project._id).sort()).toEqual([first, second].sort());
+    for (const desarrolloId of [unassigned, otherCompany]) {
+      expect(await invitee.query(api.users.hasAccessToDesarrollo, { desarrolloId })).toBe(false);
+    }
+
+    await a.mutation(api.users.updateUserPermissions, { userId: membership._id, allowed_desarrollos: [second, unassigned] });
+    expect((await invitee.query(api.desarrollos.getAll)).map(project => project._id).sort()).toEqual([second, unassigned].sort());
+  });
+
   it("invalidates previously issued file downloads when the membership is revoked", async () => {
     vi.stubEnv("OGC_WORKSPACE_FILE_SECRET", "test-only-do-not-use-outside-tests-123");
     vi.stubEnv("CONVEX_SITE_URL", "https://example.test");
