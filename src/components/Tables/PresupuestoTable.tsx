@@ -316,7 +316,7 @@ export default function PresupuestoTable({ data, status, showPrecioUnitario, fil
 
   return (
     <div className="space-y-4 text-left">
-      <div className="bg-card lg:border lg:border-border">
+      <div className={cn(styles.tableFrame, "bg-card lg:border lg:border-border")}>
         <Table className={styles.table} mobileSummary={showPrecioUnitario ? [0, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5]}>
           <TableHeader variant="budget">
             <TableRow variant="budget">

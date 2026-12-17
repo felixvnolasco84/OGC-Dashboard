@@ -16,6 +16,10 @@
 }
 
 @media (min-width: 1024px) {
+  .tableFrame {
+    container-type: inline-size;
+  }
+
   .table > thead > tr > th,
   .table > tbody > tr > td {
     padding: 0.5rem;
@@ -28,7 +32,7 @@
   }
 
   .conceptColumn {
-    width: 100%;
+    width: min(44cqw, 32rem);
     min-width: 16rem;
   }
 
