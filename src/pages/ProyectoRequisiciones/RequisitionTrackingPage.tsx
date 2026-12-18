@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useConvex, useQueries, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Download } from "lucide-react";
@@ -20,7 +20,17 @@ export default function RequisitionTrackingPage() {
   const cursor = params.get("pagina") ?? undefined;
   const projects = useQuery(api.requisitionTracking.projects);
   const page = useQuery(api.requisitionTracking.page, { filtros: filters, cursor });
-  const reportResult = useQueries({ report: { query: api.requisitionTracking.report, args: { filtros: filters, limite: 1 } } }).report as FunctionReturnType<typeof api.requisitionTracking.report> | Error | undefined;
+  const filtersKey = JSON.stringify(filters);
+  const reportRequests = useMemo(
+    () => ({
+      report: {
+        query: api.requisitionTracking.report,
+        args: { filtros: JSON.parse(filtersKey) as typeof filters, limite: 1 },
+      },
+    }),
+    [filtersKey],
+  );
+  const reportResult = useQueries(reportRequests).report as FunctionReturnType<typeof api.requisitionTracking.report> | Error | undefined;
   const reportFailed = reportResult instanceof Error;
   const report = reportFailed ? undefined : reportResult;
   const convex = useConvex();

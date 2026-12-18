@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { getFunctionName } from "convex/server";
 import { useAuth } from "./clerk-stub";
 import { useQuery as useProfitAndLossQuery, useQueries as useProfitAndLossQueries } from "../indirectos/convex-stub";
@@ -235,7 +236,10 @@ export function usePaginatedQuery(query: Query, args?: unknown) {
 }
 
 export function useQueries(requests: Record<string, { query: Query; args: unknown }>) {
-  const pnlRequests = Object.fromEntries(Object.entries(requests).filter(([, { query }]) => ["desarrollos:getPnlProjectSummary", "desarrollos:getProfitabilityProjectSummary", "desarrollos:getControlProjectSummary", "ogc_movimientos:getAll"].includes(getFunctionName(query))));
+  const pnlRequests = useMemo(
+    () => Object.fromEntries(Object.entries(requests).filter(([, { query }]) => ["desarrollos:getPnlProjectSummary", "desarrollos:getProfitabilityProjectSummary", "desarrollos:getControlProjectSummary", "ogc_movimientos:getAll"].includes(getFunctionName(query)))),
+    [requests],
+  );
   const pnl = useProfitAndLossQueries(pnlRequests);
   for (const { query, args } of Object.values(pnlRequests)) {
     const name = getFunctionName(query);

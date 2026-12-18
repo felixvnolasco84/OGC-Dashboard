@@ -221,9 +221,15 @@ export default function ProfitAndLossPage() {
           ? controlSummary !== undefined
           : profitabilitySummary !== undefined),
   );
-  const ledgerResult = useQueries(ledgerOpen || (prepareLedger && !ledgerPrefetchFailed)
-    ? { ledger: { query: api.ogc_movimientos.getAll, args: { includeInactive: true } } }
-    : {}).ledger as OgcLedgerMovement[] | Error | undefined;
+  const shouldLoadLedger = ledgerOpen || (prepareLedger && !ledgerPrefetchFailed);
+  const ledgerRequests = useMemo(
+    (): Parameters<typeof useQueries>[0] =>
+      shouldLoadLedger
+        ? { ledger: { query: api.ogc_movimientos.getAll, args: { includeInactive: true } } }
+        : {},
+    [shouldLoadLedger],
+  );
+  const ledgerResult = useQueries(ledgerRequests).ledger as OgcLedgerMovement[] | Error | undefined;
   const ledgerFailed = ledgerResult instanceof Error;
   const ogcMovements = ledgerFailed ? undefined : ledgerResult;
   useEffect(() => {

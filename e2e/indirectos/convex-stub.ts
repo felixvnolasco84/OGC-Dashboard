@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
 import { createEmptyMonthlySummary } from "../../convex/domains/desarrollos/pnlSummary";
 import { deriveFeeConcepts, feeChargesForPayment, calculateFeeConceptPayments, type FeeConceptInput, type FeeConceptConfig, type FeeConceptPartida } from "../../convex/feeConceptRules";
@@ -352,10 +352,16 @@ export function useQuery(query: Parameters<typeof getFunctionName>[0], args?: un
 }
 export function useQueries(requests: Record<string, { query: Parameters<typeof getFunctionName>[0]; args: unknown }>) {
   const current = useSyncExternalStore(subscribe, snapshot);
-  const key = JSON.stringify(Object.entries(requests).map(([id, request]) => [id, getFunctionName(request.query), request.args]));
-  return useMemo(() => ({ revision: current, values: Object.fromEntries(
-    (JSON.parse(key) as [string, string, unknown][]).map(([id, name, args]) => [id, queryResult(name, args)]),
-  ) }), [key, current]).values;
+  const evaluate = () => Object.fromEntries(
+    Object.entries(requests).map(([id, request]) => [id, queryResult(getFunctionName(request.query), request.args)]),
+  );
+  const [state, setState] = useState(() => ({ requests, current, values: evaluate() }));
+  if (state.requests !== requests || state.current !== current) {
+    const values = evaluate();
+    setState({ requests, current, values });
+    return values;
+  }
+  return state.values;
 }
 export function useConvex() {
   return { query: async (query: Parameters<typeof getFunctionName>[0], args?: unknown) => queryResult(getFunctionName(query), args) };
