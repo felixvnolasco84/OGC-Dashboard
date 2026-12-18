@@ -21,7 +21,7 @@ export async function readProjectBudgetMetrics(ctx: QueryCtx, proyectoId: Id<"de
   const partidas = needsFeeRecords
     ? await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", proyectoId)).collect()
     : await ctx.db.query("partidas").withIndex("by_nivel_proyecto", q => q.eq("nivel", 1).eq("proyecto", proyectoId)).collect();
-  const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas });
+  const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas }, false);
   const honorariosActual = indirectos.honorariosMontoActual ?? proyecto?.honorarios_monto;
   return {
     indirectos_monto: indirectos.automaticos,
@@ -191,14 +191,21 @@ export const recalculate = mutation({
     proyecto_id: v.id("desarrollos"),
   },
   handler: async (ctx, args) => {
-    // Get all partidas for this proyecto (nivel 1 only for aggregated totals)
-    const nivel1Partidas = await ctx.db
-      .query("partidas")
-      .withIndex("by_nivel_proyecto", (q) => q.eq("nivel", 1).eq("proyecto", args.proyecto_id))
-      .collect();
     const proyecto = await ctx.db.get(args.proyecto_id);
+    const needsFeeRecords = proyecto?.indirectos_porcentaje !== undefined || Boolean(proyecto?.fee_concepts?.length);
+    const partidas = needsFeeRecords
+      ? await ctx.db
+          .query("partidas")
+          .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", args.proyecto_id))
+          .collect()
+      : await ctx.db
+          .query("partidas")
+          .withIndex("by_nivel_proyecto", (q) => q.eq("nivel", 1).eq("proyecto", args.proyecto_id))
+          .collect();
+    const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas }, false);
+    const honorariosActual = indirectos.honorariosMontoActual ?? proyecto?.honorarios_monto;
     const { presupuesto_original, presupuesto_aprobado, gasto_total, por_gastar } =
-      calculatePresupuestoMetrics(nivel1Partidas, proyecto?.honorarios_monto, await getBudgetIndirectos(ctx, proyecto));
+      calculatePresupuestoMetrics(partidas, honorariosActual, indirectos);
     
     // Check if meticas_presupuesto already exists for this proyecto
     const existingMetrics = await ctx.db

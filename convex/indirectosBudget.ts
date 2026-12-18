@@ -9,6 +9,7 @@ export async function getBudgetIndirectos(
   ctx: Pick<QueryCtx, "db">,
   project: Doc<"desarrollos"> | null,
   records?: Partial<{ partidas: Doc<"partidas">[]; transactions: Doc<"transacciones">[]; pagos: Doc<"pagos">[] }>,
+  allocate = true,
 ) {
   if (!project || (project.indirectos_porcentaje === undefined && !project.fee_concepts?.length)) {
     return { automaticos: 0, manualesSustituidos: 0, sustituidosPorPartida: {} as Record<string, number>, automaticosPorPartida: {} as Record<string, number>, porcentajesPorPartida: {} as Record<string, number>, concepts: [], honorariosPartidaId: undefined, honorariosMontoActual: undefined };
@@ -25,7 +26,7 @@ export async function getBudgetIndirectos(
       porcentaje: project.honorarios_porcentaje, excludedPartidas: project.excluded_partidas_honorarios,
       feeConcepts: project.fee_concepts, convert: feeBudgetConvert(project), partidas, transactions, pagos })
     : undefined;
-  return { ...calculateBudgetIndirectos(project, partidas, transactions, pagos), honorariosMontoActual };
+  return { ...calculateBudgetIndirectos(project, partidas, transactions, pagos, allocate), honorariosMontoActual };
 }
 
 export function calculateBudgetIndirectos(

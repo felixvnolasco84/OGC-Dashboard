@@ -492,16 +492,25 @@ async function updateMeticasPresupuesto(
   proyectoId: string,
 ) {
   try {
-    const nivel1Partidas = await ctx.db
-      .query("partidas")
-      .withIndex("by_nivel_proyecto", (q: any) =>
-        q.eq("nivel", 1).eq("proyecto", proyectoId),
-      )
-      .collect();
-
     const proyecto = await ctx.db.get(proyectoId);
+    const needsFeeRecords =
+      proyecto?.indirectos_porcentaje !== undefined || Boolean(proyecto?.fee_concepts?.length);
+    const partidas = needsFeeRecords
+      ? await ctx.db
+          .query("partidas")
+          .withIndex("by_proyecto_nivel_nombre", (q: any) => q.eq("proyecto", proyectoId))
+          .collect()
+      : await ctx.db
+          .query("partidas")
+          .withIndex("by_nivel_proyecto", (q: any) =>
+            q.eq("nivel", 1).eq("proyecto", proyectoId),
+          )
+          .collect();
+
+    const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas }, false);
+    const honorariosActual = indirectos.honorariosMontoActual ?? proyecto?.honorarios_monto;
     const { presupuesto_original, presupuesto_aprobado, gasto_total, por_gastar } =
-      calculatePresupuestoMetrics(nivel1Partidas, proyecto?.honorarios_monto, await getBudgetIndirectos(ctx, proyecto));
+      calculatePresupuestoMetrics(partidas, honorariosActual, indirectos);
 
     const existingMetrics = await ctx.db
       .query("meticas_presupuesto")

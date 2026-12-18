@@ -18,7 +18,6 @@ import {
   canSeeProjectCached,
   canSeeUnifiedNotification,
   createVisibilityCache,
-  getCachedProject,
   markEntityMentionNotificationsRead,
   type MentionModule,
   type VisibilityCache,
@@ -28,11 +27,15 @@ import {
   type InAppModule,
 } from "./inAppNotifications";
 import {
+  buildTaskMentionDedupeSet,
   canSeeTaskHistory,
-  collectAccessibleTasks,
+  getAccessibleGeneralTaskOrgIds,
   getTaskNotificationItems,
+  getTaskNotificationType,
   isTaskHistoryCoveredByMention,
+  loadReadTaskHistoryIds,
   loadUserTaskMentionDedupeSet,
+  loadUserTaskReadStatusMaps,
 } from "./tareas";
 import { mapReadBatches } from "./queryReads";
 
@@ -187,17 +190,118 @@ async function getAccessibleProjectList(
   ctx: AppCtx,
   user: Doc<"users">,
   proyecto?: Id<"desarrollos">,
-) {
+): Promise<{
+  projects: Doc<"desarrollos">[];
+  coversAllWorkspaceProjects: boolean;
+}> {
   if (proyecto) {
     const project = await ctx.db.get(proyecto);
     if (!project || !canUserAccessDesarrollo(user, project)) {
       throw new Error("Proyecto no encontrado o sin acceso");
     }
-    return [project];
+    return { projects: [project], coversAllWorkspaceProjects: false };
   }
   const allProjects = await ctx.db.query("desarrollos").collect();
-  return allProjects.filter((project) => canUserAccessDesarrollo(user, project));
+  const projects = allProjects.filter((project) =>
+    canUserAccessDesarrollo(user, project),
+  );
+  return {
+    projects,
+    coversAllWorkspaceProjects: projects.length === allProjects.length,
+  };
 }
+
+async function preloadVisibilityCaches(
+  ctx: AppCtx,
+  cache: VisibilityCache,
+  user: Doc<"users">,
+  accessibleProjectIds: Set<string>,
+  sources: {
+    unifiedMentions: Doc<"mention_notifications">[];
+    inAppRows: Doc<"in_app_notifications">[];
+    reqDeliveries: Doc<"notification_deliveries">[];
+  },
+) {
+  const rfiIdMap = new Map<string, Id<"rfis">>();
+  for (const row of sources.unifiedMentions) {
+    if (row.module !== "rfis") continue;
+    if (row.proyecto && !accessibleProjectIds.has(String(row.proyecto))) continue;
+    const key = row.source_entity_id;
+    if (cache.rfis.has(key) || rfiIdMap.has(key)) continue;
+    const id = ctx.db.normalizeId("rfis", key);
+    if (id) rfiIdMap.set(key, id);
+    else cache.rfis.set(key, null);
+  }
+  for (const row of sources.inAppRows) {
+    if (row.module !== "rfis") continue;
+    if (!accessibleProjectIds.has(String(row.proyecto))) continue;
+    const key = row.source_entity_id;
+    if (cache.rfis.has(key) || rfiIdMap.has(key)) continue;
+    const id = ctx.db.normalizeId("rfis", key);
+    if (id) rfiIdMap.set(key, id);
+    else cache.rfis.set(key, null);
+  }
+
+  const reqIdMap = new Map<string, Id<"requisiciones">>();
+  if (user.role === "contratista") {
+    for (const row of sources.unifiedMentions) {
+      if (row.module !== "requisiciones") continue;
+      if (row.proyecto && !accessibleProjectIds.has(String(row.proyecto))) continue;
+      const key = row.source_entity_id;
+      if (cache.requisiciones.has(key) || reqIdMap.has(key)) continue;
+      const id = ctx.db.normalizeId("requisiciones", key);
+      if (id) reqIdMap.set(key, id);
+      else cache.requisiciones.set(key, null);
+    }
+    for (const row of sources.reqDeliveries) {
+      if (row.channel !== "in_app" || !row.requisicion_id) continue;
+      if (!accessibleProjectIds.has(String(row.proyecto))) continue;
+      const key = String(row.requisicion_id);
+      if (cache.requisiciones.has(key) || reqIdMap.has(key)) continue;
+      reqIdMap.set(key, row.requisicion_id);
+    }
+  }
+
+  const rfiEntries = Array.from(rfiIdMap.entries());
+  const reqEntries = Array.from(reqIdMap.entries());
+  const [rfiDocs, reqDocs] = await Promise.all([
+    rfiEntries.length > 0
+      ? mapReadBatches(rfiEntries, ([, id]) => ctx.db.get(id))
+      : Promise.resolve([]),
+    reqEntries.length > 0
+      ? mapReadBatches(reqEntries, ([, id]) => ctx.db.get(id))
+      : Promise.resolve([]),
+  ]);
+  rfiEntries.forEach(([key], idx) => cache.rfis.set(key, rfiDocs[idx] ?? null));
+  reqEntries.forEach(([key], idx) =>
+    cache.requisiciones.set(key, reqDocs[idx] ?? null),
+  );
+}
+
+type PendingTaskCandidate = {
+  kind: "raw_task";
+  created_at: number;
+  item: Doc<"tarea_history">;
+  task: Doc<"tareas">;
+  lastReadAt: number;
+  projectName: string;
+};
+
+type FeedCandidate =
+  | { kind: "mention"; created_at: number; row: Doc<"mention_notifications"> }
+  | {
+      kind: "legacy_mention";
+      created_at: number;
+      row: Doc<"plano_mention_notifications">;
+    }
+  | { kind: "in_app"; created_at: number; row: Doc<"in_app_notifications"> }
+  | {
+      kind: "requisicion";
+      created_at: number;
+      row: Doc<"notification_deliveries">;
+    }
+  | { kind: "hydrated_task"; created_at: number; item: UnifiedNotificationItem }
+  | PendingTaskCandidate;
 
 export const getFeed = query({
   args: {
@@ -206,20 +310,33 @@ export const getFeed = query({
   },
   handler: async (ctx, args): Promise<UnifiedNotificationItem[]> => {
     const user = await getCurrentUserOrThrow(ctx);
-    const projects = await getAccessibleProjectList(ctx, user, args.proyecto);
+    const { projects, coversAllWorkspaceProjects } =
+      await getAccessibleProjectList(ctx, user, args.proyecto);
     const limit = Math.min(Math.max(args.limit ?? 80, 1), 120);
     const scanLimit = args.proyecto ? limit : 160;
     const cache = createVisibilityCache();
+    const accessibleProjectIds = new Set<string>();
     for (const project of projects) {
-      cache.projects.set(String(project._id), project);
+      const key = String(project._id);
+      cache.projects.set(key, project);
+      accessibleProjectIds.add(key);
     }
 
+    const useSingleTaskHistoryQuery =
+      Boolean(args.proyecto) ||
+      (user.role === "admin" && coversAllWorkspaceProjects);
+    const singleTaskTakeLimit = args.proyecto
+      ? Math.min(Math.max(limit * 2, 80), 160)
+      : Math.min(Math.max(limit * 3, 120), 260);
+
+    // Stage 1: fetch bounded raw notification sources in one parallel round-trip
     const [
       unifiedMentions,
       legacyPlanoMentions,
       inAppRows,
       reqDeliveries,
-      mentionDedupeSet,
+      taskReadStatus,
+      rawTaskHistory,
     ] = await Promise.all([
       args.proyecto
         ? ctx.db
@@ -284,11 +401,49 @@ export const getFeed = query({
             )
             .order("desc")
             .take(scanLimit),
-      loadUserTaskMentionDedupeSet(ctx, user._id),
+      args.proyecto
+        ? ctx.db
+            .query("tarea_read_status")
+            .withIndex("by_user_proyecto", (q) =>
+              q.eq("user_id", user._id).eq("proyecto", args.proyecto!),
+            )
+            .first()
+            .then((row) => ({
+              byProject: new Map<string, number>(
+                row ? [[String(args.proyecto!), row.last_read_at]] : [],
+              ),
+              byOrganization: new Map<string, number>(),
+            }))
+        : loadUserTaskReadStatusMaps(ctx, user._id),
+      args.proyecto
+        ? ctx.db
+            .query("tarea_history")
+            .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto!))
+            .order("desc")
+            .take(singleTaskTakeLimit)
+        : useSingleTaskHistoryQuery
+          ? ctx.db.query("tarea_history").order("desc").take(singleTaskTakeLimit)
+          : Promise.resolve(null as Doc<"tarea_history">[] | null),
+    ]);
+
+    // Stage 2: warm visibility caches in parallel and avoid redundant mention queries
+    const [, mentionDedupeSet] = await Promise.all([
+      preloadVisibilityCaches(ctx, cache, user, accessibleProjectIds, {
+        unifiedMentions,
+        inAppRows,
+        reqDeliveries,
+      }),
+      unifiedMentions.length === scanLimit
+        ? loadUserTaskMentionDedupeSet(ctx, user._id, {
+            proyecto: args.proyecto,
+            limit: 300,
+          })
+        : Promise.resolve(buildTaskMentionDedupeSet(unifiedMentions)),
     ]);
 
     const visibleMentions: Doc<"mention_notifications">[] = [];
     for (const row of unifiedMentions) {
+      if (row.proyecto && !accessibleProjectIds.has(String(row.proyecto))) continue;
       if (await canSeeUnifiedNotification(ctx, cache, user, row)) {
         visibleMentions.push(row);
       }
@@ -296,16 +451,14 @@ export const getFeed = query({
 
     const visibleLegacy: Doc<"plano_mention_notifications">[] = [];
     for (const row of legacyPlanoMentions) {
-      if (
-        args.proyecto ||
-        (await canSeeProjectCached(ctx, cache, user, row.proyecto))
-      ) {
+      if (args.proyecto || accessibleProjectIds.has(String(row.proyecto))) {
         visibleLegacy.push(row);
       }
     }
 
     const visibleInApp: Doc<"in_app_notifications">[] = [];
     for (const row of inAppRows) {
+      if (!accessibleProjectIds.has(String(row.proyecto))) continue;
       if (await canSeeInAppNotification(ctx, cache, user, row)) {
         visibleInApp.push(row);
       }
@@ -313,89 +466,89 @@ export const getFeed = query({
 
     const visibleReqDeliveries: Doc<"notification_deliveries">[] = [];
     for (const row of reqDeliveries) {
+      if (!accessibleProjectIds.has(String(row.proyecto))) continue;
       if (await canSeeRequisicionDelivery(ctx, cache, user, row)) {
         visibleReqDeliveries.push(row);
       }
     }
 
-    const reqEventIds = Array.from(
-      new Set(visibleReqDeliveries.map((d) => d.notification_event_id)),
-    );
-    const reqEvents = await mapReadBatches(reqEventIds, (id) => ctx.db.get(id));
-    const reqEventById = new Map(
-      reqEvents.flatMap((event) =>
-        event ? [[String(event._id), event] as const] : [],
-      ),
-    );
+    // Stage 3: collect task candidates without scanning tareas or per-row read lookups
+    const taskCandidates: Array<
+      PendingTaskCandidate | { kind: "hydrated_task"; created_at: number; item: UnifiedNotificationItem }
+    > = [];
 
-    // Tasks
-    const taskItemsLimit = args.proyecto ? 40 : 25;
-    let taskFeedItems: UnifiedNotificationItem[] = [];
-    if (args.proyecto) {
-      const project = projects[0];
-      const readStatus = await ctx.db
-        .query("tarea_read_status")
-        .withIndex("by_user_proyecto", (q) =>
-          q.eq("user_id", user._id).eq("proyecto", args.proyecto!),
-        )
-        .first();
-      const rawTaskItems = await getTaskNotificationItems(ctx, {
-        proyecto: args.proyecto,
-        user,
-        lastReadAt: readStatus?.last_read_at ?? 0,
-        limit: taskItemsLimit,
-        excludeMentionDuplicates: true,
-        mentionDedupeSet,
+    if (rawTaskHistory !== null) {
+      const filteredTaskHistory = rawTaskHistory.filter((item) => {
+        if (item.proyecto) {
+          if (!accessibleProjectIds.has(String(item.proyecto))) return false;
+        } else if (
+          !hasGlobalAdminAccess(user) &&
+          (!user.organization_id || item.organization_id !== user.organization_id)
+        ) {
+          return false;
+        }
+        if (item.changed_by_id && item.changed_by_id === user._id) return false;
+        if (isTaskHistoryCoveredByMention(item, mentionDedupeSet)) return false;
+        return true;
       });
-      taskFeedItems = rawTaskItems.map((item) => ({
-        id: `tarea:${item._id}`,
-        source: "tarea",
-        source_id: String(item._id),
-        kind: "activity",
-        module: "tareas",
-        module_label: MODULE_LABELS.tareas,
-        event_type: item.notification_type,
-        proyecto: item.proyecto,
-        proyecto_nombre: project?.nombre || "Proyecto",
-        entity_id: String(item.task._id),
-        target_title: item.task.titulo,
-        action_text: taskActionText(item),
-        excerpt:
-          item.action === "comment_added" && item.new_value
-            ? buildMentionExcerpt(item.new_value)
-            : undefined,
-        context_label: item.task.status,
-        target_url: item.proyecto
-          ? `/proyecto/${item.proyecto}/tareas?tarea=${item.task._id}`
-          : `/tareas?tarea=${item.task._id}`,
-        actor_name: item.changed_by_name,
-        created_at: item.created_at,
-        read_at: item.is_unread ? undefined : item.created_at,
-        is_unread: item.is_unread,
-      }));
+
+      const taskById = new Map<string, Doc<"tareas">>();
+      const resolveTaskBatch = async (batch: Doc<"tarea_history">[]) => {
+        const missingTaskIds = Array.from(
+          new Set(
+            batch
+              .map((item) => item.tarea_id)
+              .filter((id) => !taskById.has(String(id))),
+          ),
+        );
+        if (missingTaskIds.length > 0) {
+          const fetched = await mapReadBatches(missingTaskIds, (id) =>
+            ctx.db.get(id),
+          );
+          for (const task of fetched) {
+            if (task) taskById.set(String(task._id), task);
+          }
+        }
+        for (const item of batch) {
+          const task = taskById.get(String(item.tarea_id));
+          if (!task || !canSeeTaskHistory(user, task)) continue;
+          const lastReadAt = item.proyecto
+            ? (taskReadStatus.byProject.get(String(item.proyecto)) ?? 0)
+            : item.organization_id
+              ? (taskReadStatus.byOrganization.get(item.organization_id) ?? 0)
+              : 0;
+          const projectName = item.proyecto
+            ? cache.projects.get(String(item.proyecto))?.nombre || "Proyecto"
+            : "General";
+          taskCandidates.push({
+            kind: "raw_task",
+            created_at: item.created_at,
+            item,
+            task,
+            lastReadAt,
+            projectName,
+          });
+        }
+      };
+
+      if (user.role === "admin" && filteredTaskHistory.length > limit + 15) {
+        await resolveTaskBatch(filteredTaskHistory.slice(0, limit + 15));
+        if (taskCandidates.length < limit) {
+          await resolveTaskBatch(filteredTaskHistory.slice(limit + 15));
+        }
+      } else if (filteredTaskHistory.length > 0) {
+        await resolveTaskBatch(filteredTaskHistory);
+      }
     } else {
-      const accessibleTasks = await collectAccessibleTasks(ctx);
-      const organizationIds = Array.from(
-        new Set(
-          accessibleTasks
-            .filter((task) => !task.proyecto)
-            .map((task) => task.organization_id)
-            .filter((id): id is string => Boolean(id)),
-        ),
-      );
+      const taskItemsLimit = 25;
+      const organizationIds = await getAccessibleGeneralTaskOrgIds(ctx, user);
       const [byProj, byOrg] = await Promise.all([
         Promise.all(
           projects.map(async (project) => {
-            const readStatus = await ctx.db
-              .query("tarea_read_status")
-              .withIndex("by_user_proyecto", (q) =>
-                q.eq("user_id", user._id).eq("proyecto", project._id),
-              )
-              .first();
             const items = await getTaskNotificationItems(ctx, {
               proyecto: project._id,
               user,
-              lastReadAt: readStatus?.last_read_at ?? 0,
+              lastReadAt: taskReadStatus.byProject.get(String(project._id)) ?? 0,
               limit: taskItemsLimit,
               excludeMentionDuplicates: true,
               mentionDedupeSet,
@@ -408,18 +561,11 @@ export const getFeed = query({
         ),
         Promise.all(
           organizationIds.map(async (organizationId) => {
-            const readStatus = await ctx.db
-              .query("tarea_read_status")
-              .withIndex("by_user_organization", (q) =>
-                q
-                  .eq("user_id", user._id)
-                  .eq("organization_id", organizationId),
-              )
-              .first();
             const items = await getTaskNotificationItems(ctx, {
               organization_id: organizationId,
               user,
-              lastReadAt: readStatus?.last_read_at ?? 0,
+              lastReadAt:
+                taskReadStatus.byOrganization.get(organizationId) ?? 0,
               limit: taskItemsLimit,
               excludeMentionDuplicates: true,
               mentionDedupeSet,
@@ -428,40 +574,226 @@ export const getFeed = query({
           }),
         ),
       ]);
-      taskFeedItems = [...byProj.flat(), ...byOrg.flat()].map(
-        ({ item, projectName }) => ({
+      for (const { item, projectName } of [...byProj.flat(), ...byOrg.flat()]) {
+        taskCandidates.push({
+          kind: "hydrated_task",
+          created_at: item.created_at,
+          item: {
+            id: `tarea:${item._id}`,
+            source: "tarea",
+            source_id: String(item._id),
+            kind: "activity",
+            module: "tareas",
+            module_label: MODULE_LABELS.tareas,
+            event_type: item.notification_type,
+            proyecto: item.proyecto,
+            proyecto_nombre: projectName,
+            entity_id: String(item.task._id),
+            target_title: item.task.titulo,
+            action_text: taskActionText(item),
+            excerpt:
+              item.action === "comment_added" && item.new_value
+                ? buildMentionExcerpt(item.new_value)
+                : undefined,
+            context_label: item.task.status,
+            target_url: item.proyecto
+              ? `/proyecto/${item.proyecto}/tareas?tarea=${item.task._id}`
+              : `/tareas?tarea=${item.task._id}`,
+            actor_name: item.changed_by_name,
+            created_at: item.created_at,
+            read_at: item.is_unread ? undefined : item.created_at,
+            is_unread: item.is_unread,
+          },
+        });
+      }
+    }
+
+    // Stage 4: merge, sort, resolve req events for top slice, and trim to `limit` before hydrating
+    const allCandidates: FeedCandidate[] = [
+      ...visibleMentions.map((row) => ({
+        kind: "mention" as const,
+        created_at: row.created_at,
+        row,
+      })),
+      ...visibleLegacy.map((row) => ({
+        kind: "legacy_mention" as const,
+        created_at: row.created_at,
+        row,
+      })),
+      ...visibleInApp.map((row) => ({
+        kind: "in_app" as const,
+        created_at: row.created_at,
+        row,
+      })),
+      ...visibleReqDeliveries.map((row) => ({
+        kind: "requisicion" as const,
+        created_at: row.created_at,
+        row,
+      })),
+      ...taskCandidates,
+    ].sort((a, b) => b.created_at - a.created_at);
+
+    const reqEventById = new Map<string, Doc<"notification_events"> | null>();
+    const winners: FeedCandidate[] = [];
+    let cursor = 0;
+    while (winners.length < limit && cursor < allCandidates.length) {
+      const needed = limit - winners.length;
+      const windowEnd = Math.min(cursor + needed + 16, allCandidates.length);
+      const missingEventIds: Id<"notification_events">[] = [];
+      const seenMissing = new Set<string>();
+      for (let i = cursor; i < windowEnd; i++) {
+        const cand = allCandidates[i];
+        if (cand.kind === "requisicion") {
+          const key = String(cand.row.notification_event_id);
+          if (!reqEventById.has(key) && !seenMissing.has(key)) {
+            seenMissing.add(key);
+            missingEventIds.push(cand.row.notification_event_id);
+          }
+        }
+      }
+      if (missingEventIds.length > 0) {
+        const fetchedEvents = await mapReadBatches(missingEventIds, (id) =>
+          ctx.db.get(id),
+        );
+        missingEventIds.forEach((id, idx) => {
+          reqEventById.set(String(id), fetchedEvents[idx] ?? null);
+        });
+      }
+      for (; cursor < windowEnd && winners.length < limit; cursor++) {
+        const cand = allCandidates[cursor];
+        if (
+          cand.kind === "requisicion" &&
+          !reqEventById.get(String(cand.row.notification_event_id))
+        ) {
+          continue;
+        }
+        winners.push(cand);
+      }
+    }
+
+    // Stage 5: batch-hydrate ONLY the <= limit winning candidates in parallel
+    const planoIdSet = new Map<string, Id<"planos">>();
+    const annotationIdSet = new Map<string, Id<"plano_anotaciones">>();
+    const reqIdSet = new Map<string, Id<"requisiciones">>();
+    const unreadTaskCheckIds: Id<"tarea_history">[] = [];
+
+    for (const cand of winners) {
+      if (cand.kind === "mention" && cand.row.module === "planos") {
+        const planoId = ctx.db.normalizeId("planos", cand.row.source_entity_id);
+        if (planoId) planoIdSet.set(String(planoId), planoId);
+        if (cand.row.source_sub_id) {
+          const annId = ctx.db.normalizeId(
+            "plano_anotaciones",
+            cand.row.source_sub_id,
+          );
+          if (annId) annotationIdSet.set(String(annId), annId);
+        }
+      } else if (cand.kind === "legacy_mention") {
+        planoIdSet.set(String(cand.row.plano_id), cand.row.plano_id);
+        if (cand.row.anotacion_id) {
+          annotationIdSet.set(
+            String(cand.row.anotacion_id),
+            cand.row.anotacion_id,
+          );
+        }
+      } else if (cand.kind === "requisicion" && cand.row.requisicion_id) {
+        const key = String(cand.row.requisicion_id);
+        if (!cache.requisiciones.has(key)) {
+          reqIdSet.set(key, cand.row.requisicion_id);
+        }
+      } else if (
+        cand.kind === "raw_task" &&
+        cand.item.created_at > cand.lastReadAt
+      ) {
+        unreadTaskCheckIds.push(cand.item._id);
+      }
+    }
+
+    const planoEntries = Array.from(planoIdSet.entries());
+    const annotationEntries = Array.from(annotationIdSet.entries());
+    const reqEntries = Array.from(reqIdSet.entries());
+
+    const [planoDocs, annotationDocs, reqDocs, readTaskHistoryIds] =
+      await Promise.all([
+        planoEntries.length > 0
+          ? mapReadBatches(planoEntries, ([, id]) => ctx.db.get(id))
+          : Promise.resolve([]),
+        annotationEntries.length > 0
+          ? mapReadBatches(annotationEntries, ([, id]) => ctx.db.get(id))
+          : Promise.resolve([]),
+        reqEntries.length > 0
+          ? mapReadBatches(reqEntries, ([, id]) => ctx.db.get(id))
+          : Promise.resolve([]),
+        loadReadTaskHistoryIds(ctx, {
+          userId: user._id,
+          historyIds: unreadTaskCheckIds,
+          proyecto: args.proyecto,
+        }),
+      ]);
+
+    const planoById = new Map<string, Doc<"planos"> | null>();
+    planoEntries.forEach(([key], idx) =>
+      planoById.set(key, planoDocs[idx] ?? null),
+    );
+    const annotationById = new Map<string, Doc<"plano_anotaciones"> | null>();
+    annotationEntries.forEach(([key], idx) =>
+      annotationById.set(key, annotationDocs[idx] ?? null),
+    );
+    reqEntries.forEach(([key], idx) =>
+      cache.requisiciones.set(key, reqDocs[idx] ?? null),
+    );
+
+    const results: UnifiedNotificationItem[] = [];
+    for (const cand of winners) {
+      if (cand.kind === "hydrated_task") {
+        results.push(cand.item);
+        continue;
+      }
+
+      if (cand.kind === "raw_task") {
+        const { item, task, lastReadAt, projectName } = cand;
+        const isUnread =
+          item.created_at > lastReadAt &&
+          !readTaskHistoryIds.has(String(item._id));
+        const notificationType = getTaskNotificationType(item, task, user);
+        results.push({
           id: `tarea:${item._id}`,
           source: "tarea",
           source_id: String(item._id),
           kind: "activity",
           module: "tareas",
           module_label: MODULE_LABELS.tareas,
-          event_type: item.notification_type,
+          event_type: notificationType,
           proyecto: item.proyecto,
           proyecto_nombre: projectName,
-          entity_id: String(item.task._id),
-          target_title: item.task.titulo,
-          action_text: taskActionText(item),
+          entity_id: String(task._id),
+          target_title: task.titulo,
+          action_text: taskActionText({
+            action: item.action,
+            field_changed: item.field_changed,
+            new_value: item.new_value,
+            notification_type: notificationType,
+          }),
           excerpt:
             item.action === "comment_added" && item.new_value
               ? buildMentionExcerpt(item.new_value)
               : undefined,
-          context_label: item.task.status,
+          context_label: task.status,
           target_url: item.proyecto
-            ? `/proyecto/${item.proyecto}/tareas?tarea=${item.task._id}`
-            : `/tareas?tarea=${item.task._id}`,
+            ? `/proyecto/${item.proyecto}/tareas?tarea=${task._id}`
+            : `/tareas?tarea=${task._id}`,
           actor_name: item.changed_by_name,
           created_at: item.created_at,
-          read_at: item.is_unread ? undefined : item.created_at,
-          is_unread: item.is_unread,
-        }),
-      );
-    }
+          read_at: isUnread ? undefined : item.created_at,
+          is_unread: isUnread,
+        });
+        continue;
+      }
 
-    const hydratedMentions = await Promise.all(
-      visibleMentions.map(async (notification): Promise<UnifiedNotificationItem> => {
+      if (cand.kind === "mention") {
+        const notification = cand.row;
         const project = notification.proyecto
-          ? await getCachedProject(ctx, cache, notification.proyecto)
+          ? cache.projects.get(String(notification.proyecto)) ?? null
           : null;
         let targetTitle = notification.target_title;
         let contextLabel: string | undefined;
@@ -471,12 +803,15 @@ export const getFeed = query({
             notification.source_entity_id,
           );
           const annotationId = notification.source_sub_id
-            ? ctx.db.normalizeId("plano_anotaciones", notification.source_sub_id)
+            ? ctx.db.normalizeId(
+                "plano_anotaciones",
+                notification.source_sub_id,
+              )
             : null;
-          const [plano, annotation] = await Promise.all([
-            planoId ? ctx.db.get(planoId) : Promise.resolve(null),
-            annotationId ? ctx.db.get(annotationId) : Promise.resolve(null),
-          ]);
+          const plano = planoId ? planoById.get(String(planoId)) : null;
+          const annotation = annotationId
+            ? annotationById.get(String(annotationId))
+            : null;
           if (plano?.titulo) targetTitle = plano.titulo;
           if (annotation?.pagina) contextLabel = `Página ${annotation.pagina}`;
         } else if (notification.module === "programa_obra") {
@@ -485,7 +820,7 @@ export const getFeed = query({
         } else if (notification.module === "bitacora_foto") {
           contextLabel = "Fotografía";
         }
-        return {
+        results.push({
           id: `mention:${notification._id}`,
           source: "mention",
           source_id: String(notification._id),
@@ -494,7 +829,9 @@ export const getFeed = query({
           module_label: MODULE_LABELS[notification.module],
           event_type: "mention",
           proyecto: notification.proyecto,
-          proyecto_nombre: project?.nombre || (notification.proyecto ? undefined : "General"),
+          proyecto_nombre:
+            project?.nombre ||
+            (notification.proyecto ? undefined : "General"),
           entity_id: notification.source_entity_id,
           target_title: targetTitle,
           action_text: "te mencionó en",
@@ -505,20 +842,19 @@ export const getFeed = query({
           created_at: notification.created_at,
           read_at: notification.read_at,
           is_unread: !notification.read_at,
-        };
-      }),
-    );
+        });
+        continue;
+      }
 
-    const hydratedLegacy = await Promise.all(
-      visibleLegacy.map(async (notification): Promise<UnifiedNotificationItem> => {
-        const [plano, annotation, project] = await Promise.all([
-          ctx.db.get(notification.plano_id),
-          notification.anotacion_id
-            ? ctx.db.get(notification.anotacion_id)
-            : Promise.resolve(null),
-          getCachedProject(ctx, cache, notification.proyecto),
-        ]);
-        return {
+      if (cand.kind === "legacy_mention") {
+        const notification = cand.row;
+        const plano = planoById.get(String(notification.plano_id)) ?? null;
+        const annotation = notification.anotacion_id
+          ? annotationById.get(String(notification.anotacion_id)) ?? null
+          : null;
+        const project =
+          cache.projects.get(String(notification.proyecto)) ?? null;
+        results.push({
           id: `legacy_mention:${notification._id}`,
           source: "legacy_mention",
           source_id: String(notification._id),
@@ -544,14 +880,14 @@ export const getFeed = query({
           created_at: notification.created_at,
           read_at: notification.read_at,
           is_unread: !notification.read_at,
-        };
-      }),
-    );
+        });
+        continue;
+      }
 
-    const hydratedInApp = await Promise.all(
-      visibleInApp.map(async (item): Promise<UnifiedNotificationItem> => {
-        const project = await getCachedProject(ctx, cache, item.proyecto);
-        return {
+      if (cand.kind === "in_app") {
+        const item = cand.row;
+        const project = cache.projects.get(String(item.proyecto)) ?? null;
+        results.push({
           id: `in_app:${item._id}`,
           source: "in_app",
           source_id: String(item._id),
@@ -570,23 +906,23 @@ export const getFeed = query({
           created_at: item.created_at,
           read_at: item.read_at,
           is_unread: !item.read_at,
-        };
-      }),
-    );
+        });
+        continue;
+      }
 
-    const hydratedReqs: UnifiedNotificationItem[] = [];
-    for (const delivery of visibleReqDeliveries) {
+      // requisicion
+      const delivery = cand.row;
       const event = reqEventById.get(String(delivery.notification_event_id));
       if (!event) continue;
-      const project = await getCachedProject(ctx, cache, delivery.proyecto);
+      const project = cache.projects.get(String(delivery.proyecto)) ?? null;
       const req = delivery.requisicion_id
-        ? await getCachedRequisicion(ctx, cache, delivery.requisicion_id)
+        ? cache.requisiciones.get(String(delivery.requisicion_id)) ?? null
         : null;
       const reqLabel = req?.folio
         ? `${req.folio}${req.descripcion ? ` · ${req.descripcion}` : ""}`
         : req?.descripcion || event.subject || "Requisición";
 
-      hydratedReqs.push({
+      results.push({
         id: `requisicion:${delivery._id}`,
         source: "requisicion",
         source_id: String(delivery._id),
@@ -612,15 +948,7 @@ export const getFeed = query({
       });
     }
 
-    return [
-      ...hydratedMentions,
-      ...hydratedLegacy,
-      ...hydratedInApp,
-      ...taskFeedItems,
-      ...hydratedReqs,
-    ]
-      .sort((a, b) => b.created_at - a.created_at)
-      .slice(0, limit);
+    return results;
   },
 });
 
@@ -628,10 +956,13 @@ export const getUnreadSummary = query({
   args: { proyecto: v.optional(v.id("desarrollos")) },
   handler: async (ctx, args) => {
     const user = await getCurrentUserOrThrow(ctx);
-    const projects = await getAccessibleProjectList(ctx, user, args.proyecto);
+    const { projects } = await getAccessibleProjectList(ctx, user, args.proyecto);
     const cache = createVisibilityCache();
+    const accessibleProjectIds = new Set<string>();
     for (const project of projects) {
-      cache.projects.set(String(project._id), project);
+      const key = String(project._id);
+      cache.projects.set(key, project);
+      accessibleProjectIds.add(key);
     }
 
     const scanLimit = args.proyecto ? 120 : 200;
@@ -641,6 +972,7 @@ export const getUnreadSummary = query({
       unreadInApp,
       unreadReqDeliveries,
       mentionDedupeSet,
+      taskReadStatus,
     ] = await Promise.all([
       args.proyecto
         ? ctx.db
@@ -691,15 +1023,30 @@ export const getUnreadSummary = query({
             )
             .take(scanLimit),
       args.proyecto
-        ? ctx.db
-            .query("notification_deliveries")
-            .withIndex("by_recipient_proyecto_channel_status", (q) =>
-              q
-                .eq("recipient_user_id", user._id)
-                .eq("proyecto", args.proyecto!)
-                .eq("channel", "in_app"),
-            )
-            .collect()
+        ? Promise.all([
+            ctx.db
+              .query("notification_deliveries")
+              .withIndex("by_recipient_proyecto_channel_status", (q) =>
+                q
+                  .eq("recipient_user_id", user._id)
+                  .eq("proyecto", args.proyecto!)
+                  .eq("channel", "in_app")
+                  .eq("status", "sent"),
+              )
+              .order("desc")
+              .take(scanLimit),
+            ctx.db
+              .query("notification_deliveries")
+              .withIndex("by_recipient_proyecto_channel_status", (q) =>
+                q
+                  .eq("recipient_user_id", user._id)
+                  .eq("proyecto", args.proyecto!)
+                  .eq("channel", "in_app")
+                  .eq("status", "pending"),
+              )
+              .order("desc")
+              .take(scanLimit),
+          ]).then(([sent, pending]) => [...sent, ...pending])
         : ctx.db
             .query("notification_deliveries")
             .withIndex("by_recipient_channel_created", (q) =>
@@ -707,8 +1054,31 @@ export const getUnreadSummary = query({
             )
             .order("desc")
             .take(scanLimit),
-      loadUserTaskMentionDedupeSet(ctx, user._id),
+      loadUserTaskMentionDedupeSet(ctx, user._id, {
+        proyecto: args.proyecto,
+        limit: 300,
+      }),
+      args.proyecto
+        ? ctx.db
+            .query("tarea_read_status")
+            .withIndex("by_user_proyecto", (q) =>
+              q.eq("user_id", user._id).eq("proyecto", args.proyecto!),
+            )
+            .first()
+            .then((row) => ({
+              byProject: new Map<string, number>(
+                row ? [[String(args.proyecto!), row.last_read_at]] : [],
+              ),
+              byOrganization: new Map<string, number>(),
+            }))
+        : loadUserTaskReadStatusMaps(ctx, user._id),
     ]);
+
+    await preloadVisibilityCaches(ctx, cache, user, accessibleProjectIds, {
+      unifiedMentions: unreadMentions,
+      inAppRows: unreadInApp,
+      reqDeliveries: unreadReqDeliveries,
+    });
 
     const byModule: Record<MentionModule, number> = {
       tareas: 0,
@@ -721,26 +1091,26 @@ export const getUnreadSummary = query({
     let mentions = 0;
 
     for (const row of unreadMentions) {
+      if (row.proyecto && !accessibleProjectIds.has(String(row.proyecto))) continue;
       if (await canSeeUnifiedNotification(ctx, cache, user, row)) {
         mentions += 1;
         byModule[row.module] += 1;
       }
     }
     for (const row of unreadLegacyMentions) {
-      if (
-        args.proyecto ||
-        (await canSeeProjectCached(ctx, cache, user, row.proyecto))
-      ) {
+      if (args.proyecto || accessibleProjectIds.has(String(row.proyecto))) {
         mentions += 1;
         byModule.planos += 1;
       }
     }
     for (const row of unreadInApp) {
+      if (!accessibleProjectIds.has(String(row.proyecto))) continue;
       if (await canSeeInAppNotification(ctx, cache, user, row)) {
         byModule[row.module] += 1;
       }
     }
     for (const delivery of unreadReqDeliveries) {
+      if (!accessibleProjectIds.has(String(delivery.proyecto))) continue;
       if (
         !delivery.read_at &&
         (await canSeeRequisicionDelivery(ctx, cache, user, delivery))
@@ -750,16 +1120,10 @@ export const getUnreadSummary = query({
     }
 
     if (args.proyecto) {
-      const readStatus = await ctx.db
-        .query("tarea_read_status")
-        .withIndex("by_user_proyecto", (q) =>
-          q.eq("user_id", user._id).eq("proyecto", args.proyecto!),
-        )
-        .first();
       const items = await getTaskNotificationItems(ctx, {
         proyecto: args.proyecto,
         user,
-        lastReadAt: readStatus?.last_read_at ?? 0,
+        lastReadAt: taskReadStatus.byProject.get(String(args.proyecto)) ?? 0,
         limit: 100,
         unreadOnly: true,
         excludeMentionDuplicates: true,
@@ -767,29 +1131,16 @@ export const getUnreadSummary = query({
       });
       byModule.tareas += items.length;
     } else {
-      const accessibleTasks = await collectAccessibleTasks(ctx);
-      const organizationIds = Array.from(
-        new Set(
-          accessibleTasks
-            .filter((task) => !task.proyecto)
-            .map((task) => task.organization_id)
-            .filter((id): id is string => Boolean(id)),
-        ),
-      );
+      const organizationIds = await getAccessibleGeneralTaskOrgIds(ctx, user);
       const [projUnread, orgUnread] = await Promise.all([
         Promise.all(
           projects.map(async (project) => {
-            const readStatus = await ctx.db
-              .query("tarea_read_status")
-              .withIndex("by_user_proyecto", (q) =>
-                q.eq("user_id", user._id).eq("proyecto", project._id),
-              )
-              .first();
             return (
               await getTaskNotificationItems(ctx, {
                 proyecto: project._id,
                 user,
-                lastReadAt: readStatus?.last_read_at ?? 0,
+                lastReadAt:
+                  taskReadStatus.byProject.get(String(project._id)) ?? 0,
                 limit: 100,
                 unreadOnly: true,
                 excludeMentionDuplicates: true,
@@ -800,19 +1151,12 @@ export const getUnreadSummary = query({
         ),
         Promise.all(
           organizationIds.map(async (organizationId) => {
-            const readStatus = await ctx.db
-              .query("tarea_read_status")
-              .withIndex("by_user_organization", (q) =>
-                q
-                  .eq("user_id", user._id)
-                  .eq("organization_id", organizationId),
-              )
-              .first();
             return (
               await getTaskNotificationItems(ctx, {
                 organization_id: organizationId,
                 user,
-                lastReadAt: readStatus?.last_read_at ?? 0,
+                lastReadAt:
+                  taskReadStatus.byOrganization.get(organizationId) ?? 0,
                 limit: 100,
                 unreadOnly: true,
                 excludeMentionDuplicates: true,
@@ -1008,7 +1352,7 @@ export const markAllRead = mutation({
   },
   handler: async (ctx, args) => {
     const user = await getCurrentUserOrThrow(ctx);
-    const projects = await getAccessibleProjectList(ctx, user, args.proyecto);
+    const { projects } = await getAccessibleProjectList(ctx, user, args.proyecto);
     const cache = createVisibilityCache();
     for (const project of projects) {
       cache.projects.set(String(project._id), project);
@@ -1154,17 +1498,10 @@ export const markAllRead = mutation({
         }
       }
       if (!args.proyecto) {
-        const accessibleTasks = await collectAccessibleTasks(ctx);
-        const orgIds = Array.from(
-          new Set(
-            [
-              user.organization_id,
-              ...accessibleTasks
-                .filter((task) => !task.proyecto)
-                .map((task) => task.organization_id),
-            ].filter((id): id is string => Boolean(id)),
-          ),
-        );
+        const orgIds = await getAccessibleGeneralTaskOrgIds(ctx, user, [
+          user.organization_id,
+          ...projects.map((p) => p.organization_id),
+        ]);
         for (const orgId of orgIds) {
           const existing = await ctx.db
             .query("tarea_read_status")

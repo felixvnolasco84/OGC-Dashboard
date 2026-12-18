@@ -750,7 +750,7 @@ export const getWipFormulaTotals = async (
     const presupuesto = formulaTotals.metrics?.presupuesto_aprobado || 0;
     let costoReal = formulaTotals.metrics?.gasto_total || 0;
     if ((proyecto.indirectos_porcentaje !== undefined || proyecto.fee_concepts?.length)) {
-        costoReal = calculatePresupuestoMetrics(records.partidas, proyecto.honorarios_monto, await getBudgetIndirectos(ctx, proyecto, records)).gasto_total;
+        costoReal = calculatePresupuestoMetrics(records.partidas, proyecto.honorarios_monto, await getBudgetIndirectos(ctx, proyecto, records, false)).gasto_total;
     }
     const collectedIncome = await getProjectCollectedIncomeBreakdown(ctx, proyecto._id, period, rates, ogcMovements);
     const pagado = collectedIncome.total;

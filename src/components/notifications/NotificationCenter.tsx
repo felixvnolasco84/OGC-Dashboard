@@ -1,8 +1,11 @@
 import {
+  Component,
+  createRef,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ErrorInfo,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -24,7 +27,6 @@ import {
 } from "@/components/ui/sheet";
 import { formatDateTime as formatDisplayDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useBackgroundReady } from "@/hooks/use-background-ready";
 import {
   useNotificationCenter,
   type NotificationCenterFilter,
@@ -100,12 +102,113 @@ function matchesFilter(item: FeedItem, filter: NotificationCenterFilter) {
   }
 }
 
+function DefaultNotificationTrigger({
+  triggerRef,
+  onClick,
+  unreadCount,
+  compact,
+  iconOnly,
+}: {
+  triggerRef: RefObject<HTMLButtonElement>;
+  onClick: () => void;
+  unreadCount: number | undefined;
+  compact?: boolean;
+  iconOnly?: boolean;
+}) {
+  return (
+    <Button
+      ref={triggerRef}
+      type="button"
+      variant="outline"
+      onClick={onClick}
+      className={cn(
+        "relative gap-2 rounded-sm border-border bg-card font-normal text-subtle-foreground shadow-none",
+        iconOnly
+          ? "h-8 w-8 p-0"
+          : compact
+            ? "h-11 px-4"
+            : "h-14 px-5 text-base",
+      )}
+      data-viewer-readonly-allow="true"
+      aria-label={iconOnly ? "Notificaciones" : undefined}
+      title={iconOnly ? "Notificaciones" : undefined}
+    >
+      <Bell className="h-4 w-4" />
+      {!iconOnly && "Notificaciones"}
+      {(unreadCount || 0) > 0 && (
+        <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-sm bg-success px-1.5 text-xs font-medium text-on-color">
+          {(unreadCount || 0) > 9 ? "9+" : unreadCount}
+        </span>
+      )}
+    </Button>
+  );
+}
+
+class NotificationCenterErrorBoundary extends Component<
+  {
+    notificationProps: NotificationCenterProps;
+    children: ReactNode;
+  },
+  { hasError: boolean }
+> {
+  private triggerRef = createRef<HTMLButtonElement>();
+
+  constructor(props: {
+    notificationProps: NotificationCenterProps;
+    children: ReactNode;
+  }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.error(
+      "[NotificationCenter] Error en el centro de notificaciones:",
+      error,
+      errorInfo,
+    );
+  }
+
+  handleRetry = () => {
+    this.setState({ hasError: false });
+  };
+
+  render() {
+    if (this.state.hasError) {
+      const { renderTrigger, compact, iconOnly } = this.props.notificationProps;
+      if (renderTrigger) {
+        return renderTrigger({
+          onOpen: this.handleRetry,
+          unreadCount: undefined,
+          triggerRef: this.triggerRef,
+        });
+      }
+      return (
+        <DefaultNotificationTrigger
+          triggerRef={this.triggerRef}
+          onClick={this.handleRetry}
+          unreadCount={undefined}
+          compact={compact}
+          iconOnly={iconOnly}
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function NotificationCenter(props: NotificationCenterProps) {
   return (
-    <ScopedNotificationCenter
+    <NotificationCenterErrorBoundary
       key={props.projectId ?? "global"}
-      {...props}
-    />
+      notificationProps={props}
+    >
+      <ScopedNotificationCenter {...props} />
+    </NotificationCenterErrorBoundary>
   );
 }
 
@@ -130,14 +233,13 @@ function ScopedNotificationCenter({
   const setOpen = global ? store.setOpen : setLocalOpen;
   const setFilter = global ? store.setFilter : setLocalFilter;
 
-  const prepareList = useBackgroundReady();
   const scopeArgs = projectId ? { proyecto: projectId } : {};
   const summary = useQuery(api.notifications.getUnreadSummary, scopeArgs) as
     | UnreadSummary
     | undefined;
   const feed = useQuery(
     api.notifications.getFeed,
-    open || prepareList ? { ...scopeArgs, limit: 100 } : "skip",
+    open ? { ...scopeArgs, limit: 100 } : "skip",
   ) as FeedItem[] | undefined;
   const markItemRead = useMutation(api.notifications.markItemRead);
   const markAllRead = useMutation(api.notifications.markAllRead);
@@ -211,31 +313,13 @@ function ScopedNotificationCenter({
       {renderTrigger ? (
         renderTrigger({ onOpen: () => setOpen(true), unreadCount, triggerRef })
       ) : (
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant="outline"
+        <DefaultNotificationTrigger
+          triggerRef={triggerRef}
           onClick={() => setOpen(true)}
-          className={cn(
-            "relative gap-2 rounded-sm border-border bg-card font-normal text-subtle-foreground shadow-none",
-            iconOnly
-              ? "h-8 w-8 p-0"
-              : compact
-                ? "h-11 px-4"
-                : "h-14 px-5 text-base",
-          )}
-          data-viewer-readonly-allow="true"
-          aria-label={iconOnly ? "Notificaciones" : undefined}
-          title={iconOnly ? "Notificaciones" : undefined}
-        >
-          <Bell className="h-4 w-4" />
-          {!iconOnly && "Notificaciones"}
-          {(unreadCount || 0) > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-sm bg-success px-1.5 text-xs font-medium text-on-color">
-              {(unreadCount || 0) > 9 ? "9+" : unreadCount}
-            </span>
-          )}
-        </Button>
+          unreadCount={unreadCount}
+          compact={compact}
+          iconOnly={iconOnly}
+        />
       )}
 
       <Sheet open={open} onOpenChange={setOpen}>

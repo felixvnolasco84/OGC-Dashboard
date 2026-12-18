@@ -547,7 +547,7 @@ function hasMention(value: string | undefined, user: Doc<"users">) {
   );
 }
 
-function getNotificationType(item: Doc<"tarea_history">, task: Doc<"tareas">, user: Doc<"users">) {
+export function getTaskNotificationType(item: Doc<"tarea_history">, task: Doc<"tareas">, user: Doc<"users">) {
   if (item.action === "comment_added" && hasMention(item.new_value, user)) {
     return "mention";
   }
@@ -571,14 +571,14 @@ export type TaskMentionDedupeSet = {
   fallbackKeys: Set<string>;
 };
 
-export async function loadUserTaskMentionDedupeSet(
-  ctx: QueryCtx,
-  userId: Id<"users">,
-): Promise<TaskMentionDedupeSet> {
-  const rows = await ctx.db
-    .query("mention_notifications")
-    .withIndex("by_recipient", (q) => q.eq("recipient_user_id", userId))
-    .collect();
+export function buildTaskMentionDedupeSet(
+  rows: Array<
+    Pick<
+      Doc<"mention_notifications">,
+      "module" | "source_comment_id" | "source_entity_id" | "actor_id" | "comment_excerpt"
+    >
+  >,
+): TaskMentionDedupeSet {
   const commentIds = new Set<string>();
   const fallbackKeys = new Set<string>();
   for (const row of rows) {
@@ -589,6 +589,152 @@ export async function loadUserTaskMentionDedupeSet(
     );
   }
   return { commentIds, fallbackKeys };
+}
+
+export async function loadUserTaskMentionDedupeSet(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  options?: { proyecto?: Id<"desarrollos">; limit?: number },
+): Promise<TaskMentionDedupeSet> {
+  const limit = options?.limit ?? 300;
+  const rows = options?.proyecto
+    ? await ctx.db
+        .query("mention_notifications")
+        .withIndex("by_recipient_project", (q) =>
+          q.eq("recipient_user_id", userId).eq("proyecto", options.proyecto!),
+        )
+        .order("desc")
+        .take(limit)
+    : await ctx.db
+        .query("mention_notifications")
+        .withIndex("by_recipient", (q) => q.eq("recipient_user_id", userId))
+        .order("desc")
+        .take(limit);
+  return buildTaskMentionDedupeSet(rows);
+}
+
+export async function loadUserTaskReadStatusMaps(
+  ctx: QueryCtx | MutationCtx,
+  userId: Id<"users">,
+): Promise<{ byProject: Map<string, number>; byOrganization: Map<string, number> }> {
+  const rows = await ctx.db
+    .query("tarea_read_status")
+    .withIndex("by_user_proyecto", (q) => q.eq("user_id", userId))
+    .collect();
+  const byProject = new Map<string, number>();
+  const byOrganization = new Map<string, number>();
+  for (const row of rows) {
+    if (row.proyecto) {
+      const key = String(row.proyecto);
+      byProject.set(key, Math.max(byProject.get(key) ?? 0, row.last_read_at));
+    } else if (row.organization_id) {
+      byOrganization.set(
+        row.organization_id,
+        Math.max(byOrganization.get(row.organization_id) ?? 0, row.last_read_at),
+      );
+    }
+  }
+  return { byProject, byOrganization };
+}
+
+export async function getAccessibleGeneralTaskOrgIds(
+  ctx: QueryCtx | MutationCtx,
+  user: Doc<"users">,
+  fallbackOrgIds?: Array<string | undefined>,
+): Promise<string[]> {
+  if (!hasGlobalAdminAccess(user)) {
+    return user.organization_id ? [user.organization_id] : [];
+  }
+  const generalTasks = await ctx.db
+    .query("tareas")
+    .withIndex("by_proyecto", (q) => q.eq("proyecto", undefined))
+    .collect();
+  return Array.from(
+    new Set(
+      [
+        ...generalTasks.map((task) => task.organization_id),
+        ...(fallbackOrgIds ?? []),
+      ].filter((id): id is string => Boolean(id)),
+    ),
+  );
+}
+
+export async function loadReadTaskHistoryIds(
+  ctx: QueryCtx,
+  args: {
+    userId: Id<"users">;
+    historyIds: Id<"tarea_history">[];
+    proyecto?: Id<"desarrollos">;
+    organization_id?: string;
+  },
+): Promise<Set<string>> {
+  const uniqueIds = Array.from(new Set(args.historyIds));
+  const readSet = new Set<string>();
+  if (uniqueIds.length === 0) return readSet;
+
+  if (uniqueIds.length <= 12) {
+    const rows = await mapReadBatches(
+      uniqueIds,
+      (id): Promise<Doc<"tarea_notification_reads"> | null> =>
+        ctx.db
+          .query("tarea_notification_reads")
+          .withIndex("by_user_history", (q) =>
+            q.eq("user_id", args.userId).eq("tarea_history_id", id),
+          )
+          .first(),
+    );
+    for (const row of rows) {
+      if (row) readSet.add(String(row.tarea_history_id));
+    }
+    return readSet;
+  }
+
+  const rows = args.proyecto
+    ? await ctx.db
+        .query("tarea_notification_reads")
+        .withIndex("by_user_proyecto", (q) =>
+          q.eq("user_id", args.userId).eq("proyecto", args.proyecto!),
+        )
+        .order("desc")
+        .take(500)
+    : args.organization_id
+      ? await ctx.db
+          .query("tarea_notification_reads")
+          .withIndex("by_user_organization", (q) =>
+            q.eq("user_id", args.userId).eq("organization_id", args.organization_id!),
+          )
+          .order("desc")
+          .take(500)
+      : await ctx.db
+          .query("tarea_notification_reads")
+          .withIndex("by_user_proyecto", (q) => q.eq("user_id", args.userId))
+          .order("desc")
+          .take(500);
+
+  for (const row of rows) {
+    readSet.add(String(row.tarea_history_id));
+  }
+  if (rows.length < 500) {
+    return readSet;
+  }
+
+  const remainingIds = uniqueIds.filter((id) => !readSet.has(String(id)));
+  if (remainingIds.length > 0) {
+    const extraRows = await mapReadBatches(
+      remainingIds,
+      (id): Promise<Doc<"tarea_notification_reads"> | null> =>
+        ctx.db
+          .query("tarea_notification_reads")
+          .withIndex("by_user_history", (q) =>
+            q.eq("user_id", args.userId).eq("tarea_history_id", id),
+          )
+          .first(),
+    );
+    for (const row of extraRows) {
+      if (row) readSet.add(String(row.tarea_history_id));
+    }
+  }
+  return readSet;
 }
 
 export function isTaskHistoryCoveredByMention(
@@ -622,7 +768,10 @@ export async function getTaskNotificationItems(
     mentionDedupeSet?: TaskMentionDedupeSet;
   }
 ) {
-  const takeLimit = Math.max((args.limit ?? 40) * 4, 80);
+  const limit = args.limit ?? 40;
+  const takeLimit = args.unreadOnly
+    ? Math.min(Math.max(limit * 2, 60), 160)
+    : Math.min(Math.max(limit * 3, 60), 200);
   let history: Doc<"tarea_history">[] = [];
   if (args.proyecto) {
     history = await ctx.db
@@ -638,48 +787,75 @@ export async function getTaskNotificationItems(
       .take(takeLimit)).filter((item) => !item.proyecto);
   }
 
-  if (args.unreadOnly) {
-    history = history.filter((item) => item.created_at > args.lastReadAt);
-  }
-
-  const taskIds = Array.from(new Set(history.map((item) => item.tarea_id)));
-  const [tasksForHistory, readRows] = await Promise.all([
-    mapReadBatches(taskIds, (id): Promise<Doc<"tareas"> | null> => ctx.db.get(id)),
-    mapReadBatches(
-      history,
-      (item): Promise<Doc<"tarea_notification_reads"> | null> =>
-        ctx.db
-          .query("tarea_notification_reads")
-          .withIndex("by_user_history", (q) =>
-            q.eq("user_id", args.user._id).eq("tarea_history_id", item._id)
-          )
-          .first(),
-    ),
-  ]);
-  const taskById = new Map(
-    tasksForHistory.flatMap((t) => (t ? [[String(t._id), t] as const] : [])),
-  );
-
-  const enriched = [];
-  for (let index = 0; index < history.length; index++) {
-    const item = history[index];
-    if (item.changed_by_id && item.changed_by_id === args.user._id) {
-      continue;
-    }
+  const candidates = history.filter((item) => {
+    if (args.unreadOnly && item.created_at <= args.lastReadAt) return false;
+    if (item.changed_by_id && item.changed_by_id === args.user._id) return false;
     if (
       args.excludeMentionDuplicates &&
       isTaskHistoryCoveredByMention(item, args.mentionDedupeSet)
     ) {
-      continue;
+      return false;
     }
-    const task = taskById.get(String(item.tarea_id));
-    if (!task || !canSeeTaskHistory(args.user, task)) {
-      continue;
+    return true;
+  });
+  if (candidates.length === 0) return [];
+
+  const taskById = new Map<string, Doc<"tareas">>();
+  const resolveVisibleBatch = async (batch: Doc<"tarea_history">[]) => {
+    const missingTaskIds = Array.from(
+      new Set(
+        batch
+          .map((item) => item.tarea_id)
+          .filter((id) => !taskById.has(String(id))),
+      ),
+    );
+    if (missingTaskIds.length > 0) {
+      const fetched = await mapReadBatches(
+        missingTaskIds,
+        (id): Promise<Doc<"tareas"> | null> => ctx.db.get(id),
+      );
+      for (const t of fetched) {
+        if (t) taskById.set(String(t._id), t);
+      }
     }
+    const items: Array<{ item: Doc<"tarea_history">; task: Doc<"tareas"> }> = [];
+    for (const item of batch) {
+      const task = taskById.get(String(item.tarea_id));
+      if (task && canSeeTaskHistory(args.user, task)) {
+        items.push({ item, task });
+      }
+    }
+    return items;
+  };
 
-    const individualRead = readRows[index];
-    const isUnread = item.created_at > args.lastReadAt && !individualRead;
+  let visible: Array<{ item: Doc<"tarea_history">; task: Doc<"tareas"> }>;
+  if (args.user.role === "admin" && !args.unreadOnly && candidates.length > limit + 15) {
+    visible = await resolveVisibleBatch(candidates.slice(0, limit + 15));
+    if (visible.length < limit) {
+      const extra = await resolveVisibleBatch(candidates.slice(limit + 15));
+      visible.push(...extra);
+    }
+  } else {
+    visible = await resolveVisibleBatch(candidates);
+  }
 
+  if (!args.unreadOnly && visible.length > limit) {
+    visible = visible.slice(0, limit);
+  }
+
+  const needingReadCheck = visible
+    .filter((entry) => entry.item.created_at > args.lastReadAt)
+    .map((entry) => entry.item._id);
+  const readSet = await loadReadTaskHistoryIds(ctx, {
+    userId: args.user._id,
+    historyIds: needingReadCheck,
+    proyecto: args.proyecto,
+    organization_id: args.organization_id,
+  });
+
+  const enriched = [];
+  for (const { item, task } of visible) {
+    const isUnread = item.created_at > args.lastReadAt && !readSet.has(String(item._id));
     if (args.unreadOnly && !isUnread) {
       continue;
     }
@@ -687,7 +863,7 @@ export async function getTaskNotificationItems(
     enriched.push({
       ...item,
       is_unread: isUnread,
-      notification_type: getNotificationType(item, task, args.user),
+      notification_type: getTaskNotificationType(item, task, args.user),
       task: {
         _id: task._id,
         titulo: task.titulo,
@@ -700,7 +876,7 @@ export async function getTaskNotificationItems(
       },
     });
 
-    if (enriched.length >= (args.limit ?? 40)) {
+    if (enriched.length >= limit) {
       break;
     }
   }
@@ -924,26 +1100,19 @@ export const getAllNotifications = query({
   },
   handler: async (ctx, args) => {
     const user = await getCurrentUserOrThrow(ctx);
-    const proyectos = await getUserDesarrollos(ctx);
+    const [proyectos, organizationIds, readStatusMaps] = await Promise.all([
+      getUserDesarrollos(ctx),
+      getAccessibleGeneralTaskOrgIds(ctx, user),
+      loadUserTaskReadStatusMaps(ctx, user._id),
+    ]);
     const limitPerProject = Math.max(args.limit ?? 60, 20);
-    const accessibleTasks = await collectAccessibleTasks(ctx);
-    const organizationIds = Array.from(new Set(
-      accessibleTasks.filter((task) => !task.proyecto).map((task) => task.organization_id).filter((id): id is string => Boolean(id))
-    ));
 
     const notificationsByProject = await Promise.all(
       proyectos.map(async (proyecto) => {
-        const readStatus = await ctx.db
-          .query("tarea_read_status")
-          .withIndex("by_user_proyecto", (q) =>
-            q.eq("user_id", user._id).eq("proyecto", proyecto._id)
-          )
-          .first();
-
         const items = await getTaskNotificationItems(ctx, {
           proyecto: proyecto._id,
           user,
-          lastReadAt: readStatus?.last_read_at ?? 0,
+          lastReadAt: readStatusMaps.byProject.get(String(proyecto._id)) ?? 0,
           limit: limitPerProject,
         });
 
@@ -956,16 +1125,10 @@ export const getAllNotifications = query({
 
     const notificationsByOrganization = await Promise.all(
       organizationIds.map(async (organizationId) => {
-        const readStatus = await ctx.db
-          .query("tarea_read_status")
-          .withIndex("by_user_organization", (q) =>
-            q.eq("user_id", user._id).eq("organization_id", organizationId)
-          )
-          .first();
         const items = await getTaskNotificationItems(ctx, {
           organization_id: organizationId,
           user,
-          lastReadAt: readStatus?.last_read_at ?? 0,
+          lastReadAt: readStatusMaps.byOrganization.get(organizationId) ?? 0,
           limit: limitPerProject,
         });
         return items.map((item) => ({ ...item, proyecto_nombre: "General" }));
@@ -992,7 +1155,7 @@ export const getUnreadSummary = query({
           q.eq("user_id", user._id).eq("proyecto", args.proyecto)
         )
         .first(),
-      loadUserTaskMentionDedupeSet(ctx, user._id),
+      loadUserTaskMentionDedupeSet(ctx, user._id, { proyecto: args.proyecto, limit: 300 }),
       ctx.db
         .query("mention_notifications")
         .withIndex("by_recipient_project_read", (q) =>
@@ -1001,7 +1164,7 @@ export const getUnreadSummary = query({
             .eq("proyecto", args.proyecto)
             .eq("read_at", undefined),
         )
-        .collect(),
+        .take(200),
     ]);
 
     const unreadItems = await getTaskNotificationItems(ctx, {
@@ -1040,33 +1203,24 @@ export const getAllUnreadSummary = query({
   args: {},
   handler: async (ctx) => {
     const user = await getCurrentUserOrThrow(ctx);
-    const [proyectos, accessibleTasks, mentionDedupeSet, unreadMentions] = await Promise.all([
+    const [proyectos, organizationIds, readStatusMaps, mentionDedupeSet, unreadMentions] = await Promise.all([
       getUserDesarrollos(ctx),
-      collectAccessibleTasks(ctx),
-      loadUserTaskMentionDedupeSet(ctx, user._id),
+      getAccessibleGeneralTaskOrgIds(ctx, user),
+      loadUserTaskReadStatusMaps(ctx, user._id),
+      loadUserTaskMentionDedupeSet(ctx, user._id, { limit: 300 }),
       ctx.db
         .query("mention_notifications")
         .withIndex("by_recipient_read", (q) =>
           q.eq("recipient_user_id", user._id).eq("read_at", undefined),
         )
-        .collect(),
+        .take(200),
     ]);
-    const organizationIds = Array.from(new Set(
-      accessibleTasks.filter((task) => !task.proyecto).map((task) => task.organization_id).filter((id): id is string => Boolean(id))
-    ));
     const unreadByProject = await Promise.all(
       proyectos.map(async (proyecto) => {
-        const readStatus = await ctx.db
-          .query("tarea_read_status")
-          .withIndex("by_user_proyecto", (q) =>
-            q.eq("user_id", user._id).eq("proyecto", proyecto._id)
-          )
-          .first();
-
         return await getTaskNotificationItems(ctx, {
           proyecto: proyecto._id,
           user,
-          lastReadAt: readStatus?.last_read_at ?? 0,
+          lastReadAt: readStatusMaps.byProject.get(String(proyecto._id)) ?? 0,
           limit: 100,
           unreadOnly: true,
           excludeMentionDuplicates: true,
@@ -1077,16 +1231,10 @@ export const getAllUnreadSummary = query({
 
     const unreadByOrganization = await Promise.all(
       organizationIds.map(async (organizationId) => {
-        const readStatus = await ctx.db
-          .query("tarea_read_status")
-          .withIndex("by_user_organization", (q) =>
-            q.eq("user_id", user._id).eq("organization_id", organizationId)
-          )
-          .first();
         return await getTaskNotificationItems(ctx, {
           organization_id: organizationId,
           user,
-          lastReadAt: readStatus?.last_read_at ?? 0,
+          lastReadAt: readStatusMaps.byOrganization.get(organizationId) ?? 0,
           limit: 100,
           unreadOnly: true,
           excludeMentionDuplicates: true,

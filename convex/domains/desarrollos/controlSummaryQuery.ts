@@ -124,7 +124,7 @@ export const getControlSummaryDef = queryDef({
             .collect(),
         ]);
 
-      const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas, transactions });
+      const indirectos = await getBudgetIndirectos(ctx, proyecto, { partidas, transactions }, false);
       return {
         proyecto,
         partidas,

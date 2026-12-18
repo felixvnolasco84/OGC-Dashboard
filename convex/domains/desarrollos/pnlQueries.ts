@@ -1,8 +1,7 @@
 import { currentFeeConcepts } from "../../feeConceptRules";
-import { getBudgetIndirectos } from "../../indirectosBudget";
-import { calculatePresupuestoMetrics } from "../../presupuestoRules";
 import { v } from "convex/values";
 import { checkDesarrolloAccess, getUserDesarrollos } from "../../permissions";
+import { mapReadBatches } from "../../queryReads";
 import { queryDef, queryHandler } from "../endpointDef";
 import {
   OGC_STRUCTURE_COST_GROUPS,
@@ -35,35 +34,28 @@ export const getAllHandler = queryHandler(async (ctx) => {
 // Get all projects with their metrics
 export const getAllWithMetricsHandler = queryHandler(async (ctx) => {
     const proyectos = await getUserDesarrollos(ctx);
-    
-    const proyectosWithMetrics = await Promise.all(
-        proyectos.map(async (proyecto) => {
-            // Get metrics for this project
-            const metrics = await ctx.db
-                .query("meticas_presupuesto")
-                .withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto._id))
-                .first();
-            
-            const presupuestoAprobado = metrics?.presupuesto_aprobado || 0;
-            let gastoTotal = metrics?.gasto_total || 0;
-            if ((proyecto.indirectos_porcentaje !== undefined || proyecto.fee_concepts?.length)) {
-                const roots = await ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", proyecto._id)).collect();
-                gastoTotal = calculatePresupuestoMetrics(roots, proyecto.honorarios_monto, await getBudgetIndirectos(ctx, proyecto, { partidas: roots })).gasto_total;
-            }
-            
-            return {
-                ...proyecto,
-                presupuesto_original: metrics?.presupuesto_original || 0,
-                presupuesto_aprobado: presupuestoAprobado,
-                pagado: gastoTotal,
-                avance: presupuestoAprobado > 0 
-                    ? Math.round((gastoTotal / presupuestoAprobado) * 100)
-                    : 0,
-            };
-        })
+    const metricsByProject = await mapReadBatches(proyectos, (proyecto) =>
+        ctx.db
+            .query("meticas_presupuesto")
+            .withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto._id))
+            .first()
     );
-    
-    return proyectosWithMetrics;
+
+    return proyectos.map((proyecto, index) => {
+        const metrics = metricsByProject[index];
+        const presupuestoAprobado = metrics?.presupuesto_aprobado || 0;
+        const gastoTotal = metrics?.gasto_total || 0;
+
+        return {
+            ...proyecto,
+            presupuesto_original: metrics?.presupuesto_original || 0,
+            presupuesto_aprobado: presupuestoAprobado,
+            pagado: gastoTotal,
+            avance: presupuestoAprobado > 0
+                ? Math.round((gastoTotal / presupuestoAprobado) * 100)
+                : 0,
+        };
+    });
 });
 
 // Aggregated P&L metrics using the formulas from the OGC monthly P&L reference.

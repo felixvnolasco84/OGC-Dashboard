@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import {
@@ -488,5 +488,459 @@ describe("Unified feed: privacy, dedupe and read sync", () => {
       (await assigneeAuth.query(api.notifications.getUnreadSummary, {})).byModule
         .requisiciones,
     ).toBe(0);
+  });
+});
+
+describe("Unified feed scaling, read-status accuracy, and workspace isolation", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("handles 15+ projects, general tasks, read-status precedence, non-admin isolation, and missing req events", async () => {
+    const t = convexTest(schema, modules);
+    const data = await t.run(async (ctx) => {
+      const projects = [];
+      for (let i = 0; i < 15; i++) {
+        projects.push(
+          await ctx.db.insert("desarrollos", {
+            nombre: `Proyecto ${i + 1}`,
+            descripcion: "",
+            image: "",
+            organization_id: "org-a",
+          }),
+        );
+      }
+
+      const admin = await ctx.db.insert("users", {
+        clerkId: "admin-multi",
+        email: "admin-multi@example.test",
+        name: "Admin Multi",
+        role: "admin",
+        organization_id: "org-a",
+        allowed_desarrollos: [],
+        created_at: 0,
+      });
+      const member = await ctx.db.insert("users", {
+        clerkId: "member-multi",
+        email: "member@example.test",
+        name: "Member",
+        role: "user",
+        organization_id: "org-a",
+        allowed_desarrollos: [projects[0], projects[1]],
+        created_at: 0,
+      });
+      const otherOrgUser = await ctx.db.insert("users", {
+        clerkId: "other-org-user",
+        email: "other@example.test",
+        name: "Other Org",
+        role: "user",
+        organization_id: "org-b",
+        allowed_desarrollos: [projects[0]],
+        created_at: 0,
+      });
+
+      const storageId = await ctx.storage.store(
+        new Blob(["pdf"], { type: "application/pdf" }),
+      );
+      const plano = await ctx.db.insert("planos", {
+        proyecto: projects[0],
+        storage_id: storageId,
+        nombre_archivo: "p1.pdf",
+        titulo: "Plano Torre 1",
+        status: "Vigente",
+        type: "application/pdf",
+        size: 100,
+        uploaded_by_id: admin,
+        uploaded_by_name: "Admin Multi",
+        annotation_count: 0,
+        open_annotation_count: 0,
+        comment_count: 0,
+        created_at: 1,
+      });
+      const rfi = await ctx.db.insert("rfis", {
+        proyecto: projects[0],
+        number: 1,
+        prefix: "RFI",
+        revision_number: 0,
+        subject: "RFI 1",
+        question: "Detalle",
+        status: "open",
+        creator_id: admin,
+        rfi_manager_id: admin,
+        assignee_ids: [member],
+        required_assignee_ids: [],
+        distribution_user_ids: [],
+        is_private: false,
+        cost_impact: "no",
+        schedule_impact: "no",
+        created_at: 1,
+        updated_at: 1,
+      });
+
+      // Set last_read_at = 500 for member on projects[0]
+      await ctx.db.insert("tarea_read_status", {
+        user_id: member,
+        proyecto: projects[0],
+        last_read_at: 500,
+      });
+
+      const assignedTask = await ctx.db.insert("tareas", {
+        proyecto: projects[0],
+        organization_id: "org-a",
+        tipo: "tarea",
+        titulo: "Tarea asignada",
+        asignados: [member],
+        partidas: [],
+        created_by_id: admin,
+        created_by_name: "Admin Multi",
+        status: "Pendiente",
+        prioridad: "Media",
+        created_at: 1,
+      });
+      const unassignedTask = await ctx.db.insert("tareas", {
+        proyecto: projects[1],
+        organization_id: "org-a",
+        tipo: "tarea",
+        titulo: "Tarea ajena",
+        asignados: [admin],
+        partidas: [],
+        created_by_id: admin,
+        created_by_name: "Admin Multi",
+        status: "Pendiente",
+        prioridad: "Media",
+        created_at: 1,
+      });
+      const generalTaskOrgA = await ctx.db.insert("tareas", {
+        organization_id: "org-a",
+        tipo: "tarea",
+        titulo: "Tarea General Org A",
+        asignados: [member, admin],
+        partidas: [],
+        created_by_id: otherOrgUser,
+        created_by_name: "Other Org",
+        status: "Pendiente",
+        prioridad: "Alta",
+        created_at: 1,
+      });
+
+      // Older than last_read_at -> read
+      const histOld = await ctx.db.insert("tarea_history", {
+        tarea_id: assignedTask,
+        proyecto: projects[0],
+        organization_id: "org-a",
+        action: "updated",
+        field_changed: "prioridad",
+        new_value: "Alta",
+        changed_by_id: admin,
+        changed_by_name: "Admin Multi",
+        created_at: 400,
+      });
+      // Newer than last_read_at, individually marked read -> read
+      const histIndivRead = await ctx.db.insert("tarea_history", {
+        tarea_id: assignedTask,
+        proyecto: projects[0],
+        organization_id: "org-a",
+        action: "updated",
+        field_changed: "status",
+        new_value: "En progreso",
+        changed_by_id: admin,
+        changed_by_name: "Admin Multi",
+        created_at: 600,
+      });
+      await ctx.db.insert("tarea_notification_reads", {
+        user_id: member,
+        tarea_history_id: histIndivRead,
+        proyecto: projects[0],
+        organization_id: "org-a",
+        read_at: 650,
+      });
+      // Newer than last_read_at, unread -> unread
+      const histUnread = await ctx.db.insert("tarea_history", {
+        tarea_id: assignedTask,
+        proyecto: projects[0],
+        organization_id: "org-a",
+        action: "comment_added",
+        field_changed: "comment",
+        new_value: "Favor de revisar hoy",
+        changed_by_id: admin,
+        changed_by_name: "Admin Multi",
+        created_at: 700,
+      });
+      // Unassigned task on projects[1] -> hidden from member, visible to admin
+      await ctx.db.insert("tarea_history", {
+        tarea_id: unassignedTask,
+        proyecto: projects[1],
+        organization_id: "org-a",
+        action: "created",
+        changed_by_id: otherOrgUser,
+        changed_by_name: "Other Org",
+        created_at: 720,
+      });
+      // General task in org-a -> visible to member and admin, hidden from otherOrgUser (org-b)
+      await ctx.db.insert("tarea_history", {
+        tarea_id: generalTaskOrgA,
+        organization_id: "org-a",
+        action: "created",
+        changed_by_id: otherOrgUser,
+        changed_by_name: "Other Org",
+        created_at: 750,
+      });
+
+      // Mention in project 14 (allowed for admin, disallowed for member)
+      await ctx.db.insert("mention_notifications", {
+        module: "planos",
+        proyecto: projects[14],
+        source_entity_id: String(plano),
+        source_comment_id: "c-p14",
+        target_title: "Plano 15",
+        recipient_user_id: member,
+        actor_id: admin,
+        actor_name: "Admin Multi",
+        comment_excerpt: "@member",
+        created_at: 800,
+      });
+      // Mention in project 0 (allowed for member)
+      await ctx.db.insert("mention_notifications", {
+        module: "planos",
+        proyecto: projects[0],
+        source_entity_id: String(plano),
+        source_comment_id: "c-p0",
+        target_title: "Plano Torre 1",
+        recipient_user_id: member,
+        actor_id: admin,
+        actor_name: "Admin Multi",
+        comment_excerpt: "@member revisar plano",
+        created_at: 850,
+      });
+      // RFI in-app notification in project 0
+      await ctx.db.insert("in_app_notifications", {
+        module: "rfis",
+        event_type: "response_added",
+        proyecto: projects[0],
+        source_entity_id: String(rfi),
+        target_title: "RFI 1",
+        title: "respondió",
+        recipient_user_id: member,
+        actor_name: "Admin Multi",
+        created_at: 900,
+      });
+
+      // Requisicion deliveries: 1 valid + 1 with dangling notification_event_id
+      const req = await ctx.db.insert("requisiciones", {
+        proyecto: projects[0],
+        folio: "REQ-001",
+        tipo: "material",
+        solicitante_id: member,
+        solicitante_nombre: "Member",
+        fecha_solicitud: "01/01/2026",
+        status: "En proceso",
+        created_at: 1,
+      });
+      const validEvent = await ctx.db.insert("notification_events", {
+        proyecto: projects[0],
+        requisicion_id: req,
+        type: "created",
+        subject: "REQ-001",
+        actor_id: admin,
+        actor_name: "Admin Multi",
+        channel: "in_app",
+        status: "sent",
+        recipient_count: 1,
+        sent_count: 1,
+        failed_count: 0,
+        created_at: 950,
+      });
+      const deletedEvent = await ctx.db.insert("notification_events", {
+        proyecto: projects[0],
+        requisicion_id: req,
+        type: "created",
+        subject: "REQ-DEL",
+        actor_id: admin,
+        actor_name: "Admin Multi",
+        channel: "in_app",
+        status: "sent",
+        recipient_count: 1,
+        sent_count: 1,
+        failed_count: 0,
+        created_at: 990,
+      });
+      await ctx.db.delete(deletedEvent);
+
+      await ctx.db.insert("notification_deliveries", {
+        notification_event_id: validEvent,
+        proyecto: projects[0],
+        requisicion_id: req,
+        recipient_user_id: member,
+        recipient_name: "Member",
+        recipient_email: "member@example.test",
+        channel: "in_app",
+        status: "sent",
+        created_at: 950,
+      });
+      await ctx.db.insert("notification_deliveries", {
+        notification_event_id: deletedEvent,
+        proyecto: projects[0],
+        requisicion_id: req,
+        recipient_user_id: member,
+        recipient_name: "Member",
+        recipient_email: "member@example.test",
+        channel: "in_app",
+        status: "sent",
+        created_at: 990,
+      });
+
+      return { projects, histOld, histIndivRead, histUnread };
+    });
+
+    const memberAuth = t.withIdentity({ subject: "member-multi" });
+    const memberFeed = await memberAuth.query(api.notifications.getFeed, {});
+
+    // Member sees: valid req (950), RFI (900), plano mention p0 (850), general task org-a (750),
+    // and 3 history items on assignedTask (700, 600, 400). Dangling req (990), unassigned task (720),
+    // and p14 mention (800) are excluded.
+    expect(memberFeed.map((item) => item.created_at)).toEqual([
+      950, 900, 850, 750, 700, 600, 400,
+    ]);
+    expect(
+      memberFeed.find((i) => i.source_id === String(data.histOld))?.is_unread,
+    ).toBe(false);
+    expect(
+      memberFeed.find((i) => i.source_id === String(data.histIndivRead))?.is_unread,
+    ).toBe(false);
+    expect(
+      memberFeed.find((i) => i.source_id === String(data.histUnread))?.is_unread,
+    ).toBe(true);
+
+    // Slicing to limit=3 skips the dangling req delivery (990) and still returns 3 valid items
+    const limitedFeed = await memberAuth.query(api.notifications.getFeed, {
+      limit: 3,
+    });
+    expect(limitedFeed).toHaveLength(3);
+    expect(limitedFeed.map((item) => item.created_at)).toEqual([950, 900, 850]);
+
+    const memberSummary = await memberAuth.query(
+      api.notifications.getUnreadSummary,
+      {},
+    );
+    expect(memberSummary).toEqual({
+      total: 6, // 2 unread req deliveries + rfi (1) + plano mention (1) + general task (1) + histUnread (1)
+      mentions: 1,
+      byModule: {
+        tareas: 2,
+        rfis: 1,
+        requisiciones: 2,
+        planos: 1,
+        bitacora_foto: 0,
+        programa_obra: 0,
+      },
+    });
+
+    // Global admin sees unassigned project task (720) + general task org-a (750)
+    const adminFeed = await t
+      .withIdentity({ subject: "admin-multi" })
+      .query(api.notifications.getFeed, {});
+    expect(adminFeed.map((item) => item.created_at)).toEqual([750, 720]);
+
+    // Other org user (org-b) does NOT see org-a general task (750)
+    const otherOrgFeed = await t
+      .withIdentity({ subject: "other-org-user" })
+      .query(api.notifications.getFeed, {});
+    expect(otherOrgFeed).toEqual([]);
+  });
+
+  it("isolates getFeed and getUnreadSummary across workspaces when OGC_WORKSPACES_ENABLED is true", async () => {
+    vi.stubEnv("OGC_WORKSPACES_ENABLED", "true");
+    const t = convexTest(schema, modules);
+    const { projA } = await t.run(async (ctx) => {
+      await ctx.db.insert("workspaces", {
+        name: "Empresa A",
+        slug: "empresa-a",
+        clerk_org_id: "org_ws_a",
+        legacy: false,
+        status: "active",
+      });
+      await ctx.db.insert("workspaces", {
+        name: "Empresa B",
+        slug: "empresa-b",
+        clerk_org_id: "org_ws_b",
+        legacy: false,
+        status: "active",
+      });
+      const adminA = await ctx.db.insert("users", {
+        workspace_id: "org_ws_a",
+        organization_id: "org_ws_a",
+        clerkId: "user_ws",
+        email: "user@ws.test",
+        name: "User WS",
+        role: "admin",
+        allowed_desarrollos: [],
+        created_at: 1,
+        invitation_status: "accepted",
+      });
+      const actorA = await ctx.db.insert("users", {
+        workspace_id: "org_ws_a",
+        organization_id: "org_ws_a",
+        clerkId: "actor_ws_a",
+        email: "actorA@ws.test",
+        name: "Actor A",
+        role: "user",
+        allowed_desarrollos: [],
+        created_at: 1,
+        invitation_status: "accepted",
+      });
+      await ctx.db.insert("users", {
+        workspace_id: "org_ws_b",
+        organization_id: "org_ws_b",
+        clerkId: "user_ws",
+        email: "user@ws.test",
+        name: "User WS",
+        role: "admin",
+        allowed_desarrollos: [],
+        created_at: 1,
+        invitation_status: "accepted",
+      });
+      const pA = await ctx.db.insert("desarrollos", {
+        workspace_id: "org_ws_a",
+        organization_id: "org_ws_a",
+        nombre: "Obra A",
+        descripcion: "",
+        image: "",
+      });
+      const taskA = await ctx.db.insert("tareas", {
+        workspace_id: "org_ws_a",
+        organization_id: "org_ws_a",
+        proyecto: pA,
+        titulo: "Tarea A",
+        asignados: [adminA],
+        partidas: [],
+        created_by_id: actorA,
+        created_by_name: "Actor A",
+        status: "Pendiente",
+        prioridad: "Media",
+        created_at: 10,
+      });
+      await ctx.db.insert("tarea_history", {
+        workspace_id: "org_ws_a",
+        organization_id: "org_ws_a",
+        proyecto: pA,
+        tarea_id: taskA,
+        action: "created",
+        changed_by_id: actorA,
+        changed_by_name: "Actor A",
+        created_at: 100,
+      });
+      return { projA: pA };
+    });
+
+    const orgA = t.withIdentity({ subject: "user_ws", org_id: "org_ws_a" });
+    const orgB = t.withIdentity({ subject: "user_ws", org_id: "org_ws_b" });
+
+    const feedA = await orgA.query(api.notifications.getFeed, {});
+    expect(feedA).toHaveLength(1);
+    expect(feedA[0].proyecto).toBe(projA);
+    expect((await orgA.query(api.notifications.getUnreadSummary, {})).total).toBe(1);
+
+    expect(await orgB.query(api.notifications.getFeed, {})).toEqual([]);
+    expect((await orgB.query(api.notifications.getUnreadSummary, {})).total).toBe(0);
   });
 });

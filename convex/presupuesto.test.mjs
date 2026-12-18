@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { calculatePresupuestoMetrics } from "./presupuestoRules";
+import { deriveFeeConcepts } from "./feeConceptRules";
 import { getByProyecto } from "./meticas_presupuesto";
 import { updateMeticasPresupuesto } from "./functions";
 
@@ -111,5 +112,41 @@ describe("presupuesto honorarios totals", () => {
     if (operation === "insert") f.tables.partidas.push(partida);
     await triggers.get("partidas")(f.ctx, { operation, id: partida._id, oldDoc: operation === "delete" ? partida : null, newDoc: operation === "insert" ? partida : null });
     expect(f.tables.meticas_presupuesto[0]).toMatchObject({ gasto_total: operation === "insert" ? 1300 : 1200, presupuesto_aprobado: operation === "insert" ? 2800 : 2500 });
+  });
+
+  it("updates meticas_presupuesto with fee_concepts and indirectos_porcentaje using one partidas read", async () => {
+    const f = fixture({ honorarios: 0, feePagado: 0, cachedGasto: 0 });
+    f.tables.partidas = [
+      { _id: "work", proyecto: "project", nivel: 1, nombre: "OBRA", presupuesto_original: 10000, presupuesto_aprobado: 10000, pagado: 1000 },
+      { _id: "fee", proyecto: "project", nivel: 1, nombre: "HONORARIOS", presupuesto_original: 1500, presupuesto_aprobado: 1500, pagado: 0 },
+      { _id: "indirect", proyecto: "project", nivel: 1, nombre: "INDIRECTOS", presupuesto_original: 1000, presupuesto_aprobado: 1000, pagado: 0 },
+    ];
+    f.tables.desarrollos[0].fee_concepts = deriveFeeConcepts([
+      { concepto: "honorarios", partida_id: "fee", excluded_partidas: [] },
+      { concepto: "indirectos", partida_id: "indirect", excluded_partidas: [] },
+    ], f.tables.partidas, "project");
+    f.tables.transacciones = [
+      { _id: "tx1", proyecto: "project", fecha: "2026-10-01", status: "Pagado", monto_total: 1000, moneda: "MXN", tipo_cambio: "1" },
+    ];
+    f.tables.pagos = [
+      { _id: "pay1", transaccion_id: "tx1", partida_id: "work", monto: 1000 },
+    ];
+
+    let partidaReads = 0;
+    const originalQuery = f.ctx.db.query;
+    f.ctx.db.query = (table) => {
+      const q = originalQuery(table);
+      if (table === "partidas") {
+        const collect = q.collect;
+        q.collect = async () => { partidaReads++; return collect(); };
+      }
+      return q;
+    };
+
+    await updateMeticasPresupuesto(f.ctx, "project");
+    const liveMetrics = await getByProyecto._handler(f.ctx, { proyecto_id: "project" });
+    expect(partidaReads).toBe(2); // 1 for updateMeticasPresupuesto + 1 for getByProyecto
+    expect(f.tables.meticas_presupuesto[0].gasto_total).toBeCloseTo(liveMetrics.gasto_total, 8);
+    expect(f.tables.meticas_presupuesto[0].por_gastar).toBeCloseTo(liveMetrics.por_gastar, 8);
   });
 });

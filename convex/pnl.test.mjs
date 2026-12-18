@@ -577,24 +577,66 @@ it.skipIf(!snapshotPath)("matches the audited real-data January–October 2026 t
 
 
 describe("query read optimizations", () => {
-  it("reuses one partida read for current metrics and project summaries", async () => {
-    for (const query of [getByProyecto, getAllWithMetrics]) {
-      const f = database({ desarrollos: [{ _id: "project", nombre: "Obra", indirectos_porcentaje: 10 }] });
-      let partidaReads = 0;
-      const original = f.ctx.db.query;
-      f.ctx.db.query = table => {
-        const result = original(table);
-        if (table === "partidas") {
-          const collect = result.collect;
-          result.collect = async () => { partidaReads++; return collect(); };
-        }
-        return result;
-      };
-      const before = structuredClone(f.tables);
-      await query._handler(f.ctx, { proyecto_id: "project" });
-      expect(partidaReads).toBe(1);
-      expect(f.tables).toEqual(before);
-    }
+  it("reuses one partida read for current metrics", async () => {
+    const f = database({ desarrollos: [{ _id: "project", nombre: "Obra", indirectos_porcentaje: 10 }] });
+    let partidaReads = 0;
+    const original = f.ctx.db.query;
+    f.ctx.db.query = table => {
+      const result = original(table);
+      if (table === "partidas") {
+        const collect = result.collect;
+        result.collect = async () => { partidaReads++; return collect(); };
+      }
+      return result;
+    };
+    const before = structuredClone(f.tables);
+    await getByProyecto._handler(f.ctx, { proyecto_id: "project" });
+    expect(partidaReads).toBe(1);
+    expect(f.tables).toEqual(before);
+  });
+
+  it("reads meticas_presupuesto directly in getAllWithMetrics without reading partidas, transacciones, or pagos", async () => {
+    const f = database({
+      desarrollos: [
+        { _id: "p1", nombre: "Obra 1", indirectos_porcentaje: 10, honorarios_monto: 150 },
+        {
+          _id: "p2",
+          nombre: "Obra 2",
+          fee_concepts: [{ concepto: "indirectos", partida_id: "p2-ind", porcentaje: 5, source_presupuesto_original: 0, base_presupuesto_original: 0 }],
+        },
+        { _id: "p3", nombre: "Sin métricas" },
+      ],
+      partidas: [
+        { _id: "p1-work", proyecto: "p1", nivel: 1, nombre: "OBRA", pagado: 1000, presupuesto_aprobado: 2000 },
+        { _id: "p2-ind", proyecto: "p2", nivel: 1, nombre: "INDIRECTOS", pagado: 0, presupuesto_aprobado: 500 },
+      ],
+      transacciones: [
+        { _id: "tx-1", proyecto: "p1", fecha: "15/01/2026", status: "Pagado", monto_total: 1000, moneda: "MXN", tipo_cambio: "1" },
+      ],
+      pagos: [
+        { _id: "pay-1", transaccion_id: "tx-1", partida_id: "p1-work", monto: 1000 },
+      ],
+      meticas_presupuesto: [
+        { _id: "m1", proyecto: "p1", presupuesto_original: 1800, presupuesto_aprobado: 2000, gasto_total: 1250, por_gastar: 750 },
+        { _id: "m2", proyecto: "p2", presupuesto_original: 500, presupuesto_aprobado: 500, gasto_total: 100, por_gastar: 400 },
+      ],
+    });
+    const tableQueries = [];
+    const original = f.ctx.db.query;
+    f.ctx.db.query = table => {
+      tableQueries.push(table);
+      return original(table);
+    };
+    const before = structuredClone(f.tables);
+    const result = await getAllWithMetrics._handler(f.ctx, {});
+    expect(result).toHaveLength(3);
+    expect(result[0]).toMatchObject({ _id: "p1", presupuesto_original: 1800, presupuesto_aprobado: 2000, pagado: 1250, avance: 63 });
+    expect(result[1]).toMatchObject({ _id: "p2", presupuesto_original: 500, presupuesto_aprobado: 500, pagado: 100, avance: 20 });
+    expect(result[2]).toMatchObject({ _id: "p3", presupuesto_original: 0, presupuesto_aprobado: 0, pagado: 0, avance: 0 });
+    expect(tableQueries).not.toContain("partidas");
+    expect(tableQueries).not.toContain("transacciones");
+    expect(tableQueries).not.toContain("pagos");
+    expect(f.tables).toEqual(before);
   });
 
   it("joins legacy chart payments once per paid transaction and preserves equal-date accumulation", async () => {
