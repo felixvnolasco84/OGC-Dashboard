@@ -28,6 +28,35 @@ const openSettings = async page => {
   await page.getByRole("menuitem", { name: "Configurar P&L", exact: true }).click();
   return page.getByRole("dialog", { name: "Configuracion P&L", exact: true });
 };
+const assertOpaqueStickyConcepts = async matrix => {
+  const result = await matrix.evaluate(async element => {
+    const originalScroll = element.scrollLeft;
+    element.scrollLeft = element.scrollWidth;
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const cells = [...element.querySelectorAll("tbody tr > td:first-child")].map(cell => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = getComputedStyle(cell).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return {
+        label: cell.innerText.trim(),
+        alpha: context.getImageData(0, 0, 1, 1).data[3],
+        left: cell.getBoundingClientRect().left,
+      };
+    });
+    const scrolled = element.scrollLeft;
+    const left = element.getBoundingClientRect().left;
+    element.scrollLeft = originalScroll;
+    return { cells, scrolled, left };
+  });
+  assert(result.scrolled > 0, "La matriz debe permitir desplazamiento horizontal");
+  for (const cell of result.cells) {
+    assert.equal(cell.alpha, 255, `El fondo de ${cell.label} debe ocultar los importes al desplazarse`);
+    assert(Math.abs(cell.left - result.left) < 3, `La etiqueta ${cell.label} debe permanecer fija`);
+  }
+};
 let browser;
 try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -54,6 +83,7 @@ try {
   await compactPage.keyboard.press("ArrowRight");
   await expect.poll(() => matrix.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
   assert(Math.abs((await concept.boundingBox()).x - matrixLeft) < 3);
+  await assertOpaqueStickyConcepts(matrix);
   assert.equal(await compactPage.evaluate(() => document.documentElement.scrollWidth), 320);
   await comparisonToggle.click();
   await expect(matrix).toBeHidden();
@@ -67,6 +97,7 @@ try {
   await expandedSidebar.evaluate(element => element.remove());
   await expect(period).toBeHidden();
   await expect(matrix).toBeVisible();
+  await assertOpaqueStickyConcepts(matrix);
   await compactPage.close();
 
   for (const width of [390, 1440]) {
@@ -226,6 +257,7 @@ try {
     assert.equal(await totalCell("EBITDA").evaluate(cell => getComputedStyle(cell).backgroundColor), "rgb(255, 255, 255)");
     const novemberCell = monthlyRow("EBITDA").getByRole("cell").nth(11);
     assert.notEqual(await novemberCell.evaluate(cell => getComputedStyle(cell).backgroundColor), "rgb(255, 255, 255)");
+    await assertOpaqueStickyConcepts(page.getByRole("region", { name: "Matriz comparativa del estado de resultados", exact: true }));
     if (width === 390) {
       await page.getByRole("button", { name: "Ocultar matriz comparativa", exact: true }).click();
       await page.getByRole("combobox", { name: "Periodo", exact: true }).click();

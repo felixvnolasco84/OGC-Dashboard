@@ -42,7 +42,7 @@ const MonthlyMatrixRow = memo(function MonthlyMatrixRow({
         className={cn(
           "sticky left-0 z-10 whitespace-nowrap border-r border-border px-8 py-6 align-middle text-base",
           styles.concept,
-          isSubtotal || isMetric ? "bg-muted/40" : "bg-card",
+          isSubtotal || isMetric ? styles.highlightedConcept : "bg-card",
           isSection ? "text-foreground" : "text-subtle-foreground",
           isSubtotal || isMetric ? "text-foreground" : "",
         )}

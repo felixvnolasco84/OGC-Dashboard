@@ -2,6 +2,12 @@
   container-type: inline-size;
 }
 
+.highlightedConcept {
+  /* Keep the row's soft highlight opaque when monthly cells scroll underneath. */
+  background-color: hsl(var(--muted));
+  background-color: color-mix(in srgb, hsl(var(--muted)) 40%, hsl(var(--card)));
+}
+
 @container (width >= 60rem) {
   .report > .compactControls {
     display: none;
