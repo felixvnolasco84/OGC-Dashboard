@@ -65,6 +65,8 @@ import type * as domains_reportPdf_primitives from "../domains/reportPdf/primiti
 import type * as domains_reportPdf_programAndEvidence from "../domains/reportPdf/programAndEvidence.js";
 import type * as domains_requisiciones_comments from "../domains/requisiciones/comments.js";
 import type * as domains_requisiciones_editAndReviewMutations from "../domains/requisiciones/editAndReviewMutations.js";
+import type * as domains_requisiciones_estimacionMutations from "../domains/requisiciones/estimacionMutations.js";
+import type * as domains_requisiciones_estimacionSync from "../domains/requisiciones/estimacionSync.js";
 import type * as domains_requisiciones_helpers from "../domains/requisiciones/helpers.js";
 import type * as domains_requisiciones_lifecycleMutations from "../domains/requisiciones/lifecycleMutations.js";
 import type * as domains_requisiciones_notifications from "../domains/requisiciones/notifications.js";
@@ -76,6 +78,7 @@ import type * as domains_transacciones_lineItemHelpers from "../domains/transacc
 import type * as domains_transacciones_providerSyncHelpers from "../domains/transacciones/providerSyncHelpers.js";
 import type * as domains_transacciones_tableFilterHelpers from "../domains/transacciones/tableFilterHelpers.js";
 import type * as domains_transacciones_writeMutations from "../domains/transacciones/writeMutations.js";
+import type * as estimacionRules from "../estimacionRules.js";
 import type * as feeConceptRules from "../feeConceptRules.js";
 import type * as feeConceptValidators from "../feeConceptValidators.js";
 import type * as fileStorageUtils from "../fileStorageUtils.js";
@@ -282,6 +285,8 @@ declare const fullApi: ApiFromModules<{
   "domains/reportPdf/programAndEvidence": typeof domains_reportPdf_programAndEvidence;
   "domains/requisiciones/comments": typeof domains_requisiciones_comments;
   "domains/requisiciones/editAndReviewMutations": typeof domains_requisiciones_editAndReviewMutations;
+  "domains/requisiciones/estimacionMutations": typeof domains_requisiciones_estimacionMutations;
+  "domains/requisiciones/estimacionSync": typeof domains_requisiciones_estimacionSync;
   "domains/requisiciones/helpers": typeof domains_requisiciones_helpers;
   "domains/requisiciones/lifecycleMutations": typeof domains_requisiciones_lifecycleMutations;
   "domains/requisiciones/notifications": typeof domains_requisiciones_notifications;
@@ -293,6 +298,7 @@ declare const fullApi: ApiFromModules<{
   "domains/transacciones/providerSyncHelpers": typeof domains_transacciones_providerSyncHelpers;
   "domains/transacciones/tableFilterHelpers": typeof domains_transacciones_tableFilterHelpers;
   "domains/transacciones/writeMutations": typeof domains_transacciones_writeMutations;
+  estimacionRules: typeof estimacionRules;
   feeConceptRules: typeof feeConceptRules;
   feeConceptValidators: typeof feeConceptValidators;
   fileStorageUtils: typeof fileStorageUtils;
