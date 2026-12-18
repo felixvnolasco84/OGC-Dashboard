@@ -1,4 +1,7 @@
 import { v } from "convex/values";
+import type { Doc } from "../../_generated/dataModel";
+import type { QueryCtx } from "../../_generated/server";
+import { addDelta, buildControlSummary } from "./controlSummary";
 import { getProgramBarDates } from "../../../src/lib/programa-obra-delay";
 import {
   programDate,
@@ -18,6 +21,7 @@ import {
   normalizeExchangeRates,
   normalizeReportLabel,
   toFiniteNumber,
+  type ExchangeRates,
 } from "./pnlHelpers";
 
 type ControlProgramStatus =
@@ -26,23 +30,6 @@ type ControlProgramStatus =
   | "delayed"
   | "in_progress"
   | "pending";
-
-function addDelta(deltas: Map<string, number>, date: string | null, amount: number) {
-  if (!date || !Number.isFinite(amount) || amount === 0) return;
-  deltas.set(date, (deltas.get(date) ?? 0) + amount);
-}
-
-function buildCumulativeSeries<T>(
-  deltas: Map<string, number>,
-  mapPoint: (date: string, cumulative: number) => T,
-): T[] {
-  const sortedDates = [...deltas.keys()].sort();
-  let cumulative = 0;
-  return sortedDates.map((date) => {
-    cumulative += deltas.get(date) ?? 0;
-    return mapPoint(date, cumulative);
-  });
-}
 
 function resolveProgramStatus(input: {
   hasSchedule: boolean;
@@ -57,18 +44,8 @@ function resolveProgramStatus(input: {
   return "pending";
 }
 
-export const getControlSummaryDef = queryDef({
-  args: {
-    usdToMxn: v.optional(v.number()),
-    eurToMxn: v.optional(v.number()),
-    locationKey: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    const { projects: scopedProjects } = await getPnlLocationProjects(ctx, args.locationKey);
-    const projects = scopedProjects.filter((project) => project.status !== "Cancelado");
-    const rates = normalizeExchangeRates(args);
+export async function summarizeControlProjects(ctx: QueryCtx, projects: Doc<"desarrollos">[], rates: ExchangeRates) {
     const todayIso = programToday();
-
     const dailyActualDeltas = new Map<string, number>();
     const dailyProjectedDeltas = new Map<string, number>();
     const varianceByPartida = new Map<
@@ -443,87 +420,46 @@ export const getControlSummaryDef = queryDef({
       }
     }
 
-    const physicalProgressPercent =
-      totalApprovedBudgetForEvm > 0
-        ? (totalEarnedValue / totalApprovedBudgetForEvm) * 100
-        : projects.length > 0
-          ? sumPhysicalProgressPercent / projects.length
-          : 0;
-    const cpi = totalActualCostForEvm > 0 ? totalEarnedValue / totalActualCostForEvm : null;
-    const remainingForEvm = totalApprovedBudgetForEvm - totalActualCostForEvm;
-    const eac = cpi && cpi > 0 ? (totalActualCostForEvm + remainingForEvm) / cpi : null;
-
-    const progressChartData = buildCumulativeSeries(dailyActualDeltas, (date, gastoTotalValue) => ({
-      date,
-      gastoTotal: gastoTotalValue,
-    }));
-    const projectedSeries = buildCumulativeSeries(dailyProjectedDeltas, (date, amount) => ({
-      date,
-      amount,
-    }));
-
-    const topVariancePartidas = Array.from(varianceByPartida.values())
-      .map((entry) => {
-        const varianza = entry.pagado - entry.presupuesto;
-        const avance = entry.presupuesto > 0 ? (entry.pagado / entry.presupuesto) * 100 : null;
-        return {
-          ...entry,
-          varianza,
-          avance,
-        };
-      })
-      .sort((a, b) => {
-        const varianceDiff = Math.abs(b.varianza) - Math.abs(a.varianza);
-        if (varianceDiff !== 0) return varianceDiff;
-        return a.partida.localeCompare(b.partida, "es");
-      })
-      .slice(0, 5);
-
-    const sortedProgramProjects = [...programProjects].sort((a, b) => {
-      if (a.hasSchedule !== b.hasSchedule) return a.hasSchedule ? -1 : 1;
-      const dateDiff = (a.fechaInicio ?? "9999-99-99").localeCompare(
-        b.fechaInicio ?? "9999-99-99",
-      );
-      if (dateDiff !== 0) return dateDiff;
-      return a.nombre.localeCompare(b.nombre, "es");
-    });
-
-    const projectsWithSchedule = sortedProgramProjects.filter((project) => project.hasSchedule).length;
-    const programaGeneral = {
-      totalProjects: sortedProgramProjects.length,
-      projectsWithSchedule,
-      projectsWithoutSchedule: sortedProgramProjects.length - projectsWithSchedule,
-      delayedProjectsCount: sortedProgramProjects.filter((project) => project.isDelayed).length,
-      delayedPartidasCount: sortedProgramProjects.reduce(
-        (sum, project) => sum + project.delayedPartidasCount,
-        0,
-      ),
-      overallProgressPercent: Math.round(physicalProgressPercent * 100) / 100,
-      projects: sortedProgramProjects,
-    };
-
     return {
       projectCount: projects.length,
-      currency: "MXN",
-      budget: {
-        presupuestoAprobado,
-        gastoTotal,
-        porGastar,
-        indirectosMonto,
-        honorariosMonto,
-      },
-      earnedValue: {
-        approvedBudget: totalApprovedBudgetForEvm,
-        physicalProgressPercent,
-        earnedValue: totalEarnedValue,
-        actualCost: totalActualCostForEvm,
-        cpi,
-        eac,
-      },
-      progressChartData,
-      projectedSeries,
-      topVariancePartidas,
-      programaGeneral,
+      presupuestoAprobado, gastoTotal, porGastar, indirectosMonto, honorariosMonto,
+      totalApprovedBudgetForEvm, totalActualCostForEvm, totalEarnedValue, sumPhysicalProgressPercent,
+      dailyActualDeltas: Array.from(dailyActualDeltas),
+      dailyProjectedDeltas: Array.from(dailyProjectedDeltas),
+      varianceByPartida: Array.from(varianceByPartida),
+      programProjects,
     };
+}
+
+const controlArgs = {
+  usdToMxn: v.optional(v.number()),
+  eurToMxn: v.optional(v.number()),
+  locationKey: v.optional(v.string()),
+};
+
+export const getControlSummaryDef = queryDef({
+  args: controlArgs,
+  handler: async (ctx, args) => {
+    const { projects } = await getPnlLocationProjects(ctx, args.locationKey);
+    const partial = await summarizeControlProjects(ctx, projects.filter(project => project.status !== "Cancelado"), normalizeExchangeRates(args));
+    return buildControlSummary([partial]);
+  },
+});
+
+export const getControlSummaryScopeDef = queryDef({
+  args: controlArgs,
+  handler: async (ctx, args) => {
+    const { projects } = await getPnlLocationProjects(ctx, args.locationKey);
+    return projects.filter(project => project.status !== "Cancelado").map(project => project._id);
+  },
+});
+
+export const getControlProjectSummaryDef = queryDef({
+  args: { ...controlArgs, projectId: v.id("desarrollos") },
+  handler: async (ctx, args) => {
+    const { projects } = await getPnlLocationProjects(ctx, args.locationKey);
+    const project = projects.find(project => project._id === args.projectId && project.status !== "Cancelado");
+    if (!project) return null;
+    return summarizeControlProjects(ctx, [project], normalizeExchangeRates(args));
   },
 });

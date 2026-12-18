@@ -116,7 +116,7 @@ describe("complete daily report evidence", () => {
 
   it("fetches and embeds photos after number 24, loading at most two images at once", async () => {
     const f = reportLogbookFixture(5);
-    const image = readFileSync("src/assets/img/slider/Altadependencia.png");
+    const image = readFileSync("public/quintazur-logo.png");
     f.ctx.storage.getUrl = async (id) => `https://fixture.invalid/${id}`;
     let concurrent = 0, peak = 0;
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {

@@ -8,6 +8,7 @@ import {
   type MouseEvent,
 } from "react";
 import { useMutation, useQuery } from "convex/react";
+import { hasRoleAccess, projectModuleRoles } from "@/lib/access-roles";
 import { useParams } from "react-router";
 import { toast } from "sonner";
 import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
@@ -1030,6 +1031,7 @@ export default function ProyectoRequisicionesPage() {
             pendingStatusChange={pendingStatusChange}
             activeTab={activeTab}
             isReviewUser={isReviewUser}
+            canOpenContract={Boolean(currentUser && hasRoleAccess(currentUser.role, projectModuleRoles.contratos))}
             editedQuantities={editedQuantities}
             reviewingItemId={reviewingItemId}
             actionHandlers={actionHandlers}

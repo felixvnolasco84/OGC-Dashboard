@@ -39,6 +39,7 @@ export const RequisicionCard = memo(function RequisicionCard({
   unreadCount,
   pipelineBusy,
   canReview,
+  canOpenContract,
   editedQuantities,
   reviewingItemId,
   actionHandlers,
@@ -55,6 +56,7 @@ export const RequisicionCard = memo(function RequisicionCard({
   unreadCount: number;
   pipelineBusy: boolean;
   canReview: boolean;
+  canOpenContract: boolean;
   editedQuantities: Record<string, number>;
   reviewingItemId: string | null;
   actionHandlers: RequisicionActionHandlers;
@@ -133,7 +135,7 @@ export const RequisicionCard = memo(function RequisicionCard({
               <Badge variant="outline" className="w-fit rounded-none capitalize">
                 {req.estimacion.tipo}
               </Badge>
-              {req.contrato && (
+              {req.contrato && (canOpenContract ? (
                 <Link
                   to={appRoutes.contrato(req.proyecto, req.contrato._id)}
                   data-viewer-readonly-allow="true"
@@ -142,7 +144,7 @@ export const RequisicionCard = memo(function RequisicionCard({
                   {req.contrato.numero_contrato || "Contrato"}
                   <ExternalLink className="h-3 w-3" />
                 </Link>
-              )}
+              ) : <Badge variant="outline">{req.contrato.numero_contrato || "Contrato"}</Badge>)}
               {req.estimacion.excede_contrato && (
                 <Badge variant="outline" className="rounded-none border-danger-border bg-danger-muted text-danger text-2xs">
                   Excede contrato
@@ -470,7 +472,7 @@ export const RequisicionCard = memo(function RequisicionCard({
                   {req.contrato?.numero_contrato || ""} ·{" "}
                   {req.partida?.nombre || req.contrato?.partida_nombre || ""}
                 </p>
-                {req.contrato && (
+                {req.contrato && canOpenContract && (
                   <Button asChild variant="outline" size="sm" className="mt-1 h-8 rounded-none text-xs">
                     <Link
                       to={appRoutes.contrato(req.proyecto, req.contrato._id)}

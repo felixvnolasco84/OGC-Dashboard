@@ -6,6 +6,7 @@ interface Props {
   children: ReactNode;
   modalName?: string;
   onClose?: () => void;
+  active?: boolean;
 }
 
 interface State {
@@ -39,6 +40,12 @@ export class ModalErrorBoundary extends Component<Props, State> {
     );
   }
 
+  componentDidUpdate(prevProps: Props) {
+    if (this.state.hasError && prevProps.active === false && this.props.active === true) {
+      this.setState({ hasError: false, error: null });
+    }
+  }
+
   handleDismiss = () => {
     this.setState({ hasError: false, error: null });
     this.props.onClose?.();
@@ -46,6 +53,7 @@ export class ModalErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      if (this.props.active === false) return null;
       return (
         <div
           data-square-modal=""

@@ -8,6 +8,7 @@ export const projectModuleRoles = {
   presupuesto: { requiredRole: "viewer" },
   programa: { requiredRole: "contratista" },
   requisiciones: { requiredRole: "contratista", allowedRoles: ["almacenista"] },
+  contratos: { requiredRole: "contratista" },
 } as const satisfies Record<string, RoleAccess>;
 
 export function hasRoleAccess(userRole: string, { requiredRole, allowedRoles }: RoleAccess) {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "convex/react";
+import { useQueries, useQuery } from "convex/react";
 import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
 import { useWorkspaceStorageKey } from "@/lib/workspace-context";
 import {
@@ -9,6 +9,8 @@ import {
 } from "@/lib/deepLinks";
 import { MoreHorizontal, ScrollText, Settings2, Upload } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
+import { buildPnlSummary, buildProfitabilitySummary, type PnlProjectSummary, type ProfitabilityProjectSummary } from "../../../convex/domains/desarrollos/pnlSummary";
+import { buildControlSummary, type ControlProjectSummary } from "../../../convex/domains/desarrollos/controlSummary";
 import { isDispHonorarios } from "../../../convex/ogcClassificationRules";
 import { OgcMovementsUploadModal } from "@/components/modals/ogc-movements-upload-modal";
 import { Button } from "@/components/ui/button";
@@ -91,6 +93,7 @@ export default function ProfitAndLossPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const toolsTriggerRef = useRef<HTMLButtonElement>(null);
   const [isOgcUploadOpen, setIsOgcUploadOpen] = useState(false);
+  const [ledgerPrefetchFailed, setLedgerPrefetchFailed] = useState(false);
   const [usdToMxn, setUsdToMxn] = useState(DEFAULT_USD_TO_MXN);
   const [eurToMxn, setEurToMxn] = useState(DEFAULT_EUR_TO_MXN);
   const taxSettingsKey = useWorkspaceStorageKey(TAX_SETTINGS_STORAGE_KEY);
@@ -146,18 +149,69 @@ export default function ProfitAndLossPage() {
     [usdToMxn, eurToMxn],
   );
 
-  const pnlSummary = useQuery(
-    api.desarrollos.getPnlSummary,
-    activeTab === "pnl" ? pnlQueryParams : "skip",
-  ) as PnlSummary | undefined;
-  const profitabilitySummary = useQuery(
-    api.desarrollos.getProfitabilitySummary,
-    activeTab === "wip" || activeTab === "profitability" ? pnlQueryParams : "skip",
-  ) as ProfitabilitySummary | undefined;
-  const controlSummary = useQuery(
-    api.desarrollos.getControlSummary,
+  const isProfitabilityTab = activeTab === "wip" || activeTab === "profitability";
+  const pnlScope = useQuery(
+    api.desarrollos.getPnlSummaryScope,
+    activeTab === "pnl" ? pnlQueryParams : isProfitabilityTab ? { ...pnlQueryParams, accumulated: true } : "skip",
+  );
+  const pnlProjectRequests = useMemo(() => Object.fromEntries(
+    (activeTab === "pnl" ? pnlScope?.projectIds ?? [] : []).map(projectId => [
+      projectId,
+      { query: api.desarrollos.getPnlProjectSummary, args: { ...pnlQueryParams, projectId } },
+    ]),
+  ), [activeTab, pnlScope, pnlQueryParams]);
+  const pnlProjectResults = useQueries(pnlProjectRequests);
+  const pnlSummary = useMemo<PnlSummary | undefined>(() => {
+    if (!pnlScope || activeTab !== "pnl") return undefined;
+    const projects: PnlProjectSummary[] = [];
+    for (const projectId of pnlScope.projectIds) {
+      const result = pnlProjectResults[projectId];
+      if (result instanceof Error) throw result;
+      if (!result) return undefined;
+      projects.push(result);
+    }
+    return buildPnlSummary(pnlScope, projects);
+  }, [activeTab, pnlScope, pnlProjectResults]);
+  const profitabilityProjectRequests = useMemo(() => Object.fromEntries(
+    (isProfitabilityTab ? pnlScope?.projectIds ?? [] : []).map(projectId => [
+      projectId,
+      { query: api.desarrollos.getProfitabilityProjectSummary, args: { ...pnlQueryParams, projectId } },
+    ]),
+  ), [isProfitabilityTab, pnlScope, pnlQueryParams]);
+  const profitabilityProjectResults = useQueries(profitabilityProjectRequests);
+  const profitabilitySummary = useMemo<ProfitabilitySummary | undefined>(() => {
+    if (!pnlScope || !isProfitabilityTab) return undefined;
+    const projects: ProfitabilityProjectSummary[] = [];
+    for (const projectId of pnlScope.projectIds) {
+      const result = profitabilityProjectResults[projectId];
+      if (result instanceof Error) throw result;
+      if (!result) return undefined;
+      projects.push(result);
+    }
+    return buildProfitabilitySummary(pnlScope, projects);
+  }, [isProfitabilityTab, pnlScope, profitabilityProjectResults]);
+  const controlScope = useQuery(
+    api.desarrollos.getControlSummaryScope,
     activeTab === "control" ? controlQueryParams : "skip",
-  ) as ControlSummary | undefined;
+  );
+  const controlProjectRequests = useMemo(() => Object.fromEntries(
+    (activeTab === "control" ? controlScope ?? [] : []).map(projectId => [
+      projectId,
+      { query: api.desarrollos.getControlProjectSummary, args: { ...controlQueryParams, projectId } },
+    ]),
+  ), [activeTab, controlScope, controlQueryParams]);
+  const controlProjectResults = useQueries(controlProjectRequests);
+  const controlSummary = useMemo<ControlSummary | undefined>(() => {
+    if (!controlScope || activeTab !== "control") return undefined;
+    const projects: ControlProjectSummary[] = [];
+    for (const projectId of controlScope) {
+      const result = controlProjectResults[projectId];
+      if (result instanceof Error) throw result;
+      if (!result) return undefined;
+      projects.push(result);
+    }
+    return buildControlSummary(projects);
+  }, [activeTab, controlScope, controlProjectResults]);
   const prepareLedger = useBackgroundReady(
     proyectos !== undefined &&
       projectLocations !== undefined &&
@@ -167,10 +221,15 @@ export default function ProfitAndLossPage() {
           ? controlSummary !== undefined
           : profitabilitySummary !== undefined),
   );
-  const ogcMovements = useQuery(
-    api.ogc_movimientos.getAll,
-    ledgerOpen || prepareLedger ? { includeInactive: true } : "skip",
-  ) as OgcLedgerMovement[] | undefined;
+  const ledgerResult = useQueries(ledgerOpen || (prepareLedger && !ledgerPrefetchFailed)
+    ? { ledger: { query: api.ogc_movimientos.getAll, args: { includeInactive: true } } }
+    : {}).ledger as OgcLedgerMovement[] | Error | undefined;
+  const ledgerFailed = ledgerResult instanceof Error;
+  const ogcMovements = ledgerFailed ? undefined : ledgerResult;
+  useEffect(() => {
+    if (ledgerFailed) setLedgerPrefetchFailed(true);
+    else if (ogcMovements) setLedgerPrefetchFailed(false);
+  }, [ledgerFailed, ogcMovements]);
 
   const ledgerProjects = useMemo(
     () =>
@@ -307,6 +366,7 @@ export default function ProfitAndLossPage() {
       />
       <OgcLedgerDialog
         movements={ledgerMovements}
+        loadFailed={ledgerFailed}
         proyectos={ledgerProjects}
         open={ledgerOpen}
         onOpenChange={handleLedgerOpenChange}

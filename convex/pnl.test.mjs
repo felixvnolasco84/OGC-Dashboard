@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { getPnlSummary, getProfitabilitySummary } from "./desarrollos";
+import { getPnlSummary, getPnlSummaryScope, getPnlProjectSummary, getProfitabilitySummary, getProfitabilityProjectSummary, getById } from "./desarrollos";
+import { buildPnlSummary, buildProfitabilitySummary } from "./domains/desarrollos/pnlSummary";
 import { getPaymentsByDateRange } from "./pagos";
 import { calculateIndirectosFromRecords, isAutomaticIndirectos, validateIndirectosPercentage } from "./indirectosRules";
 import { calculatePresupuestoMetrics } from "./presupuestoRules";
@@ -577,6 +578,72 @@ it.skipIf(!snapshotPath)("matches the audited real-data January–October 2026 t
 
 
 describe("query read optimizations", () => {
+  it("loads the monthly portfolio in independent project queries within each read limit", async () => {
+    const desarrollos = Array.from({ length: 5 }, (_, index) => ({
+      _id: `p${index}`, nombre: `Obra ${index}`, status: "Activo", ubicacion: index === 4 ? "Ciudad de México" : "Los Cabos",
+      honorarios_porcentaje: 10, indirectos_porcentaje: 5,
+    }));
+    const partidas = desarrollos.map(project => ({ _id: `work-${project._id}`, proyecto: project._id, nivel: 1, nombre: "OBRA" }));
+    const transacciones = desarrollos.flatMap(project => Array.from({ length: 30 }, (_, index) => ({
+      _id: `${project._id}-tx${index}`, proyecto: project._id, fecha: index < 25 ? "15/01/2026" : "2025-12-15", status: index === 0 ? "Por pagar" : "Pagado", moneda: "MXN",
+    })));
+    const pagos = transacciones.flatMap(tx => [
+      { _id: `${tx._id}-legacy`, transaccion_id: tx._id, partida_id: `work-${tx.proyecto}`, monto: 100 },
+      { _id: `${tx._id}-modern`, transaccion_id: tx._id, partida_id: `work-${tx.proyecto}`, proyecto_id: tx.proyecto, monto: 200 },
+    ]);
+    const ogc_movimientos = [
+      movement({ _id: "rent", proyecto: undefined, tipo: "costo_estructura", categoria: "RENTA", monto: 800 }),
+      movement({ _id: "direct", proyecto: "p0", tipo: "costo_estructura", categoria: "NOMINA", monto: 100 }),
+      movement({ _id: "informative", proyecto: "p1", tipo: "informativo", categoria: "FLUJO FISCAL (IVA + RETENCIONES)", monto: 50 }),
+      movement({ _id: "other-location", proyecto: "p4", tipo: "costo_estructura", categoria: "NOMINA", monto: 200 }),
+    ];
+    desarrollos.push({ _id: "p5", nombre: "Obra sin pagos", status: "Activo", ubicacion: "Los Cabos" });
+    partidas.push(...Array.from({ length: 200 }, (_, index) => ({ _id: `unused-${index}`, proyecto: "p5", nivel: 1, nombre: `Partida ${index}` })));
+    const input = { desarrollos, partidas, transacciones, pagos, ogc_movimientos, meticas_presupuesto: [] };
+    const args = { ...period, locationKey: "Los Cabos" };
+    const expected = await getPnlSummary._handler(database(input).ctx, args);
+    const limited = database(input, { documentLimit: 120 });
+    await expect(getPnlSummary._handler(limited.ctx, args)).rejects.toThrow("Too many documents read");
+
+    // The browser uses one scope subscription and an independent subscription for each project.
+    const scope = await getPnlSummaryScope._handler(database(input, { documentLimit: 120 }).ctx, args);
+    expect(scope.projectIds).toEqual(["p0", "p1", "p2", "p3", "p5"]);
+    const projects = await Promise.all(scope.projectIds.map(projectId =>
+      getPnlProjectSummary._handler(database(input, { documentLimit: 120 }).ctx, { ...args, projectId }),
+    ));
+    const result = buildPnlSummary(scope, projects);
+    expect(result).toEqual({ ...expected, generatedAt: scope.generatedAt });
+    expect(result.totals).toMatchObject({ honorarios: 2880, indirectos: 1440, costosEstructuraOgc: 900, ebitda: 3420 });
+    expect(result.monthlyOgcMovements["2026-1"].informativeBreakdown.ivaRetenciones).toBe(50);
+
+    const accumulatedScope = await getPnlSummaryScope._handler(database(input, { documentLimit: 120 }).ctx, { ...args, accumulated: true });
+    const accumulatedProjects = await Promise.all(accumulatedScope.projectIds.map(projectId =>
+      getProfitabilityProjectSummary._handler(database(input, { documentLimit: 120 }).ctx, { ...args, projectId }),
+    ));
+    const accumulated = buildProfitabilitySummary(accumulatedScope, accumulatedProjects);
+    const expectedProfitability = await getProfitabilitySummary._handler(database(input).ctx, args);
+    expect(accumulated).toEqual({ ...expectedProfitability, generatedAt: accumulatedScope.generatedAt });
+
+    const restricted = database(input);
+    restricted.tables.users[0].role = "viewer";
+    restricted.tables.users[0].allowed_desarrollos = ["p0"];
+    expect((await getPnlSummaryScope._handler(restricted.ctx, args)).projectIds).toEqual(["p0"]);
+    expect(await getPnlProjectSummary._handler(restricted.ctx, { ...args, projectId: "p1" })).toBeNull();
+    expect(await getPnlProjectSummary._handler(restricted.ctx, { ...args, projectId: "p4" })).toBeNull();
+  });
+
+  it("opens projects with configured fees using budget roots without loading thousands of leaves", async () => {
+    const roots = [
+      { _id: "work", proyecto: "project", nivel: 1, nombre: "OBRA", presupuesto_original: 1000, presupuesto_aprobado: 1000 },
+      { _id: "fee", proyecto: "project", nivel: 1, nombre: "HONORARIOS", presupuesto_original: 100, presupuesto_aprobado: 100 },
+    ];
+    const fee_concepts = deriveFeeConcepts([{ concepto: "honorarios", partida_id: "fee", excluded_partidas: [] }], roots, "project");
+    const f = database({ desarrollos: [{ _id: "project", nombre: "Obra", fee_concepts }], partidas: [
+      ...roots, ...Array.from({ length: 200 }, (_, index) => ({ _id: `leaf-${index}`, proyecto: "project", nivel: 3, nombre: "OBRA" })),
+    ] }, { documentLimit: 10 });
+    expect((await getById._handler(f.ctx, { id: "project" })).fee_concepts).toEqual(fee_concepts);
+  });
+
   it("reuses one partida read for current metrics", async () => {
     const f = database({ desarrollos: [{ _id: "project", nombre: "Obra", indirectos_porcentaje: 10 }] });
     let partidaReads = 0;

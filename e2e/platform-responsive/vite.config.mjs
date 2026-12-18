@@ -10,6 +10,7 @@ export default {
     "import.meta.env.VITE_CONVEX_URL": JSON.stringify("http://127.0.0.1"),
     "import.meta.env.VITE_CLERK_PUBLISHABLE_KEY": JSON.stringify("fixture"),
     "import.meta.env.VITE_BITACORA_OFFLINE_ENABLED": JSON.stringify("false"),
+    "import.meta.env.VITE_OGC_WORKSPACES_ENABLED": JSON.stringify("true"),
   },
   resolve: {
     alias: {

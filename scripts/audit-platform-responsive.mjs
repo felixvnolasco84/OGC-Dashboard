@@ -7,6 +7,7 @@ import { chromium, expect } from "@playwright/test";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const folder = process.env.OGC_AUDIT_OUTPUT || `${root}/node_modules/.cache/platform-responsive`;
 const verify = process.env.OGC_AUDIT_VERIFY === "1";
+const accessOnly = process.env.OGC_AUDIT_ACCESS === "1";
 const [stage, routePattern = ".*"] = process.argv.slice(2);
 if (!stage || !/^[a-z0-9-]+$/.test(stage)) throw new Error("Indica una etapa apta para un nombre de archivo");
 
@@ -14,21 +15,27 @@ const outDir = `${root}/node_modules/.cache/platform-responsive-build`;
 const configFile = `${root}/e2e/platform-responsive/vite.config.mjs`;
 await mkdir(`${folder}/${stage}`, { recursive: true });
 const source = await readFile(`${root}/src/main.tsx`, "utf8");
-const parameters = { proyectoId: "project", salesProyectoId: "sale", planoId: "plan", rfiId: "rfi", id: "part" };
+const parameters = { proyectoId: "project", salesProyectoId: "sale", planoId: "plan", rfiId: "rfi", id: "part", contratoId: "contract" };
 const paths = [...source.matchAll(/<Route\s+(?:path="([^"]+)"|(index)\s)/g)].map(([, path]) => {
   const route = path || "/";
   const url = route.replace(/\/\*$/, "").replace(/:(\w+)/g, (_, key) => {
     if (!Object.hasOwn(parameters, key)) throw new Error(`Falta un parámetro ficticio para ${key}`);
     return parameters[key];
   });
-  return { route, url, label: url.slice(1).replaceAll("/", "-") || "inicio" };
+  const label = url.slice(1).replaceAll("/", "-") || "inicio";
+  return { route, url: url.replace(/\/planos\/plan$/, "/planos/plan0000000000000001").replace(/\/rfis\/rfi(\/|$)/, "/rfis/rfi00000000000000001$1"), label };
 });
 paths.push(
+  { route: "/requisiciones/seguimiento", url: "/requisiciones/seguimiento", label: "requisiciones-seguimiento" },
   { route: "/accept-invitation/*", url: "/accept-invitation?__clerk_ticket=fixture", label: "invitacion-formulario" },
   { route: "/", url: "/?auditRole=almacenista", label: "inicio-almacenista" },
   { route: "/proyecto/:proyectoId/control", url: "/proyecto/project/control?auditRole=viewer&auditDenied", label: "control-acceso-denegado" },
-  { route: "/proyecto/:proyectoId/rfis/:rfiId/editar", url: "/proyecto/project/rfis/rfi/editar?state=draft", label: "rfi-editar-borrador" },
+  { route: "/proyecto/:proyectoId/rfis/:rfiId/editar", url: "/proyecto/project/rfis/rfi00000000000000001/editar?state=draft", label: "rfi-editar-borrador" },
   { route: "/dashboard", url: "/dashboard?auditDashboardData", label: "dashboard-con-datos" },
+  { route: "/proyecto/:proyectoId/contratos/:contratoId", url: "/proyecto/project/contratos/contract?auditRole=contratista", label: "contrato-contratista" },
+  { route: "/proyecto/:proyectoId/control", url: "/proyecto/project/control?auditFailure=taskNotifications", label: "control-notificaciones-fallidas" },
+  { route: "/requisiciones/seguimiento", url: "/requisiciones/seguimiento?auditFailure=trackingSummary", label: "seguimiento-resumen-fallido" },
+  { route: "/proyectos", url: "/proyectos?auditFailure=assistant", label: "proyectos-asistente-fallido" },
 );
 
 await build({ configFile, configLoader: "runner", build: { outDir, emptyOutDir: true }, logLevel: "error" });
@@ -66,7 +73,7 @@ async function measure(page) {
 }
 
 async function snapshot(page, label, width) {
-  if (shots.has(width)) await page.screenshot({ path: `${folder}/${stage}/${label}-${width}.png`, animations: "disabled", timeout: 5000 });
+  if (!accessOnly && shots.has(width)) await page.screenshot({ path: `${folder}/${stage}/${label}-${width}.png`, animations: "disabled", timeout: 5000 });
 }
 
 async function reportTabs(page) {
@@ -104,16 +111,16 @@ try {
     const states = [];
     try {
       await page.goto(origin + path.url, { waitUntil: "networkidle" });
-      for (const width of [320, 390, 768, 1024, 1440]) {
+      for (const width of accessOnly ? [390, 1440] : [320, 390, 768, 1024, 1440]) {
         await page.setViewportSize(viewport(width));
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         widths.push({
           ...(await measure(page)),
-          ...(tabRoutes.has(path.label) ? { tabs: await reportTabs(page) } : {}),
+          ...(!accessOnly && tabRoutes.has(path.label) ? { tabs: await reportTabs(page) } : {}),
         });
         await snapshot(page, path.label, width);
       }
-      if (path.label === "admin") {
+      if (!accessOnly && path.label === "admin") {
         await page.getByRole("combobox").first().click();
         await page.getByRole("option", { name: "Edificio Alameda · obra de prueba" }).click();
         for (const width of [320, 1024, 1440]) {
@@ -128,7 +135,7 @@ try {
           }
         }
       }
-      if (path.label === "upload") {
+      if (!accessOnly && path.label === "upload") {
         const file = {
           name: "CONTROL_SEMANAL_2026_EDIFICIO_ALAMEDA_INSTALACIONES_HIDRAULICAS_REVISION_DE_CIERRE.xlsx",
           mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -235,11 +242,11 @@ try {
         await page.keyboard.press("Escape");
         await expect(page.getByRole("dialog", { name: "Detalle de RFI" })).toBeHidden();
       }
-      if (path.label === "proyectos") {
+      if (!accessOnly && path.label === "proyectos") {
         for (const [label, trigger] of [
           ["menu", "Toggle Sidebar"],
           ["asistente", "Abrir asistente de proyectos"],
-          ["menciones", "Menciones en planos"],
+          ["menciones", "Notificaciones"],
           ["nuevo-proyecto", "Nuevo proyecto"],
         ]) {
           for (const width of [320, 1024, 1440]) {
@@ -286,6 +293,21 @@ try {
           }
         }
       }
+      if (accessOnly) {
+        if (path.label === "proyectos-asistente-fallido") {
+          await page.getByRole("button", { name: "Abrir asistente de proyectos", exact: true }).click();
+          const alert = page.getByRole("alertdialog");
+          await expect(alert).toBeVisible();
+          await alert.getByRole("button", { name: "Cerrar", exact: true }).last().click();
+          await expect(alert).toHaveCount(0);
+          await expect(page.getByRole("heading", { name: "Proyectos", exact: true })).toBeVisible();
+        }
+        await expect(page.getByText("No se pudo mostrar esta vista", { exact: true })).toHaveCount(0);
+        if (path.label === "control-notificaciones-fallidas") await expect(page.getByRole("heading", { name: /Edificio Alameda/ }).first()).toBeVisible();
+        if (path.label === "seguimiento-resumen-fallido") await expect(page.getByText("No se pudo calcular el resumen. Ajusta los filtros para intentarlo de nuevo.")).toBeVisible();
+        if (path.label === "contrato-contratista") await expect(page.getByRole("link", { name: /Requisiciones/ }).first()).toBeVisible();
+        if (path.label === "inicio-almacenista") await expect(page.getByRole("link", { name: "Tareas", exact: true })).toHaveCount(0);
+      }
     } catch (error) {
       errors.add(error.message);
     }
@@ -304,15 +326,17 @@ try {
     await page.close();
   }
   await writeFile(`${folder}/${stage}.json`, JSON.stringify({ routes: reports, panels }, null, 2) + "\n");
-  if (verify) {
+  if (verify || accessOnly) {
     for (const report of reports) {
       assert.deepEqual(report.errors, [], report.label);
       assert.deepEqual(report.attemptedWrites, [], report.label);
       assert.deepEqual(report.missingQueries, [], report.label);
-      if (!["legal", "aviso-de-privacidad"].includes(report.label)) {
+      if (accessOnly) {
+        assert(report.text && report.widths.length === 2, `${report.label} debe mostrar contenido en ambos anchos`);
+      } else if (!["legal", "aviso-de-privacidad"].includes(report.label)) {
         assert(report.text && report.widths.length === 5, `${report.label} debe renderizar los cinco anchos`);
       }
-      for (const row of [...report.widths, ...report.states]) assertFits(report.label, row);
+      if (!accessOnly) for (const row of [...report.widths, ...report.states]) assertFits(report.label, row);
     }
   }
 } finally {

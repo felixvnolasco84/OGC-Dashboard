@@ -299,7 +299,7 @@ const onlineApplication = (
                   </ProtectedRoute>
                 } />
                 <Route path="/proyecto/:proyectoId/contratos/:contratoId" element={
-                  <ProtectedRoute requiredRole="viewer">
+                  <ProtectedRoute {...projectModuleRoles.contratos}>
                     <ContratoDetailPage />
                   </ProtectedRoute>
                 } />

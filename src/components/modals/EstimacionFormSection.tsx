@@ -92,8 +92,12 @@ export function EstimacionFormSection({
   savedContrato,
   savedPartidaNombre,
   linkedPayments,
+  canOpenContract,
+  canManageContracts,
 }: {
   isViewMode: boolean;
+  canOpenContract: boolean;
+  canManageContracts: boolean;
   isEditMode?: boolean;
   editingEstimacion?: {
     tipo: EstimacionTipo;
@@ -210,7 +214,7 @@ export function EstimacionFormSection({
               <Badge variant="outline" className="rounded-none capitalize text-xs">
                 {savedEstimacion.tipo}
               </Badge>
-              {savedContrato && (
+              {savedContrato && canOpenContract && (
                 <Button asChild variant="outline" size="sm" className="h-8 rounded-none text-xs">
                   <Link
                     to={appRoutes.contrato(proyectoId, savedContrato._id)}
@@ -463,27 +467,17 @@ export function EstimacionFormSection({
 
       {contracts.filter((c) => c.partida_id && (c.monto ?? 0) > 0).length === 0 && (
         <div className="border border-warning-border bg-warning-muted p-3 text-xs text-warning">
-          No hay contratos formalizados con partida y monto en este proyecto. Registra o edita un contrato primero en{" "}
-          <Link
-            to={appRoutes.control(proyectoId, { autorizaciones: "presupuestos" })}
-            className="underline font-medium"
-          >
-            Presupuestos y contratos
-          </Link>
-          .
+          No hay contratos formalizados con partida y monto en este proyecto. {canManageContracts ? (
+            <>Registra o edita un contrato primero en{" "}<Link to={appRoutes.control(proyectoId, { autorizaciones: "presupuestos" })} className="underline font-medium">Presupuestos y contratos</Link>.</>
+          ) : "Solicita al administrador que formalice el contrato."}
         </div>
       )}
 
       {selectedContractUnformalized && (
         <div className="border border-danger-border bg-danger-muted p-3 text-xs text-danger">
-          Este contrato aún no tiene partida o monto sin IVA formalizado. Edítalo primero en{" "}
-          <Link
-            to={appRoutes.control(proyectoId, { autorizaciones: "presupuestos" })}
-            className="underline font-medium"
-          >
-            Presupuestos y contratos
-          </Link>
-          .
+          Este contrato aún no tiene partida o monto sin IVA formalizado. {canManageContracts ? (
+            <>Edítalo primero en{" "}<Link to={appRoutes.control(proyectoId, { autorizaciones: "presupuestos" })} className="underline font-medium">Presupuestos y contratos</Link>.</>
+          ) : "Solicita al administrador que complete sus datos."}
         </div>
       )}
 

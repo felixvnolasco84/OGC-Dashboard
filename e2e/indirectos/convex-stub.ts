@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
+import { createEmptyMonthlySummary } from "../../convex/domains/desarrollos/pnlSummary";
 import { deriveFeeConcepts, feeChargesForPayment, calculateFeeConceptPayments, type FeeConceptInput, type FeeConceptConfig, type FeeConceptPartida } from "../../convex/feeConceptRules";
 
 type FixtureProject = { _id: string; nombre: string; descripcion: string; status: string; honorarios_porcentaje: number; honorarios_monto: number;
@@ -183,7 +184,7 @@ Object.assign(window, {
   pnlFixtureQueries: reportQueries,
   pnlFixtureQueryArgs: reportQueryArgs,
   pnlFixtureLedgerQueries: ledgerQueries,
-  feeFixtureChange: (change: { project?: Record<string, unknown>; approvedWork?: number; gcOriginal?: number; paymentBase?: number; previewFailure?: boolean; mutationFailure?: boolean; delayedMutation?: boolean; reportLoading?: "pnl" | "profitability" | null }) => {
+  feeFixtureChange: (change: { project?: Record<string, unknown>; approvedWork?: number; gcOriginal?: number; paymentBase?: number; previewFailure?: boolean; mutationFailure?: boolean; delayedMutation?: boolean; reportLoading?: "pnl" | "pnlProject" | "profitability" | "ledgerError" | null }) => {
     Object.assign(project, change.project || {});
     if (change.paymentBase !== undefined) paymentBase = change.paymentBase;
     if (change.approvedWork !== undefined) partidas[0].presupuesto_aprobado = change.approvedWork;
@@ -261,6 +262,7 @@ function queryResult(name: string, args?: unknown): unknown {
   ] : [];
   if (name === "users:getCurrentUser") return { role: "admin" };
   if (name === "currency_helpers:getProjectDefaultCurrency") return { defaultCurrency: "MXN" };
+  if (name === "subcontratistas:getContractsSummaryByProyecto") return { contracts: [], partidaContractTotals: {} };
   if (name === "pagos:getPaymentsByDateRange") {
     const p = project;
     if (!p.fee_concepts?.length) return { paymentsByPartida: { work: 100000 }, indirectos: 10000 };
@@ -270,23 +272,63 @@ function queryResult(name: string, args?: unknown): unknown {
       honorarios: result.concepts.find(c => c.concepto === "honorarios")?.monto ?? p.honorarios_monto,
       indirectos: result.concepts.filter(c => c.concepto !== "honorarios").reduce((sum,c) => sum + c.monto, 0) };
   }
-  if (name === "desarrollos:getPnlSummary") {
+  if (name === "desarrollos:getPnlSummaryScope" || name === "desarrollos:getPnlProjectSummary") {
     reportQueries.push(name);
     reportQueryArgs.push({ name, args });
-    return reportLoading === "pnl" ? undefined : rowTotalsScenario ? rowTotalsPnl : importedCostsScenario ? importedCostsPnl : profitabilityFixes ? { ...pnl, structureGroups: undefined } : pnl;
+    const params = args as { projectId?: string; periodYear: number; cutoffMonth: number; usdToMxn: number; eurToMxn: number; locationKey?: string; accumulated?: boolean };
+    if (params.accumulated ? reportLoading === "profitability" : reportLoading === "pnl" || (reportLoading === "pnlProject" && name === "desarrollos:getPnlProjectSummary")) return undefined;
+    const report = rowTotalsScenario ? rowTotalsPnl : importedCostsScenario ? importedCostsPnl : pnl;
+    if (name === "desarrollos:getPnlSummaryScope") {
+      const emptyMovements = { honorarios: 0, indirectos: 0, indirectosLegacyCosto: 0, costosEstructura: 0,
+        structureBreakdown: {}, monthly: {}, informativeBreakdown: { siroc: 0, ivaRetenciones: 0 }, hasIncomeMovements: false, hasStructureMovements: false };
+      const corporateMovements = params.accumulated && profitabilityFixes
+        ? { ...emptyMovements, costosEstructura: 12000, structureBreakdown: { nomina: 12000 }, hasStructureMovements: true }
+        : emptyMovements;
+      return {
+        projectIds: params.accumulated && profitabilityFixes ? ["project", "second-project"] : [params.locationKey === "Ciudad de México" ? "other-project" : "project"],
+        allMovementSummary: corporateMovements,
+        companyOnlyMovementSummary: corporateMovements,
+        period: { year: params.periodYear, cutoffMonth: params.cutoffMonth, currentMonthKey: `${params.periodYear}-${params.cutoffMonth}` },
+        currency: { display: "MXN", rates: { USD: params.usdToMxn, EUR: params.eurToMxn } },
+        generatedAt: Date.now(),
+      };
+    }
+    return {
+      id: params.projectId, nombre: project.nombre, status: project.status,
+      ...report.totals, costosDirectosObra: 0, margenBruto: report.totals.ingresosOgc - report.totals.costosEstructuraOgc,
+      monthlyOgcMovements: Object.fromEntries(Object.entries(report.monthlyOgcMovements).map(([key, value]) => [key, { ...createEmptyMonthlySummary(), ...value }])),
+    };
   }
-  if (name === "desarrollos:getProfitabilitySummary") {
+  if (name === "desarrollos:getProfitabilityProjectSummary") {
     reportQueries.push(name);
     reportQueryArgs.push({ name, args });
-    return reportLoading === "profitability" ? undefined : profitabilityFixes ? correctedProfitability : profitability;
+    if (reportLoading === "profitability") return undefined;
+    const id = (args as { projectId: string }).projectId;
+    const item = (profitabilityFixes ? correctedProfitability : profitability).projects.find(entry => entry.id === id) ?? profitability.projects[0];
+    return { ...item, id, costosEstructuraOgc: item.costosOgc, costosEstructuraMasIndirectos: item.costosOgc, ebitda: item.margen,
+      structureBreakdown: [{ ...structureBreakdown[0], amount: item.costosOgc }],
+      monthlyOgcMovements: Object.fromEntries(Object.entries(monthlyOgcMovements).map(([key, value]) => [key, { ...createEmptyMonthlySummary(), ...value }])) };
   }
-  if (name === "desarrollos:getControlSummary") {
+  if (name === "desarrollos:getControlSummaryScope" || name === "desarrollos:getControlProjectSummary") {
     reportQueries.push(name);
     reportQueryArgs.push({ name, args });
-    return reportLoading === "control" ? undefined : controlSummary;
+    if (reportLoading === "control") return undefined;
+    if (name === "desarrollos:getControlSummaryScope") return ["project"];
+    return {
+      projectCount: controlSummary.projectCount, ...controlSummary.budget,
+      totalApprovedBudgetForEvm: controlSummary.earnedValue.approvedBudget,
+      totalActualCostForEvm: controlSummary.earnedValue.actualCost,
+      totalEarnedValue: controlSummary.earnedValue.earnedValue,
+      sumPhysicalProgressPercent: controlSummary.earnedValue.physicalProgressPercent,
+      dailyActualDeltas: controlSummary.progressChartData.map(({ date, gastoTotal }, index, series) => [date, gastoTotal - (series[index - 1]?.gastoTotal ?? 0)]),
+      dailyProjectedDeltas: controlSummary.projectedSeries.map(({ date, amount }, index, series) => [date, amount - (series[index - 1]?.amount ?? 0)]),
+      varianceByPartida: controlSummary.topVariancePartidas.map(entry => [entry.id, entry]),
+      programProjects: controlSummary.programaGeneral.projects,
+    };
   }
   if (name === "ogc_movimientos:getAll") {
     ledgerQueries.push(name);
+    if (reportLoading === "ledgerError") return new Error("Tiempo de ejecución simulado");
     if (reportLoading === "ledger") return undefined;
     if (toolsScenario) return [
       { _id: "cabos", proyecto: "project", tipo: "ingreso", categoria: "HONORARIOS", factura_referencia: "CAB-001", descripcion: "Movimiento Cabos de prueba", monto: 100, fecha: "01/10/2026", moneda: "MXN", created_by_name: "Prueba", created_at: 1 },
@@ -307,6 +349,13 @@ export function useQuery(query: Parameters<typeof getFunctionName>[0], args?: un
   const key = JSON.stringify(args);
   const name = getFunctionName(query);
   return useMemo(() => ({ revision: current, value: queryResult(name, key === undefined ? undefined : JSON.parse(key)) }), [name, key, current]).value;
+}
+export function useQueries(requests: Record<string, { query: Parameters<typeof getFunctionName>[0]; args: unknown }>) {
+  const current = useSyncExternalStore(subscribe, snapshot);
+  const key = JSON.stringify(Object.entries(requests).map(([id, request]) => [id, getFunctionName(request.query), request.args]));
+  return useMemo(() => ({ revision: current, values: Object.fromEntries(
+    (JSON.parse(key) as [string, string, unknown][]).map(([id, name, args]) => [id, queryResult(name, args)]),
+  ) }), [key, current]).values;
 }
 export function useConvex() {
   return { query: async (query: Parameters<typeof getFunctionName>[0], args?: unknown) => queryResult(getFunctionName(query), args) };

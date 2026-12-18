@@ -34,6 +34,8 @@ import {
 } from "../../ogcClassificationRules";
 import { NO_PROJECT_LOCATION, matchesProjectLocation } from "../../../src/lib/project-locations";
 import { mapReadBatches } from "../../queryReads";
+import { OGC_STRUCTURE_COST_GROUPS, addMonthlyAmount, emptyStructureBreakdownMap, mergeMonthlySummaries, type MonthlyOgcMovementSummary } from "./pnlSummary";
+export { getMonthlyStructureTotal } from "./pnlSummary";
 
 export const normalizeReportLabel = (value?: string) => {
     return (value || "")
@@ -59,23 +61,6 @@ export const INDIRECTOS_LABELS = [
     "viatico",
 ];
 
-export const STRUCTURE_COST_GROUPS = [
-    { key: "nomina", label: "NÓMINA", labels: ["nomina", "residente", "residentes", "sueldos"] },
-    { key: "transporte", label: "TRANSPORTE", labels: ["transporte"] },
-    { key: "impuestos", label: "IMPUESTOS", labels: ["impuestos", "imss", "isn", "infonavit", "cargas sociales"] },
-    { key: "renta", label: "RENTA", labels: ["renta"] },
-];
-
-export const OGC_STRUCTURE_COST_GROUPS = [
-    ...STRUCTURE_COST_GROUPS.filter(() => false),
-    { key: "indirectos_reales", label: "COSTOS REALES DE INDIRECTOS", labels: ["indirectos", "indirecto"] },
-    { key: "nomina", label: "NOMINA", labels: ["nomina", "residente", "residentes", "sueldos"] },
-    { key: "cargas_sociales", label: "CARGAS SOCIALES ADMN (IMSS, ISN, INFONAVIT)", labels: ["impuestos", "imss", "isn", "infonavit", "cargas sociales"] },
-    { key: "transporte", label: "TRANSPORTE", labels: ["transporte"] },
-    { key: "renta", label: "RENTA", labels: ["renta"] },
-    { key: "otros", label: "OTROS", labels: ["otros", "administracion", "administrativo"] },
-];
-
 export type OgcMovement = Doc<"ogc_movimientos">;
 
 export type PnlQueryArgs = {
@@ -97,18 +82,6 @@ export type PnlPeriod = {
 export type ExchangeRates = {
     USD: number;
     EUR: number;
-};
-
-export type MonthlyOgcMovementSummary = {
-    honorarios: number;
-    indirectos: number;
-    indirectosLegacyCosto: number;
-    costosDirectosObra: number;
-    baseHonorarios: number;
-    baseIndirectos: number;
-    indirectosAutomaticos: number;
-    structureBreakdown: Record<string, number>;
-    informativeBreakdown: { siroc: number; ivaRetenciones: number };
 };
 
 export const toFiniteNumber = (value: unknown) => {
@@ -229,68 +202,17 @@ export const isDateOnOrBeforeCutoff = (date: Date | null, period: PnlPeriod) => 
     return date.getTime() <= period.end.getTime();
 };
 
-export const emptyStructureBreakdownMap = () => {
-    return OGC_STRUCTURE_COST_GROUPS.reduce((acc, group) => {
-        acc[group.key] = 0;
-        return acc;
-    }, {} as Record<string, number>);
-};
-
-export const createEmptyMonthlySummary = (): MonthlyOgcMovementSummary => ({
-    honorarios: 0,
-    indirectos: 0,
-    indirectosLegacyCosto: 0,
-    costosDirectosObra: 0,
-    baseHonorarios: 0,
-    baseIndirectos: 0,
-    indirectosAutomaticos: 0,
-    structureBreakdown: emptyStructureBreakdownMap(),
-    informativeBreakdown: { siroc: 0, ivaRetenciones: 0 },
-});
-
-export const addMonthlyAmount = (
-    monthly: Record<string, MonthlyOgcMovementSummary>,
-    monthKey: string | null,
-    updater: (summary: MonthlyOgcMovementSummary) => void
-) => {
-    if (!monthKey) return;
-    monthly[monthKey] = monthly[monthKey] || createEmptyMonthlySummary();
-    updater(monthly[monthKey]);
-};
-
-export const mergeMonthlySummaries = (
-    target: Record<string, MonthlyOgcMovementSummary>,
-    source: Record<string, MonthlyOgcMovementSummary>
-) => {
-    Object.entries(source).forEach(([monthKey, sourceSummary]) => {
-        target[monthKey] = target[monthKey] || createEmptyMonthlySummary();
-        target[monthKey].baseHonorarios += sourceSummary.baseHonorarios;
-        target[monthKey].baseIndirectos += sourceSummary.baseIndirectos;
-        target[monthKey].indirectosAutomaticos += sourceSummary.indirectosAutomaticos;
-        target[monthKey].honorarios += sourceSummary.honorarios;
-        target[monthKey].indirectos += sourceSummary.indirectos;
-        target[monthKey].indirectosLegacyCosto += sourceSummary.indirectosLegacyCosto || 0;
-        target[monthKey].costosDirectosObra += sourceSummary.costosDirectosObra || 0;
-        target[monthKey].informativeBreakdown.siroc += sourceSummary.informativeBreakdown?.siroc || 0;
-        target[monthKey].informativeBreakdown.ivaRetenciones += sourceSummary.informativeBreakdown?.ivaRetenciones || 0;
-        Object.entries(sourceSummary.structureBreakdown || {}).forEach(([key, amount]) => {
-            target[monthKey].structureBreakdown[key] = (target[monthKey].structureBreakdown[key] || 0) + amount;
-        });
-    });
-};
-
-export const getMonthlyStructureTotal = (summary?: MonthlyOgcMovementSummary) => {
-    if (!summary) return 0;
-    return Object.values(summary.structureBreakdown || {}).reduce((sum, amount) => sum + (amount || 0), 0);
-};
-
-export const getAccessibleOgcMovements = async (ctx: QueryCtx, proyectos: Doc<"desarrollos">[]) => {
+export const getAccessibleOgcMovements = async (ctx: QueryCtx, proyectos: Doc<"desarrollos">[], projectsOnly = false) => {
     const user = await getCurrentUserOrThrow(ctx);
     const organizationId = getScopedOrganizationId(user);
+    const globalAdmin = hasGlobalAdminAccess(user);
     const projectIds = new Set(proyectos.map((proyecto) => proyecto._id as string));
 
     let movements: Doc<"ogc_movimientos">[];
-    if (hasGlobalAdminAccess(user)) {
+    if (projectsOnly) {
+        movements = (await mapReadBatches(proyectos, proyecto => ctx.db.query("ogc_movimientos")
+            .withIndex("by_proyecto", q => q.eq("proyecto", proyecto._id)).collect())).flat();
+    } else if (globalAdmin) {
         const [activeMovements, legacyMovements] = await Promise.all([
             ctx.db.query("ogc_movimientos").withIndex("by_status_created", (q) => q.eq("status", "activo")).collect(),
             ctx.db.query("ogc_movimientos").withIndex("by_status_created", (q) => q.eq("status", undefined)).collect(),
@@ -323,8 +245,9 @@ export const getAccessibleOgcMovements = async (ctx: QueryCtx, proyectos: Doc<"d
 
     return movements.filter((movement) => {
         if (movement.status && movement.status !== "activo") return false;
+        if (globalAdmin && movement.status !== "activo" && movement.status !== undefined) return false;
         if (isDispHonorarios(movement)) return false;
-        if (hasGlobalAdminAccess(user)) return true;
+        if (globalAdmin) return true;
         if (!movement.proyecto) return movement.organization_id === organizationId;
         if (movement.organization_id && movement.organization_id !== organizationId) return false;
         return projectIds.has(movement.proyecto as string);
@@ -538,15 +461,11 @@ export const loadProjectPaymentRecords = async (
     period: PnlPeriod,
     includeAllPayments = false,
 ): Promise<ProjectPaymentRecords> => {
-    const [metrics, partidas, transactions] = await Promise.all([
+    const [metrics, transactions] = await Promise.all([
         ctx.db
             .query("meticas_presupuesto")
             .withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto._id))
             .first(),
-        ctx.db
-            .query("partidas")
-            .withIndex("by_proyecto_nivel_nombre", (q) => q.eq("proyecto", proyecto._id))
-            .collect(),
         ctx.db
             .query("transacciones")
             .withIndex("by_proyecto", (q) => q.eq("proyecto", proyecto._id))
@@ -554,15 +473,17 @@ export const loadProjectPaymentRecords = async (
     ]);
 
     // WIP budget costs need lifetime payments; report charges follow their scope.
-    const paymentTransactions = includeAllPayments
-        ? transactions
-        : transactions.filter(t => isDateWithinPeriod(parseReportDate(t.fecha), period));
-    const pagos = (await mapReadBatches(
-        paymentTransactions,
-        (t): Promise<Doc<"pagos">[]> =>
-            ctx.db.query("pagos").withIndex("by_transaccion", q => q.eq("transaccion_id", t._id)).collect(),
-    )).flat();
-    return { metrics, partidas, transactions, pagos };
+    const paymentTransactions = transactions.filter(t => t.status === "Pagado" &&
+        (includeAllPayments || isDateWithinPeriod(parseReportDate(t.fecha), period)));
+    const [partidas, paymentGroups] = await Promise.all([
+        // Projects without payments in the period can have large unused budgets.
+        includeAllPayments || paymentTransactions.length || proyecto.fee_concepts?.length
+            ? ctx.db.query("partidas").withIndex("by_proyecto_nivel_nombre", q => q.eq("proyecto", proyecto._id)).collect()
+            : [],
+        mapReadBatches(paymentTransactions, t => ctx.db.query("pagos")
+            .withIndex("by_transaccion", q => q.eq("transaccion_id", t._id)).collect()),
+    ]);
+    return { metrics, partidas, transactions, pagos: paymentGroups.flat() };
 };
 
 export const summarizeProjectPaymentRecords = (
@@ -578,9 +499,11 @@ export const summarizeProjectPaymentRecords = (
     }
     const { partidas, transactions, metrics } = records;
     const concepts = currentFeeConcepts(proyecto.fee_concepts, partidas);
-    const feeSource = createFeeSourceLookup(concepts, partidas);
+    const feeSource = concepts.length ? createFeeSourceLookup(concepts, partidas) : () => undefined;
     const partidasById = new Map(partidas.map((partida) => [partida._id as string, partida]));
-    const excludedPartidaIds = getFeeExcludedPartidaIds(partidas, proyecto.excluded_partidas_honorarios);
+    const excludedPartidaIds = proyecto.excluded_partidas_honorarios?.length
+        ? getFeeExcludedPartidaIds(partidas, proyecto.excluded_partidas_honorarios)
+        : new Set<string>();
 
     // P&L and profitability always use the percentage, independently of the budget mode.
     const honorariosRate = Math.max(toFiniteNumber(proyecto.honorarios_porcentaje), 0) / 100;
@@ -597,14 +520,15 @@ export const summarizeProjectPaymentRecords = (
         monthly: {} as Record<string, MonthlyOgcMovementSummary>,
     };
 
-    const periodTransactions = transactions.filter((transaction) => {
-        return isDateWithinPeriod(parseReportDate(transaction.fecha), period);
-    });
-
-    for (const transaction of periodTransactions) {
+    for (const transaction of transactions) {
+        if (transaction.status !== "Pagado") continue;
         const parsedDate = parseReportDate(transaction.fecha);
+        if (!isDateWithinPeriod(parsedDate, period)) continue;
         const monthKey = parsedDate ? `${parsedDate.getFullYear()}-${parsedDate.getMonth() + 1}` : null;
         const pagos = pagosByTransaction.get(String(transaction._id)) || [];
+        if (!pagos.length) continue;
+        const automaticIndirectos = isAutomaticIndirectos(proyecto, transaction.fecha);
+        const configuredHonorarios = proyecto.fee_concepts?.find(c => c.concepto === "honorarios" && isActiveFeeConcept(c, transaction.fecha));
 
         for (const pago of pagos) {
             const partida = partidasById.get(pago.partida_id as string);
@@ -614,11 +538,9 @@ export const summarizeProjectPaymentRecords = (
 
             const isHonorariosPayment = isHonorariosPartida(partida);
 
-            if (transaction.status !== "Pagado") continue;
             summary.totalPagado += amount;
 
             const configuredCharges = feeChargesAtRate(concepts, transaction.fecha, amount);
-            const configuredHonorarios = proyecto.fee_concepts?.find(c => c.concepto === "honorarios" && isActiveFeeConcept(c, transaction.fecha));
             for (const charge of configuredCharges) {
                 if (charge.config.concepto === "honorarios") {
                     summary.honorarios += charge.monto; summary.baseHonorarios += charge.base;
@@ -633,7 +555,7 @@ export const summarizeProjectPaymentRecords = (
                     summary.baseHonorarios += amount;
                     addMonthlyAmount(summary.monthly, monthKey, monthly => { monthly.baseHonorarios += amount; });
                 }
-                if (isAutomaticIndirectos(proyecto, transaction.fecha)) {
+                if (automaticIndirectos) {
                     summary.baseIndirectos += amount;
                     const charge = indirectosCharge(amount, proyecto);
                     summary.indirectosAutomaticos += charge;
@@ -652,7 +574,7 @@ export const summarizeProjectPaymentRecords = (
             }
 
             if (isIndirectosPartida(partida)) {
-                if (isAutomaticIndirectos(proyecto, transaction.fecha)) continue;
+                if (automaticIndirectos) continue;
                 summary.indirectos += amount;
                 summary.indirectosLegacyCosto += amount;
                 addMonthlyAmount(summary.monthly, monthKey, (monthlySummary) => {
@@ -808,8 +730,8 @@ export const getPnlLocationProjects = async (ctx: QueryCtx, locationKey?: string
 };
 
 export const getPnlLocationScope = async (ctx: QueryCtx, locationKey?: string) => {
-    const { accessibleProjects, projects } = await getPnlLocationProjects(ctx, locationKey);
-    const accessibleMovements = await getAccessibleOgcMovements(ctx, accessibleProjects);
+    const { projects } = await getPnlLocationProjects(ctx, locationKey);
+    const accessibleMovements = await getAccessibleOgcMovements(ctx, projects);
 
     if (!locationKey) {
         return { projects, ogcMovements: accessibleMovements };

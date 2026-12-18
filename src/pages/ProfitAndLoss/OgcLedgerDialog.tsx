@@ -43,12 +43,14 @@ import { SettingField } from "./PnlSettingsDialog";
 
 export function OgcLedgerDialog({
   movements: loadedMovements,
+  loadFailed,
   proyectos,
   open,
   onOpenChange,
   onCloseAutoFocus,
 }: {
   movements: OgcLedgerMovement[] | undefined;
+  loadFailed: boolean;
   proyectos: DesarrolloOption[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -59,6 +61,7 @@ export function OgcLedgerDialog({
       {open && (
         <OgcLedgerDialogContent
           movements={loadedMovements}
+          loadFailed={loadFailed}
           proyectos={proyectos}
           onCloseAutoFocus={onCloseAutoFocus}
         />
@@ -69,10 +72,12 @@ export function OgcLedgerDialog({
 
 function OgcLedgerDialogContent({
   movements: loadedMovements,
+  loadFailed,
   proyectos,
   onCloseAutoFocus,
 }: {
   movements: OgcLedgerMovement[] | undefined;
+  loadFailed: boolean;
   proyectos: DesarrolloOption[];
   onCloseAutoFocus: (event: Event) => void;
 }) {
@@ -324,7 +329,11 @@ function OgcLedgerDialogContent({
           </DialogDescription>
         </DialogHeader>
 
-        {loadedMovements === undefined ? (
+        {loadFailed ? (
+          <p role="alert" className="py-10 text-center text-sm text-muted-foreground">
+            No se pudieron cargar los movimientos OGC. Cierra y vuelve a abrir la ventana para reintentar.
+          </p>
+        ) : loadedMovements === undefined ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             Cargando datos...
           </p>

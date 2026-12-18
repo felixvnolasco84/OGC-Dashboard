@@ -263,7 +263,7 @@ describe("atomic labor imports with multiple weeks", () => {
     expect(await f.snapshot()).toEqual(before);
   });
 
-  it("retains manual honorarios and calculates indirectos only after their starting date", async () => {
+  it("retains manual honorarios and calculates indirectos across the complete history", async () => {
     const f = await fixture();
     await f.test.run(ctx => ctx.db.patch(f.ids.project, { honorarios_modo: "transacciones",
       indirectos_porcentaje: 5, indirectos_fecha_inicio: "2026-10-01" }));
@@ -271,8 +271,8 @@ describe("atomic labor imports with multiple weeks", () => {
     const state = await f.snapshot();
     expect(state.desarrollos[0].honorarios_monto).toBe(0);
     expect(state.partidas.find(item => item._id === f.ids.fee).pagado).toBe(0);
-    // Only the last two cuts (25 concepts of 100) fall in October: 2500 * 5%.
-    expect(state.meticas_presupuesto[0].gasto_total).toBe(6225);
+    // All 6,100 of imported payments contribute 5%, including the prior cuts.
+    expect(state.meticas_presupuesto[0].gasto_total).toBe(6405);
   });
 
   it("updates configured fee concepts together with the imported payments", async () => {

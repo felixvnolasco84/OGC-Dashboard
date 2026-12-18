@@ -35,6 +35,23 @@ async function fixture() {
 }
 
 describe("company boundaries", () => {
+  it("rejects malformed, deleted and cross-company project links before loading a module", async () => {
+    const { t, a, other } = await fixture();
+    const [project, sale] = await t.run(ctx => Promise.all([
+      ctx.db.insert("desarrollos", { workspace_id: "org_a", organization_id: "org_a", nombre: "Obra", descripcion: "", image: "" }),
+      ctx.db.insert("sales_projects", { workspace_id: "org_a", organization_id: "org_a", nombre: "Venta", descripcion: "", image: "" }),
+    ]));
+    expect(await a.query(api.users.hasAccessToDesarrollo, { desarrolloId: project })).toBe(true);
+    expect(await a.query(api.users.hasAccessToSalesProject, { salesProyectoId: sale })).toBe(true);
+    expect(await a.query(api.users.hasAccessToDesarrollo, { desarrolloId: "invalid" })).toBe(false);
+    expect(await a.query(api.users.hasAccessToSalesProject, { salesProyectoId: project })).toBe(false);
+    expect(await other.query(api.users.hasAccessToDesarrollo, { desarrolloId: project })).toBe(false);
+    expect(await other.query(api.users.hasAccessToSalesProject, { salesProyectoId: sale })).toBe(false);
+    await t.run(async ctx => { await ctx.db.delete(project); await ctx.db.delete(sale); });
+    expect(await a.query(api.users.hasAccessToDesarrollo, { desarrolloId: project })).toBe(false);
+    expect(await a.query(api.users.hasAccessToSalesProject, { salesProyectoId: sale })).toBe(false);
+  });
+
   it("resolves one Clerk account to different company roles and rejects stale tokens after revocation", async () => {
     const { t, a, b, records } = await fixture();
     expect(await a.query(api.users.getCurrentUser)).toMatchObject({ _id: records.admin, role: "admin" });

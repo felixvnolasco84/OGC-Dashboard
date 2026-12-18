@@ -57,7 +57,7 @@ const SeeSalesTransactionsDetailsModal = lazyWithPreload(() => import("../modals
 const AddSalePaymentModal = lazyWithPreload(() => import("../modals/add-sale-payment-modal"));
 const BitacoraModal = lazyWithPreload(() => import("../Bitacora/BitacoraModal"));
 
-type ModalOpenStore = <T>(selector: (state: { isOpen: boolean }) => T) => T;
+type ModalOpenStore = <T>(selector: (state: { isOpen: boolean; onClose: () => void }) => T) => T;
 
 const StoreDeferredModal = memo(function StoreDeferredModal({
   useStore,
@@ -67,6 +67,7 @@ const StoreDeferredModal = memo(function StoreDeferredModal({
   Component: ComponentType;
 }) {
   const open = useStore((state) => state.isOpen);
+  const close = useStore((state) => state.onClose);
   const [visited, setVisited] = useState(false);
 
   useEffect(() => {
@@ -75,9 +76,11 @@ const StoreDeferredModal = memo(function StoreDeferredModal({
 
   // Once opened, retain local form state and the original close/reset effects.
   return open || visited ? (
-    <Suspense fallback={null}>
-      <Component />
-    </Suspense>
+    <ModalErrorBoundary active={open} onClose={() => { close(); setVisited(false); }}>
+      <Suspense fallback={null}>
+        <Component />
+      </Suspense>
+    </ModalErrorBoundary>
   ) : null;
 });
 

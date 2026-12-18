@@ -50,6 +50,7 @@ import type * as domains_desarrollos_controlSummaryQuery from "../domains/desarr
 import type * as domains_desarrollos_mutations from "../domains/desarrollos/mutations.js";
 import type * as domains_desarrollos_pnlHelpers from "../domains/desarrollos/pnlHelpers.js";
 import type * as domains_desarrollos_pnlQueries from "../domains/desarrollos/pnlQueries.js";
+import type * as domains_desarrollos_pnlSummary from "../domains/desarrollos/pnlSummary.js";
 import type * as domains_endpointDef from "../domains/endpointDef.js";
 import type * as domains_ogc_helpers from "../domains/ogc/helpers.js";
 import type * as domains_ogc_imports from "../domains/ogc/imports.js";
@@ -270,6 +271,7 @@ declare const fullApi: ApiFromModules<{
   "domains/desarrollos/mutations": typeof domains_desarrollos_mutations;
   "domains/desarrollos/pnlHelpers": typeof domains_desarrollos_pnlHelpers;
   "domains/desarrollos/pnlQueries": typeof domains_desarrollos_pnlQueries;
+  "domains/desarrollos/pnlSummary": typeof domains_desarrollos_pnlSummary;
   "domains/endpointDef": typeof domains_endpointDef;
   "domains/ogc/helpers": typeof domains_ogc_helpers;
   "domains/ogc/imports": typeof domains_ogc_imports;

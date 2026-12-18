@@ -126,6 +126,9 @@ export default function ContratoDetailPage() {
   }>({ open: false, items: [], index: 0 });
 
   const isAdmin = currentUser?.role === "admin";
+  const isContractor = currentUser?.role === "contratista";
+  const returnPath = isContractor ? appRoutes.requisiciones(proyectoId!) : appRoutes.control(proyectoId!, { autorizaciones: "presupuestos" });
+  const returnLabel = isContractor ? "Requisiciones" : "Presupuestos y contratos";
   const isReviewUser = currentUser?.role === "admin" || currentUser?.role === "finance";
   const canCreateEstimacion =
     currentUser?.role === "admin" ||
@@ -158,13 +161,13 @@ export default function ContratoDetailPage() {
     );
   }
 
-  if (detail === null) {
+  if (detail === null || detail.contract.proyecto !== proyectoId) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-card p-6 text-center">
         <p className="text-base font-medium text-foreground">No se encontró el contrato</p>
         <Button asChild variant="outline" className="rounded-none">
-          <Link to={appRoutes.control(proyectoId!, { autorizaciones: "presupuestos" })}>
-            Volver a presupuestos y contratos
+          <Link to={returnPath}>
+            Volver a {returnLabel.toLowerCase()}
           </Link>
         </Button>
       </div>
@@ -304,12 +307,12 @@ export default function ContratoDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <Link
-              to={appRoutes.control(proyectoId!, { autorizaciones: "presupuestos" })}
+              to={returnPath}
               data-viewer-readonly-allow="true"
               className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              {proyecto.nombre} · Presupuestos y contratos
+              {proyecto.nombre} · {returnLabel}
             </Link>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="rounded-none font-mono text-xs">

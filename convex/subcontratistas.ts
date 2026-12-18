@@ -18,7 +18,7 @@ import {
   type ContractDocType,
   type IvaTipo,
 } from "./estimacionRules";
-import { getCurrentUserOrThrow } from "./permissions";
+import { checkDesarrolloAccess, getCurrentUserOrThrow } from "./permissions";
 import { mapReadBatches } from "./queryReads";
 
 const ivaTipoValidator = v.union(v.literal("16"), v.literal("8"), v.literal("exento"));
@@ -127,28 +127,26 @@ export const getContractsSummaryByProyecto = query({
     await assertWorkProjectAccess(ctx, args.proyecto_id);
     const actor = await getCurrentUserOrThrow(ctx);
 
-    const [subs, allOrdenes, allReqs, allTxs, partidasNivel1] = await Promise.all([
-      ctx.db
-        .query("subcontratistas")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
-        .collect(),
+    const subs = await ctx.db.query("subcontratistas")
+      .withIndex("by_proyecto", q => q.eq("proyecto", args.proyecto_id)).collect();
+    if (!subs.length) return { contracts: [], partidaContractTotals: {} };
+
+    const [allOrdenes, reqGroups, txGroups, partidasNivel1] = await Promise.all([
       ctx.db
         .query("contrato_ordenes_cambio")
         .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
         .collect(),
-      ctx.db
-        .query("requisiciones")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
-        .collect(),
-      ctx.db
-        .query("transacciones")
-        .withIndex("by_proyecto", (q) => q.eq("proyecto", args.proyecto_id))
-        .collect(),
+      mapReadBatches(subs, sub => ctx.db.query("requisiciones")
+        .withIndex("by_subcontratista", q => q.eq("subcontratista_id", sub._id)).collect()),
+      mapReadBatches(subs, sub => ctx.db.query("transacciones")
+        .withIndex("by_subcontratista", q => q.eq("subcontratista_id", sub._id)).collect()),
       ctx.db
         .query("partidas")
         .withIndex("by_nivel_proyecto", (q) => q.eq("nivel", 1).eq("proyecto", args.proyecto_id))
         .collect(),
     ]);
+    const allReqs = reqGroups.flat().filter(req => req.proyecto === args.proyecto_id);
+    const allTxs = txGroups.flat().filter(tx => tx.proyecto === args.proyecto_id);
 
     const proveedorIds = Array.from(
       new Set(subs.flatMap((s) => (s.proveedor_id ? [s.proveedor_id] : []))),
@@ -288,12 +286,13 @@ export const getContractsSummaryByProyecto = query({
 
 // Master Contract Hub Detail (Carátula Acumulada, Estimaciones, Pagos/Facturas, Órdenes de Cambio, Documentos)
 export const getContractDetail = query({
-  args: { id: v.id("subcontratistas") },
+  args: { id: v.string() },
   handler: async (ctx, args) => {
     const actor = await getCurrentUserOrThrow(ctx);
-    const contract = await ctx.db.get(args.id);
-    if (!contract) return null;
-    await assertWorkProjectAccess(ctx, contract.proyecto);
+    const contractId = ctx.db.normalizeId("subcontratistas", args.id);
+    if (!contractId) return null;
+    const contract = await ctx.db.get(contractId);
+    if (!contract || !(await checkDesarrolloAccess(ctx, contract.proyecto))) return null;
 
     const [urls, proveedor, partida, contratistaGeneral, ordenes, reqs, txs] = await Promise.all([
       resolveContractStorageUrls(ctx, contract),
@@ -302,15 +301,15 @@ export const getContractDetail = query({
       contract.contratista_general_id ? ctx.db.get(contract.contratista_general_id) : null,
       ctx.db
         .query("contrato_ordenes_cambio")
-        .withIndex("by_subcontratista", (q) => q.eq("subcontratista_id", args.id))
+        .withIndex("by_subcontratista", (q) => q.eq("subcontratista_id", contractId))
         .collect(),
       ctx.db
         .query("requisiciones")
-        .withIndex("by_subcontratista", (q) => q.eq("subcontratista_id", args.id))
+        .withIndex("by_subcontratista", (q) => q.eq("subcontratista_id", contractId))
         .collect(),
       ctx.db
         .query("transacciones")
-        .withIndex("by_subcontratista", (q) => q.eq("subcontratista_id", args.id))
+        .withIndex("by_subcontratista", (q) => q.eq("subcontratista_id", contractId))
         .collect(),
     ]);
 

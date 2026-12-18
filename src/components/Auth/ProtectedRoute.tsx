@@ -3,7 +3,6 @@ import { Navigate, useLocation, useParams } from "react-router";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useConvexAuth } from "convex/react";
-import { Id } from "../../../convex/_generated/dataModel";
 import { useOptionalBitacoraRepository } from "@/lib/bitacora-offline/context";
 import { hasRoleAccess, type RequiredRole } from "@/lib/access-roles";
 
@@ -34,13 +33,13 @@ export default function ProtectedRoute({
   // Check access to regular proyectos when applicable
   const hasDesarrolloAccess = useQuery(
     api.users.hasAccessToDesarrollo,
-    proyectoId ? { desarrolloId: proyectoId as Id<"desarrollos"> } : "skip"
+    isAuthenticated && currentUser && proyectoId ? { desarrolloId: proyectoId } : "skip"
   );
 
   // Check access to sales projects when applicable
   const hasSalesProjectAccess = useQuery(
     api.users.hasAccessToSalesProject,
-    salesProyectoId ? { salesProyectoId: salesProyectoId as Id<"sales_projects"> } : "skip"
+    isAuthenticated && currentUser && salesProyectoId ? { salesProyectoId } : "skip"
   );
 
   const isProjectRoute = !!proyectoId || !!salesProyectoId;
@@ -53,7 +52,7 @@ export default function ProtectedRoute({
   if (
     isLoading ||
     (isAuthenticated && currentUser === undefined) ||
-    (isAuthenticated && isProjectRoute && isProjectAccessLoading)
+    (isAuthenticated && currentUser && isProjectRoute && isProjectAccessLoading)
   ) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-card">
@@ -69,6 +68,19 @@ export default function ProtectedRoute({
   if (!isAuthenticated) {
     const query = new URLSearchParams({ returnTo: pathname + search + hash });
     return <Navigate to={redirectTo === "/sign-in" ? `${redirectTo}?${query}` : redirectTo} replace />;
+  }
+
+  if (currentUser === null) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-card">
+        <div className="space-y-4 text-center" role="status">
+          <p className="text-muted-foreground">Preparando tu acceso a la plataforma…</p>
+          <button type="button" className="underline underline-offset-4" onClick={() => window.location.reload()}>
+            Reintentar
+          </button>
+        </div>
+      </div>
+    );
   }
 
   // Redirect if user doesn't have required role

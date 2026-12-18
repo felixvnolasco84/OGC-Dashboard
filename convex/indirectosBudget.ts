@@ -19,7 +19,7 @@ export async function getBudgetIndirectos(
     records?.transactions ?? ctx.db.query("transacciones").withIndex("by_proyecto", q => q.eq("proyecto", project._id)).collect(),
   ]);
   // Keep the transaction index: historical payments may lack proyecto_id.
-  const pagos = records?.pagos ?? (await mapReadBatches(transactions, t => ctx.db.query("pagos")
+  const pagos = records?.pagos ?? (await mapReadBatches(transactions.filter(t => t.status === "Pagado"), t => ctx.db.query("pagos")
     .withIndex("by_transaccion", q => q.eq("transaccion_id", t._id)).collect())).flat();
   const honorariosMontoActual = project.fee_concepts?.some(c => c.concepto === "honorarios")
     ? calculateHonorariosFromRecords({ proyectoId: String(project._id), modo: project.honorarios_modo,

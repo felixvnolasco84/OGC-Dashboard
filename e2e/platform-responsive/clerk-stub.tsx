@@ -4,19 +4,24 @@ export const ClerkProvider = ({ children }: { children: ReactNode }) => children
 export const SignInButton = ({ children }: { children: ReactNode }) => children;
 export const SignUpButton = SignInButton;
 export const UserButton = () => null;
-export const useClerk = () => ({ signOut: async () => {} });
+const clerk = { signOut: async () => {}, setActive: async () => {} };
+export const useClerk = () => clerk;
+const emptyInvitations = { data: [], isLoading: false, isFetching: false, isError: false, hasNextPage: false };
+export const useOrganizationList = () => ({ userInvitations: emptyInvitations });
 
 export function useAuth() {
   const isSignedIn = !/^\/(sign-in|sign-up|accept-invitation)(\/|$)/.test(location.pathname);
-  return { isLoaded: true, isSignedIn, userId: isSignedIn ? "fixture-clerk" : null, getToken: async () => null };
+  return { isLoaded: true, isSignedIn, orgId: isSignedIn ? "audit-org" : null, userId: isSignedIn ? "fixture-clerk" : null, getToken: async () => null };
 }
 
+const fixtureUser = {
+  id: "fixture-clerk", firstName: "Verónica", fullName: "Verónica de prueba",
+  primaryEmailAddress: { emailAddress: "veronica@example.test" },
+  getOrganizationMemberships: async () => ({ data: [{ organization: { id: "audit-org" } }], total_count: 1 }),
+};
 export function useUser() {
   const { isSignedIn } = useAuth();
-  return { isLoaded: true, isSignedIn, user: isSignedIn ? {
-    id: "fixture-clerk", firstName: "Verónica", fullName: "Verónica de prueba",
-    primaryEmailAddress: { emailAddress: "veronica@example.test" },
-  } : null };
+  return { isLoaded: true, isSignedIn, user: isSignedIn ? fixtureUser : null };
 }
 
 export const useSignIn = () => ({ isLoaded: true });

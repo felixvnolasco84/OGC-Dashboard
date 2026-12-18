@@ -7,6 +7,7 @@ import { ConvexError } from "convex/values";
 import { api } from "../../../convex/_generated/api";
 import { useState, useRef, useEffect, useMemo, Fragment } from "react";
 import { DocumentPreviewDialog, type PreviewDocumentItem } from "@/components/documents/DocumentPreviewDialog";
+import { hasRoleAccess, projectModuleRoles } from "@/lib/access-roles";
 import {
   EstimacionFormSection,
   type ContractSummaryOption,
@@ -1021,6 +1022,8 @@ export default function RequisicionModal() {
             {tipo === "estimacion" && context?.projectId ? (
               <EstimacionFormSection
                 isViewMode={isViewMode}
+                canOpenContract={Boolean(currentUser && hasRoleAccess(currentUser.role, projectModuleRoles.contratos))}
+                canManageContracts={currentUser?.role === "admin"}
                 isEditMode={mode === "edit"}
                 editingEstimacion={requisicionData?.estimacion ?? null}
                 proyectoId={context.projectId}

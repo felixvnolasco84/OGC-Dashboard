@@ -8,6 +8,7 @@ interface RouteErrorBoundaryProps {
   children: ReactNode;
   resetKey?: string;
   onNavigateHome?: () => void;
+  fallback?: ReactNode;
 }
 
 interface RouteErrorBoundaryState {
@@ -61,6 +62,7 @@ export class RouteErrorBoundary extends Component<
 
   render() {
     if (this.state.hasError) {
+      if (this.props.fallback !== undefined) return this.props.fallback;
       const errorMessage = this.state.error?.message;
       const needsReload = moduleLoadError.test(errorMessage ?? "");
 

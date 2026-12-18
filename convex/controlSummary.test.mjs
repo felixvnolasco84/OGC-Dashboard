@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getControlSummary } from "./desarrollos";
+import { getControlSummary, getControlSummaryScope, getControlProjectSummary } from "./desarrollos";
+import { buildControlSummary } from "./domains/desarrollos/controlSummary";
 
 const excelSerial = (year, month, day) =>
   (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86_400_000;
@@ -299,6 +300,13 @@ describe("getControlSummary", () => {
       usdToMxn: 20,
       eurToMxn: 22,
     });
+
+    const args = { locationKey: "Los Cabos", usdToMxn: 20, eurToMxn: 22 };
+    const projectIds = await getControlSummaryScope._handler(database(f.tables).ctx, args);
+    expect(projectIds).toEqual(["p-mxn", "p-usd"]);
+    const partials = await Promise.all(projectIds.map(projectId => getControlProjectSummary._handler(database(f.tables).ctx, { ...args, projectId })));
+    expect(buildControlSummary(partials)).toEqual(result);
+    expect(await getControlProjectSummary._handler(database(f.tables).ctx, { ...args, projectId: "p-canceled" })).toBeNull();
 
     expect(result.projectCount).toBe(2);
     expect(result.currency).toBe("MXN");

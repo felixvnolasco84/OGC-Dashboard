@@ -4,10 +4,13 @@ import {
   getAllHandler,
   getAllWithMetricsHandler,
   getPnlSummaryDef,
+  getPnlSummaryScopeDef,
+  getPnlProjectSummaryDef,
   getProfitabilitySummaryDef,
+  getProfitabilityProjectSummaryDef,
   getByIdDef,
 } from "./domains/desarrollos/pnlQueries";
-import { getControlSummaryDef } from "./domains/desarrollos/controlSummaryQuery";
+import { getControlSummaryDef, getControlSummaryScopeDef, getControlProjectSummaryDef } from "./domains/desarrollos/controlSummaryQuery";
 import {
   createDef,
   previewFeeImpactDef,
@@ -24,8 +27,13 @@ export { createBudgetProjectRecord } from "./domains/desarrollos/mutations";
 export const getAll = query(getAllHandler);
 export const getAllWithMetrics = query(getAllWithMetricsHandler);
 export const getPnlSummary = query(getPnlSummaryDef);
+export const getPnlSummaryScope = query(getPnlSummaryScopeDef);
+export const getPnlProjectSummary = query(getPnlProjectSummaryDef);
 export const getProfitabilitySummary = query(getProfitabilitySummaryDef);
+export const getProfitabilityProjectSummary = query(getProfitabilityProjectSummaryDef);
 export const getControlSummary = query(getControlSummaryDef);
+export const getControlSummaryScope = query(getControlSummaryScopeDef);
+export const getControlProjectSummary = query(getControlProjectSummaryDef);
 export const getById = query(getByIdDef);
 export const create = mutation(createDef);
 export const previewFeeImpact = query(previewFeeImpactDef);

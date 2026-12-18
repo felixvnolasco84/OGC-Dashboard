@@ -32,6 +32,7 @@ export const RequisicionesList = forwardRef<
     pendingStatusChange: PendingStatusChange | null;
     activeTab: RequisicionTabKey;
     isReviewUser: boolean;
+    canOpenContract: boolean;
     editedQuantities: Record<string, number>;
     reviewingItemId: string | null;
     actionHandlers: RequisicionActionHandlers;
@@ -59,6 +60,7 @@ export const RequisicionesList = forwardRef<
     pendingStatusChange,
     activeTab,
     isReviewUser,
+    canOpenContract,
     editedQuantities,
     reviewingItemId,
     actionHandlers,
@@ -154,6 +156,7 @@ export const RequisicionesList = forwardRef<
                     isReviewUser &&
                     (activeTab === "por_revisar" || req.tipo === "estimacion")
                   }
+                  canOpenContract={canOpenContract}
                   editedQuantities={isExpanded ? editedQuantities : EMPTY_QUANTITIES}
                   reviewingItemId={isExpanded ? reviewingItemId : null}
                   actionHandlers={actionHandlers}

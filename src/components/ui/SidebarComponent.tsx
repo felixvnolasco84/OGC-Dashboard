@@ -32,6 +32,7 @@ import { SidebarPlanTreeSection } from "./sidebar/SidebarPlanTreeSection";
 import { SidebarProjectSelector } from "./sidebar/SidebarProjectSelector";
 import { SidebarUserCard } from "./sidebar/SidebarUserCard";
 import { WorkspaceSelector, workspaceUiEnabled } from "@/components/Auth/WorkspaceGate";
+import RouteErrorBoundary from "@/components/ui/RouteErrorBoundary";
 
 function AuthenticatedSidebar() {
   const location = useLocation();
@@ -243,31 +244,39 @@ function AuthenticatedSidebar() {
                             <span className="flex items-center justify-between w-full">
                               {item.label}
                               {item.id === "requisiciones" && (
-                                <RequisicionNotificationDot
-                                  proyectoId={currentProject._id}
-                                  userId={currentUser?._id}
-                                  userRole={currentUser?.role}
-                                />
+                                <RouteErrorBoundary fallback={null} resetKey={currentProject._id}>
+                                  <RequisicionNotificationDot
+                                    proyectoId={currentProject._id}
+                                    userId={currentUser?._id}
+                                    userRole={currentUser?.role}
+                                  />
+                                </RouteErrorBoundary>
                               )}
                               {item.id === "rfis" && (
-                                <RfiNotificationDot proyectoId={currentProject._id} />
+                                <RouteErrorBoundary fallback={null} resetKey={currentProject._id}>
+                                  <RfiNotificationDot proyectoId={currentProject._id} />
+                                </RouteErrorBoundary>
                               )}
                             </span>
                           </Link>
                         )}
                       </SidebarMenuButton>
                       {isExpandableDocumentsItem && (
-                        <SidebarDocumentTreeSection
-                          projectId={currentProject._id}
-                          userRole={currentUser?.role}
-                          isVisible={isDocumentsNavigationExpanded}
-                        />
+                        <RouteErrorBoundary fallback={null} resetKey={currentProject._id}>
+                          <SidebarDocumentTreeSection
+                            projectId={currentProject._id}
+                            userRole={currentUser?.role}
+                            isVisible={isDocumentsNavigationExpanded}
+                          />
+                        </RouteErrorBoundary>
                       )}
                       {isExpandablePlansItem && (
-                        <SidebarPlanTreeSection
-                          projectId={currentProject._id}
-                          isVisible={isPlansNavigationExpanded}
-                        />
+                        <RouteErrorBoundary fallback={null} resetKey={currentProject._id}>
+                          <SidebarPlanTreeSection
+                            projectId={currentProject._id}
+                            isVisible={isPlansNavigationExpanded}
+                          />
+                        </RouteErrorBoundary>
                       )}
                     </SidebarMenuItem>
                   );

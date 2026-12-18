@@ -81,10 +81,24 @@ try {
     await page.evaluate(() => window.feeFixtureChange({ reportLoading: null }));
     await expect(page.getByText("No hay movimientos OGC cargados.", { exact: true })).toBeVisible();
 
+    // A failed background ledger subscription must leave the financial report accessible.
+    await page.goto(`${fixtureUrl}?reportLoading=ledgerError`);
+    await expect(page.getByText("Ingresos OGC YTD", { exact: true })).toBeVisible();
+    await openLedger(page);
+    await expect(page.getByRole("alert")).toContainText("No se pudieron cargar los movimientos OGC");
+    await page.evaluate(() => window.feeFixtureChange({ reportLoading: null }));
+    await expect(page.getByText("No hay movimientos OGC cargados.", { exact: true })).toBeVisible();
+
     // A stalled, inactive report must not block the initial monthly report.
     await page.goto(`${fixtureUrl}?reportLoading=profitability`);
     await expect(page.getByText("Ingresos OGC YTD", { exact: true })).toBeVisible();
-    assert.deepEqual(await page.evaluate(() => window.pnlFixtureQueries), ["desarrollos:getPnlSummary"]);
+    assert.deepEqual(await page.evaluate(() => window.pnlFixtureQueries), ["desarrollos:getPnlSummaryScope", "desarrollos:getPnlProjectSummary"]);
+
+    await page.evaluate(() => window.feeFixtureChange({ reportLoading: "pnlProject" }));
+    await expect(page.getByText("Cargando datos...", { exact: true })).toBeVisible();
+    await expect(page.getByText("Ingresos OGC YTD", { exact: true })).toHaveCount(0);
+    await page.evaluate(() => window.feeFixtureChange({ reportLoading: "profitability" }));
+    await expect(page.getByText("Ingresos OGC YTD", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Work in progress", exact: true }).click();
     await expect(page.getByText("Cargando datos...", { exact: true })).toBeVisible();

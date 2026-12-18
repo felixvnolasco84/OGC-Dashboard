@@ -228,10 +228,10 @@ describe("reviewed budget edits with real Convex triggers", () => {
     expect(await f.snapshot()).toEqual(before);
   });
 
-  it("previews indirectos classification changed by a renamed leaf", async () => {
+  it("keeps a renamed leaf in its existing budget root for indirectos", async () => {
     const f = await fixture(); const changes = { sub_partida: "VIÁTICOS" }; const impact = await f.review(f.ids.leaf, changes);
-    expect(impact.project.indirectosAfter.manualesSustituidos).toBe(250);
-    expect(impact.project.after.gasto_total).toBe(532.5);
+    expect(impact.project.indirectosAfter.manualesSustituidos).toBe(0);
+    expect(impact.project.after.gasto_total).toBe(782.5);
     await f.save(f.ids.leaf, changes, impact);
     expect(await f.writer.query(api.meticas_presupuesto.getByProyecto, { proyecto_id: f.ids.project })).toMatchObject(impact.project.after);
   });

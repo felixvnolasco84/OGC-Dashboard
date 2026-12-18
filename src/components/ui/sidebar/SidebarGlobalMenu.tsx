@@ -9,7 +9,9 @@ import {
 } from "@/components/ui/Sidebar";
 import { preloadRoute } from "@/lib/route-preload";
 import { cn } from "@/lib/utils";
+import { hasRoleAccess } from "@/lib/access-roles";
 import { GlobalTareaNotificationDot } from "./SidebarNotificationDots";
+import RouteErrorBoundary from "@/components/ui/RouteErrorBoundary";
 
 const ADMIN_GLOBAL_LINKS = [
   { to: "/pnl", label: "P&L", icon: ChartBar },
@@ -54,7 +56,7 @@ export function SidebarGlobalMenu({
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
-          <SidebarMenuItem>
+          {role && hasRoleAccess(role, { requiredRole: "contratista" }) && <SidebarMenuItem>
             <SidebarMenuButton
               asChild
               tooltip="Tareas"
@@ -73,11 +75,13 @@ export function SidebarGlobalMenu({
                 <ListTodo className="w-4 h-4" />
                 <span className="flex items-center justify-between w-full">
                   Tareas
-                  <GlobalTareaNotificationDot />
+                  <RouteErrorBoundary fallback={null} resetKey={isActive("/tareas") ? "tareas" : "global"}>
+                    <GlobalTareaNotificationDot />
+                  </RouteErrorBoundary>
                 </span>
               </Link>
             </SidebarMenuButton>
-          </SidebarMenuItem>
+          </SidebarMenuItem>}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

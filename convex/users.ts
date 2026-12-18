@@ -7,6 +7,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation } from "./functions";
 import { v } from "convex/values";
 import {
+  checkDesarrolloAccess,
   getScopedOrganizationId,
   hasAdminAccess,
   hasGlobalAdminAccess,
@@ -599,42 +600,18 @@ export const getUserByEmail = query({
 // Helper to check if user has access to a desarrollo
 export const hasAccessToDesarrollo = query({
   args: {
-    desarrolloId: v.id("desarrollos"),
+    desarrolloId: v.string(),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) {
-      return false;
-    }
-
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
-      .first();
-
-    if (!user) {
-      return false;
-    }
-
-    if (hasAdminAccess(user)) {
-      if (hasGlobalAdminAccess(user)) {
-        return true;
-      }
-
-      const desarrollo = await ctx.db.get(args.desarrolloId);
-      return desarrollo?.organization_id === user.organization_id ||
-        user.allowed_desarrollos.includes(args.desarrolloId);
-    }
-
-    // Check if desarrollo is in allowed list
-    return user.allowed_desarrollos.includes(args.desarrolloId);
+    const desarrolloId = ctx.db.normalizeId("desarrollos", args.desarrolloId);
+    return desarrolloId ? checkDesarrolloAccess(ctx, desarrolloId) : false;
   },
 });
 
 // Helper to check if user has access to a sales project
 export const hasAccessToSalesProject = query({
   args: {
-    salesProyectoId: v.id("sales_projects"),
+    salesProyectoId: v.string(),
   },
   handler: async (ctx, args) => {
     const identity = await ctx.auth.getUserIdentity();
@@ -647,23 +624,26 @@ export const hasAccessToSalesProject = query({
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
       .first();
 
-    if (!user) {
+    const salesProyectoId = ctx.db.normalizeId("sales_projects", args.salesProyectoId);
+    if (!user || !salesProyectoId || user.invitation_status === "revoked") {
       return false;
     }
+
+    const salesProject = await ctx.db.get(salesProyectoId);
+    if (!salesProject || salesProject.workspace_id !== user.workspace_id) return false;
 
     if (hasAdminAccess(user)) {
       if (hasGlobalAdminAccess(user)) {
         return true;
       }
 
-      const salesProject = await ctx.db.get(args.salesProyectoId);
-      return salesProject?.organization_id === user.organization_id;
+      return salesProject.organization_id === user.organization_id;
     }
 
     const allowedSales = user.allowed_sales_projects || [];
 
     // Check if sales project is in allowed list
-    return allowedSales.includes(args.salesProyectoId);
+    return allowedSales.includes(salesProyectoId);
   },
 });
 

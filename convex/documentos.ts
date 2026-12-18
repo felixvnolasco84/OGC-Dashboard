@@ -211,15 +211,15 @@ export const getFileManagerMetadata = query({
 export const getSalesFileManagerMetadata = query({
     handler: async (ctx) => {
         const scopes = await getAccessibleScopes(ctx);
-        const [allFolders, allDocuments] = await Promise.all([
-            ctx.db.query("document_folders").collect(),
-            ctx.db.query("documentos").collect(),
+        const [folderGroups, documentGroups] = await Promise.all([
+            mapReadBatches(scopes.salesProjects, project => ctx.db.query("document_folders")
+                .withIndex("by_sales_proyecto", q => q.eq("sales_proyecto", project._id)).collect()),
+            mapReadBatches(scopes.salesProjects, project => ctx.db.query("documentos")
+                .withIndex("by_sales_proyecto", q => q.eq("sales_proyecto", project._id)).collect()),
         ]);
 
-        const folders = allFolders.filter(
-            (folder) => Boolean(folder.sales_proyecto) && scopes.allowedSalesProjectIds.has(folder.sales_proyecto!),
-        );
-        const documentCountsByFolder = allDocuments.reduce<Record<string, number>>((counts, doc) => {
+        const folders = folderGroups.flat().sort((a, b) => a._creationTime - b._creationTime);
+        const documentCountsByFolder = documentGroups.flat().reduce<Record<string, number>>((counts, doc) => {
             if (!doc.sales_proyecto || !scopes.allowedSalesProjectIds.has(doc.sales_proyecto)) return counts;
             const key = doc.folder_id || "root";
             counts[key] = (counts[key] || 0) + 1;

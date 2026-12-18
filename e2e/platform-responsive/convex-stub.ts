@@ -1,11 +1,12 @@
 import { getFunctionName } from "convex/server";
 import { useAuth } from "./clerk-stub";
-import { useQuery as useProfitAndLossQuery } from "../indirectos/convex-stub";
+import { useQuery as useProfitAndLossQuery, useQueries as useProfitAndLossQueries } from "../indirectos/convex-stub";
 import { useQuery as usePlanQuery } from "../plan-viewer/convex-stub";
 import { useQuery as useRfiQuery } from "../rfi/convex-stub";
 import { useQuery as useTaskQuery } from "../task-filters/convex-stub";
 import { useQuery as useRequisitionQuery } from "../requisiciones/convex-stub";
 import { useQuery as useAuthorizationQuery } from "../authorization-documents/convex-stub";
+import { calculateContractSummary } from "../../convex/estimacionRules";
 
 type Query = Parameters<typeof getFunctionName>[0];
 const empty: never[] = [];
@@ -43,6 +44,7 @@ const movement = {
   factura: "FACTURA-DE-PRUEBA-CON-NOMBRE-LARGO", monto_total: 22827501.12,
   fecha: "28/11/2026", status: "Pagado", moneda: "MXN", pagos: empty,
 };
+const transactionPage = { items: [{ ...movement, conceptosCount: 0, lineItemsCount: 0, documentosCount: 0, documentsCount: 0 }], total: 1, matchedAmount: movement.monto_total, page: 1, pageSize: 25, totalPages: 1 };
 const financials = {
   presupuesto_original: 101517413.99, presupuesto_aprobado: 101517413.99,
   pagado: 20784000.15, por_pagar: 80733413.84, por_gastar: 80733413.84,
@@ -82,9 +84,15 @@ const missing = new Set<string>();
 const attemptedWrites = new Set<string>();
 Object.assign(window, { platformResponsiveFixture: { queries, queryArgs, missing, attemptedWrites } });
 
-const filePage = { documents: [document], transacciones: empty, total: 1, totalSize: document.size, page: 1, pageSize: 25, totalPages: 1 };
-const fileMetadata = { folders: empty, projectRootFolderId: null, documentCountsByFolder: {}, proyectos: [project] };
+const filePage = { documents: [document], transacciones: empty, salesTransacciones: empty, documentTypes: [document.type], total: 1, totalSize: document.size, page: 1, pageSize: 25, totalPages: 1 };
+const fileMetadata = { folders: empty, projectRootFolderId: null, documentCountsByFolder: {}, proyectos: [project], salesProjects: [sale] };
+const contract = { _id: "contract", proyecto: "project", nombre: "Contrato de instalaciones", numero_contrato: "CTO-001", tipo_documento: "contrato" as const, partida_id: datedPart._id, monto: 100000, iva_tipo: "16" as const };
+const contractDetail = { contract, partida: datedPart, proveedor: null, contratistaGeneral: null, summary: calculateContractSummary(contract, [], [], []), totalContratadoEnPartida: contract.monto, estimaciones: [], ordenesCambio: [], transacciones: [] };
+const tracking = { estado: "sin_resultados", items: [], siguiente_cursor: null, url: "/requisiciones/seguimiento", filtros_aplicados: {}, por_obra: [], total_requisiciones: 0, revision_reporte: "fixture" };
 const values: Record<string, unknown> = {
+  "workspaces:session": { enabled: true, canCreate: false, active: { name: "OGC", clerkOrganizationId: "audit-org", workspaceId: null }, accessible: true },
+  "workspaces:available": [{ id: "audit-org", name: "OGC" }],
+  "workspaces:companyForProject": params.has("auditDenied") ? null : "audit-org",
   "users:getCurrentUser": user,
   "users:hasAccessToDesarrollo": !params.has("auditDenied"),
   "users:hasAccessToSalesProject": !params.has("auditDenied"),
@@ -101,6 +109,8 @@ const values: Record<string, unknown> = {
   "partida:getByFamily": empty,
   "documentos:getFileManagerMetadata": fileMetadata,
   "documentos:getProjectFileManagerMetadata": fileMetadata,
+  "documentos:getSalesFileManagerMetadata": { ...fileMetadata, proyectos: [] },
+  "documentos:getSalesProjectFileManagerMetadata": { ...fileMetadata, proyectos: [] },
   "documentos:listFileManagerDocuments": filePage,
   "sales_documentos:getAll": [document],
   "sales_documentos:getBySalesProyecto": [document],
@@ -151,7 +161,10 @@ const values: Record<string, unknown> = {
   "proveedores:getAll": [vendor],
   "proveedores:getByProyectoWithStats": [vendor],
   "transacciones:getTotalsByProyecto": null,
-  "transacciones:listTableByProyecto": { page: [movement], isDone: true, continueCursor: "" },
+  "transacciones:listTableByProyecto": transactionPage,
+  "transacciones:listTableGlobal": transactionPage,
+  "sales_transacciones:listTableGlobal": transactionPage,
+  "sales_transacciones:listTableBySalesProyecto": transactionPage,
   "bitacoraOffline:getOfflineBootstrap": {
     user, project, partidas: [datedPart], assignableUsers: [user], latestVersion: 0,
     verifiedAt: 1795906800000, expiresAt: 1796511600000,
@@ -161,6 +174,17 @@ const values: Record<string, unknown> = {
   "requisicion_history:getUnreadSummary": { total: 0 },
   "requisicion_history:getUnreadRequisiciones": {},
   "tareas:getAllUnreadSummary": { total: 0 },
+  "notifications:getUnreadSummary": { total: 0, mentions: 0, byModule: {} },
+  "notifications:getFeed": [],
+  "mentions:getMentionableUsers": [],
+  "rfis:getUnreadSummary": { total: 0 },
+  "planos:getRevisions": [],
+  "subcontratistas:getContractsSummaryByProyecto": { contracts: [], partidaContractTotals: {} },
+  "subcontratistas:getContractDetail": contractDetail,
+  "mcpRequisitions:settings": { status: "no_disponible" },
+  "requisitionTracking:projects": [project],
+  "requisitionTracking:page": tracking,
+  "requisitionTracking:report": tracking,
   "pagos:getPaymentsByDateRange": { paymentsByPartida: {} },
 };
 
@@ -168,6 +192,9 @@ function read(name: string, args?: unknown) {
   if (args === "skip") return undefined;
   queries.add(name);
   queryArgs.set(name, args);
+  if (params.get("auditFailure") === "taskNotifications" && name === "tareas:getAllUnreadSummary") throw new Error("Tiempo de ejecución simulado");
+  if (params.get("auditFailure") === "assistant" && name === "assistant:listConversations") throw new Error("Tiempo de ejecución simulado");
+  if (params.get("auditFailure") === "trackingSummary" && name === "requisitionTracking:report") return new Error("Tiempo de ejecución simulado");
   if (name === "partida:getByFamily" && params.has("auditDashboardData") && (args as { family?: string })?.family === "ACERO") return materialSamples;
   if (Object.hasOwn(values, name)) return values[name];
   missing.add(name);
@@ -176,7 +203,7 @@ function read(name: string, args?: unknown) {
 
 export function useQuery(query: Query, args?: unknown): unknown {
   const name = getFunctionName(query);
-  const isPnl = ["desarrollos:getPnlSummary", "desarrollos:getProfitabilitySummary", "ogc_movimientos:getAll"].includes(name);
+  const isPnl = ["desarrollos:getPnlSummaryScope", "desarrollos:getControlSummaryScope", "ogc_movimientos:getAll"].includes(name);
   const isPlan = name.startsWith("planos:") && /^planos:get(ByProject|FoldersByProject|MentionableUsers|Detail|UnreadMentionCount|MentionNotifications)$/.test(name);
   const isRfi = /^rfis:(getDetail|listByProject|getFormOptions)$/.test(name);
   const isTask = /^tareas:(getAllAccessible|getCatalogs|getOrganizationScopes|getAssignableUsersByProjects|getAssignableUsersForOrganization|getAllNotifications)$/.test(name) || name === "partida:getByProjects";
@@ -208,7 +235,14 @@ export function usePaginatedQuery(query: Query, args?: unknown) {
 }
 
 export function useQueries(requests: Record<string, { query: Query; args: unknown }>) {
-  return Object.fromEntries(Object.entries(requests).map(([key, { query, args }]) => [key, read(getFunctionName(query), args)]));
+  const pnlRequests = Object.fromEntries(Object.entries(requests).filter(([, { query }]) => ["desarrollos:getPnlProjectSummary", "desarrollos:getProfitabilityProjectSummary", "desarrollos:getControlProjectSummary", "ogc_movimientos:getAll"].includes(getFunctionName(query))));
+  const pnl = useProfitAndLossQueries(pnlRequests);
+  for (const { query, args } of Object.values(pnlRequests)) {
+    const name = getFunctionName(query);
+    queries.add(name);
+    queryArgs.set(name, args);
+  }
+  return { ...Object.fromEntries(Object.entries(requests).filter(([key]) => !(key in pnlRequests)).map(([key, { query, args }]) => [key, read(getFunctionName(query), args)])), ...pnl };
 }
 
 export function useConvexAuth() {
@@ -221,7 +255,7 @@ export const AuthLoading = () => null;
 function write(name: string) {
   // The app requests these bookkeeping operations when mounting. Everything
   // else is rejected, including writes triggered by the person running the audit.
-  if (["users:storeUser", "rfis:markAsRead", "planos:markMentionNotificationsRead"].includes(name)) return Promise.resolve({ has_more: false });
+  if (["users:storeUser", "rfis:markAsRead", "planos:markMentionNotificationsRead", "notifications:markEntityRead"].includes(name)) return Promise.resolve({ has_more: false });
   attemptedWrites.add(name);
   return Promise.reject(new Error(`Escritura bloqueada en la auditoría: ${name}`));
 }

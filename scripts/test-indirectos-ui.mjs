@@ -192,11 +192,13 @@ try {
     await expect(page.getByTestId("rate-general_conditions")).toHaveText("0.00%");
     await expect(page.getByTestId("zero-original-general_conditions")).toContainText("su porcentaje y cargo automático serán $0");
     await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-    await page.goto("http://127.0.0.1:4197/e2e/indirectos/preview.html");
+    await page.goto("http://127.0.0.1:4197/e2e/indirectos/preview.html?year=2026&month=10");
     await expect(page.getByText("INDIRECTOS COBRADOS", { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("SALDO DE INDIRECTOS", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    const balanceRows = page.getByRole("row").filter({ hasText: "SALDO DE INDIRECTOS" });
-    await expect(balanceRows.last()).toContainText(width === 1440 ? "3.0k" : "3,000");
+    const balance = width === 390
+      ? page.getByRole("article").filter({ has: page.getByRole("heading", { name: "SALDO DE INDIRECTOS", exact: true }) })
+      : page.getByRole("row").filter({ hasText: "SALDO DE INDIRECTOS" }).getByRole("cell").last();
+    await expect(balance).toContainText("3,000");
     await page.screenshot({ path: `${root}/output/indirectos-ui/pnl-${width}.png`, fullPage: true });
     assert.deepEqual(errors, []);
     await page.close();

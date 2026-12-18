@@ -18,6 +18,7 @@ import { History, Sparkles, WifiOff } from "lucide-react";
 import type { Id } from "../../convex/_generated/dataModel";
 import { OnlineBitacoraRepositoryProvider } from "@/lib/bitacora-offline/context";
 import RouteErrorBoundary from "./ui/RouteErrorBoundary";
+import ModalErrorBoundary from "./ui/ModalErrorBoundary";
 import { PageSkeleton } from "./ui/page-skeleton";
 
 
@@ -134,24 +135,28 @@ function WebsiteLayout() {
           </main>
           <ModalProvider includeBitacora={isBitacoraRoute} />
           {isAdmin && (assistantOpen || assistantMounted) && (
-            <Suspense fallback={null}>
+            <ModalErrorBoundary modalName="Asistente de proyectos" active={assistantOpen} onClose={() => setAssistantOpen(false)}>
+              <Suspense fallback={null}>
               <ProjectAssistantPanel
                 open={assistantOpen}
                 onOpenChange={setAssistantOpen}
                 routeProjectId={routeProjectId}
                 triggerRef={assistantTriggerRef}
               />
-            </Suspense>
+              </Suspense>
+            </ModalErrorBoundary>
           )}
           {canOpenProjectAudit && (auditOpen || auditMounted) && (
-            <Suspense fallback={null}>
+            <ModalErrorBoundary modalName="Auditoría del proyecto" active={auditOpen} onClose={() => setAuditOpen(false)}>
+              <Suspense fallback={null}>
               <ProjectAuditSheet
                 open={auditOpen}
                 onOpenChange={setAuditOpen}
                 proyectoId={routeProjectId}
                 salesProyectoId={routeSalesProjectId}
               />
-            </Suspense>
+              </Suspense>
+            </ModalErrorBoundary>
           )}
           <Toaster />
         </SidebarProvider>

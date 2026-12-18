@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { useConvex, useQuery } from "convex/react";
+import { useConvex, useQueries, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { Download } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -19,7 +20,9 @@ export default function RequisitionTrackingPage() {
   const cursor = params.get("pagina") ?? undefined;
   const projects = useQuery(api.requisitionTracking.projects);
   const page = useQuery(api.requisitionTracking.page, { filtros: filters, cursor });
-  const report = useQuery(api.requisitionTracking.report, { filtros: filters, limite: 1 });
+  const reportResult = useQueries({ report: { query: api.requisitionTracking.report, args: { filtros: filters, limite: 1 } } }).report as FunctionReturnType<typeof api.requisitionTracking.report> | Error | undefined;
+  const reportFailed = reportResult instanceof Error;
+  const report = reportFailed ? undefined : reportResult;
   const convex = useConvex();
   const [downloading, setDownloading] = useState(false);
   const data = page?.estado === "ok" || page?.estado === "sin_resultados" ? page : undefined;
@@ -136,7 +139,7 @@ export default function RequisitionTrackingPage() {
         <section aria-label="Resultados" className="space-y-4">
           <p aria-live="polite" className="text-sm font-medium">
             {summary ? `${summary.total_requisiciones} requisiciones con estos filtros`
-              : report?.estado === "limite_reporte" ? report.mensaje : !report ? "Calculando el total del reporte…" : "El resumen no está disponible."}
+              : reportFailed ? "No se pudo calcular el resumen. Ajusta los filtros para intentarlo de nuevo." : report?.estado === "limite_reporte" ? report.mensaje : !report ? "Calculando el total del reporte…" : "El resumen no está disponible."}
           </p>
           {summary && summary.por_obra.length > 0 && (
             <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

@@ -179,6 +179,11 @@ describe("Estimaciones & Contratos integration", () => {
     expect(detail.summary.porPagar).toBe(0);
     expect(detail.summary.pagadoTotalConIva).toBeCloseTo(reviewRes.estimacion.neto_a_pagar, 2);
     expect(detail.transacciones).toHaveLength(2);
+    const contractorDetail = await f.as("contratista").query(api.subcontratistas.getContractDetail, { id: contratoId });
+    expect(contractorDetail.contract._id).toBe(contratoId);
+    expect(contractorDetail.estimaciones).toEqual([]);
+    expect(contractorDetail.transacciones).toEqual([]);
+    expect(await f.as("contratista").query(api.subcontratistas.getContractDetail, { id: "invalid" })).toBeNull();
 
     // Transaction details exposes linkedEstimacion & linkedContrato
     const txDetail = await f
