@@ -16,10 +16,21 @@ export function criticalOfflineAssets() {
         chunk.imports.forEach(visit);
       };
       for (const chunk of Object.values(bundle)) {
+        if (chunk.type === "asset" && /pdf\.worker\.min.*\.mjs$/i.test(chunk.fileName)) {
+          const size = typeof chunk.source === "string"
+            ? Buffer.byteLength(chunk.source)
+            : chunk.source.byteLength;
+          files.set(chunk.fileName, size);
+          continue;
+        }
         if (chunk.type !== "chunk") continue;
-        if (chunk.isEntry || Object.keys(chunk.modules).some(id =>
-          id.replaceAll("\\", "/").endsWith("/src/pages/Bitacora/OfflineBitacoraApp.tsx"),
-        )) visit(chunk.fileName);
+        if (chunk.isEntry || Object.keys(chunk.modules).some(id => {
+          const normalized = id.replaceAll("\\", "/");
+          return (
+            normalized.endsWith("/src/pages/Bitacora/OfflineBitacoraApp.tsx") ||
+            normalized.endsWith("/src/pages/Planos/PlanosPage.tsx")
+          );
+        })) visit(chunk.fileName);
       }
     },
   };

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { Bell, ChevronDown, FolderUp, MoreHorizontal, Plus } from "lucide-react";
+import { Bell, ChevronDown, FolderPlus, FolderUp, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -77,13 +77,14 @@ function LibraryMentionMenu({ onOpen, unreadCount, triggerRef }: MentionNotifica
 }
 
 export default function PlanLibraryActions({
-  projectId, canWrite, busy, onUploadPlan, onUploadFolder,
+  projectId, canWrite, busy, onUploadPlan, onUploadFolder, onCreateFolder,
 }: {
   projectId: Id<"desarrollos">;
   canWrite: boolean;
   busy: boolean;
   onUploadPlan: () => void;
   onUploadFolder: () => void;
+  onCreateFolder: () => void;
 }) {
   const uploadTriggerRef = useRef<HTMLButtonElement>(null);
   const uploadMenuAction = useMenuAction(uploadTriggerRef, canWrite && !busy);
@@ -105,6 +106,9 @@ export default function PlanLibraryActions({
             </DropdownMenuItem>
             <DropdownMenuItem className="min-h-11" disabled={!canWrite || busy} onSelect={() => uploadMenuAction.select(onUploadFolder)}>
               <FolderUp aria-hidden="true" />Cargar carpeta
+            </DropdownMenuItem>
+            <DropdownMenuItem className="min-h-11" disabled={!canWrite || busy} onSelect={() => uploadMenuAction.select(onCreateFolder)}>
+              <FolderPlus aria-hidden="true" />Nueva carpeta
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

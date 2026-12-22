@@ -4,6 +4,7 @@ import { ConvexError } from "convex/values";
 import { COMMENT_MAX_LENGTH } from "../../../convex/commentRules";
 import { Link, useNavigate, useParams } from "react-router";
 import { useUrlSearchParamsSync } from "@/hooks/use-url-state";
+import { LinkedPlanLocations } from "@/components/planos/LinkedPlanLocations";
 import { appRoutes, isLikelyConvexId, parseEnumParam } from "@/lib/deepLinks";
 import { CopyLinkButton } from "@/components/ui/CopyLinkButton";
 import { api } from "../../../convex/_generated/api";
@@ -658,6 +659,13 @@ export default function RFIDetailPage({
                       value={`Revisión ${rfi.revision_number}`}
                     />
                   </dl>
+                  <div className="mt-4">
+                    <LinkedPlanLocations
+                      proyectoId={rfi.proyecto}
+                      targetType="rfi"
+                      targetId={rfi._id}
+                    />
+                  </div>
                 </ContentCard>
 
                 <ContentCard title="Impacto" nested>

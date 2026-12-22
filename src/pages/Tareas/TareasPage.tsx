@@ -65,6 +65,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import CommentThread, { type CommentExitGuard } from "@/components/comments/CommentThread";
 import type { MentionableUser } from "@/components/mentions/mentionTypes";
+import { LinkedPlanLocations } from "@/components/planos/LinkedPlanLocations";
 import { cn } from "@/lib/utils";
 import { formatDate as formatSharedDate, formatDateTime as formatSharedDateTime } from "@/lib/format";
 import { STATIC_NEUTRAL_COLORS } from "@/lib/design-tokens";
@@ -3945,6 +3946,16 @@ export function TareasBoard({ proyectoId }: { proyectoId?: string }) {
                   <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-muted-foreground">
                     {selectedTask.descripcion || "Sin descripción."}
                   </p>
+                  {selectedTask.proyecto && (
+                    <div className="mt-3">
+                      <LinkedPlanLocations
+                        proyectoId={selectedTask.proyecto}
+                        targetType="tarea"
+                        targetId={selectedTask._id}
+                        title="Planos vinculados"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div>

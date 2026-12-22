@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Download, History, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Download, FolderInput, History, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,6 +19,7 @@ export default function PlanViewerActions({
   busy,
   onHistory,
   onEdit,
+  onMove,
   onDelete,
 }: {
   title: string;
@@ -28,10 +29,11 @@ export default function PlanViewerActions({
   busy: boolean;
   onHistory: (trigger: HTMLButtonElement | null) => void;
   onEdit: (trigger: HTMLButtonElement | null) => void;
+  onMove: (trigger: HTMLButtonElement | null) => void;
   onDelete: (trigger: HTMLButtonElement | null) => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const pendingAction = useRef<"history" | "edit" | "delete" | null>(null);
+  const pendingAction = useRef<"history" | "edit" | "move" | "delete" | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -70,6 +72,7 @@ export default function PlanViewerActions({
           triggerRef.current?.focus();
           if (action === "history") onHistory(triggerRef.current);
           else if (action === "edit") onEdit(triggerRef.current);
+          else if (action === "move") onMove(triggerRef.current);
           else onDelete(triggerRef.current);
         }}
       >
@@ -95,9 +98,14 @@ export default function PlanViewerActions({
             <History aria-hidden="true" />Historial y revisiones
           </DropdownMenuItem>
           {canManage && (
-            <DropdownMenuItem disabled={busy} className="min-h-11" onSelect={() => { pendingAction.current = "edit"; }}>
-              <Pencil aria-hidden="true" />Editar datos
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem disabled={busy} className="min-h-11" onSelect={() => { pendingAction.current = "edit"; }}>
+                <Pencil aria-hidden="true" />Editar datos
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={busy} className="min-h-11" onSelect={() => { pendingAction.current = "move"; }}>
+                <FolderInput aria-hidden="true" />Mover a carpeta
+              </DropdownMenuItem>
+            </>
           )}
         </DropdownMenuGroup>
         {canManage && (

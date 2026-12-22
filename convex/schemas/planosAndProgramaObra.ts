@@ -66,15 +66,28 @@ export const planosAndProgramaObraTables = {
       v.literal("rectangle"),
       v.literal("cloud"),
       v.literal("freehand"),
+      v.literal("arrow"),
+      v.literal("text"),
+      v.literal("measurement_line"),
+      v.literal("measurement_area"),
     ),
     x: v.optional(v.number()),
     y: v.optional(v.number()),
+    end_x: v.optional(v.number()),
+    end_y: v.optional(v.number()),
     width: v.optional(v.number()),
     height: v.optional(v.number()),
     puntos: v.optional(v.array(v.object({
       x: v.number(),
       y: v.number(),
     }))),
+    color: v.optional(v.string()),
+    label: v.optional(v.string()),
+    link_count: v.optional(v.number()),
+    measure_value: v.optional(v.number()),
+    measure_unit: v.optional(v.string()),
+    revision_creada: v.optional(v.string()),
+    revision_storage_id: v.optional(v.id("_storage")),
     comentario: v.string(),
     mentioned_user_ids: v.optional(v.array(v.id("users"))),
     mentioned_users: v.optional(v.array(v.object({
@@ -95,8 +108,96 @@ export const planosAndProgramaObraTables = {
     deleting_at: v.optional(v.number()),
   })
     .index("by_plano_pagina", { fields: ["plano_id", "pagina"] })
+    .index("by_plano_revision_storage", { fields: ["plano_id", "revision_storage_id"] })
     .index("by_proyecto", { fields: ["proyecto"] })
     .index("by_created_by", { fields: ["created_by_id"] }),
+
+  plano_vistas: defineTable({
+    plano_id: v.id("planos"),
+    proyecto: v.id("desarrollos"),
+    user_id: v.id("users"),
+    user_name: v.string(),
+    revision: v.optional(v.string()),
+    storage_id: v.id("_storage"),
+    viewed_at: v.number(),
+  })
+    .index("by_plano_user", { fields: ["plano_id", "user_id"] })
+    .index("by_plano_viewed", { fields: ["plano_id", "viewed_at"] })
+    .index("by_proyecto", { fields: ["proyecto"] }),
+
+  plano_anotacion_vinculos: defineTable({
+    proyecto: v.id("desarrollos"),
+    plano_id: v.id("planos"),
+    anotacion_id: v.id("plano_anotaciones"),
+    target_type: v.union(
+      v.literal("tarea"),
+      v.literal("rfi"),
+      v.literal("plano"),
+      v.literal("documento"),
+      v.literal("foto"),
+    ),
+    target_id: v.string(),
+    target_page: v.optional(v.number()),
+    storage_id: v.optional(v.id("_storage")),
+    caption: v.optional(v.string()),
+    created_by_id: v.id("users"),
+    created_by_name: v.string(),
+    created_at: v.number(),
+  })
+    .index("by_anotacion", { fields: ["anotacion_id"] })
+    .index("by_plano", { fields: ["plano_id"] })
+    .index("by_proyecto_target", { fields: ["proyecto", "target_type", "target_id"] }),
+
+  plano_calibraciones: defineTable({
+    plano_id: v.id("planos"),
+    proyecto: v.id("desarrollos"),
+    pagina: v.number(),
+    point_a: v.object({ x: v.number(), y: v.number() }),
+    point_b: v.object({ x: v.number(), y: v.number() }),
+    aspect_ratio: v.number(),
+    known_distance: v.number(),
+    unit: v.union(
+      v.literal("m"),
+      v.literal("cm"),
+      v.literal("mm"),
+      v.literal("ft"),
+    ),
+    updated_by_id: v.id("users"),
+    updated_by_name: v.string(),
+    updated_at: v.number(),
+  })
+    .index("by_plano_pagina", { fields: ["plano_id", "pagina"] })
+    .index("by_plano", { fields: ["plano_id"] }),
+
+  modelos_3d: defineTable({
+    proyecto: v.id("desarrollos"),
+    nombre: v.string(),
+    disciplina: v.optional(v.string()),
+    revision: v.optional(v.string()),
+    formato: v.union(
+      v.literal("ifc"),
+      v.literal("glb"),
+      v.literal("gltf"),
+      v.literal("obj"),
+      v.literal("rvt"),
+      v.literal("skp"),
+    ),
+    provider: v.union(v.literal("native_3d"), v.literal("aps")),
+    storage_id: v.id("_storage"),
+    nombre_archivo: v.string(),
+    size: v.number(),
+    external_urn: v.optional(v.string()),
+    translation_status: v.union(
+      v.literal("ready"),
+      v.literal("processing"),
+      v.literal("failed"),
+    ),
+    uploaded_by_id: v.id("users"),
+    uploaded_by_name: v.string(),
+    created_at: v.number(),
+    updated_at: v.optional(v.number()),
+  })
+    .index("by_proyecto_created", { fields: ["proyecto", "created_at"] }),
 
   plano_comentarios: defineTable({
     plano_id: v.id("planos"),
